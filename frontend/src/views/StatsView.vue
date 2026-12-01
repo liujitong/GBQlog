@@ -72,15 +72,14 @@
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">LoTW 已同步</div>
-        <div class="stat-value">{{ num(stats.lotwSent) }}</div>
-        <div class="stat-hint">已确认 {{ num(stats.lotwRcvd) }}</div>
+        <div class="stat-label">LoTW</div>
+        <div class="stat-value">{{ num(stats.lotwSent) }} <span class="unit">/ {{ num(stats.lotwRcvd) }}</span></div>
+        <div class="stat-hint">已上传 / 已确认</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">地理覆盖</div>
-        <div class="stat-value">{{ geo.countries?.length ?? 0 }}</div>
-        <div class="stat-hint">国家/地区 · {{ geo.mapped ?? 0 }} 条有坐标</div>
-        <div class="stat-hint" v-if="scope === 'logbook'">地理分布按整个账号统计</div>
+        <div class="stat-label">已通联网格</div>
+        <div class="stat-value">{{ stats.grids4 ?? 0 }} <span class="unit">/ {{ stats.grids6 ?? 0 }}</span></div>
+        <div class="stat-hint">4 位 / 6 位网格 · 国家地区 {{ geo.countries?.length ?? 0 }} 个</div>
       </div>
     </div>
 
@@ -124,16 +123,6 @@
           </div>
         </div>
       </div>
-    </div>
-
-    <div v-if="!isEmpty" class="panel panel-pad map-cta">
-      <div>
-        <div class="chart-title" style="margin: 0">地图与完成度</div>
-        <p class="muted" style="margin: 4px 0 0">
-          网格覆盖（4/6 位）、DXCC 与省份完成度已独立成页，台站用红色钉子标注。
-        </p>
-      </div>
-      <el-button type="primary" @click="$router.push('/map')">打开地图</el-button>
     </div>
 
     <div v-if="!isEmpty" class="panel panel-pad">
@@ -279,6 +268,7 @@ async function reload() {
     ])
     stats.value = all || {}
     mapConfig.value = mc || { configured: false }
+    await loadGeo()
     await nextTick()
   } catch (e) {
     console.error('[stats] reload failed', e)
@@ -536,6 +526,8 @@ function destroyMap() {
 </script>
 
 <style scoped>
+.stat-value .unit { font-size: 14px; color: #94a3b8; font-weight: 500; }
+
 .scope-tag {
   margin-left: 8px;
 }
@@ -743,10 +735,5 @@ function destroyMap() {
 }
 .map-stations :deep(.el-radio-button__inner) {
   padding: 5px 10px;
-}.map-cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
 }
 </style>

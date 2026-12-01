@@ -35,7 +35,7 @@
           <template #title>{{ t('nav.map') }}</template>
         </el-menu-item>
         <el-menu-item index="/globe">
-          <el-icon><Globe /></el-icon>
+          <el-icon><Compass /></el-icon>
           <template #title>{{ t('nav.globe') }}</template>
         </el-menu-item>
         <el-menu-item index="/qsl">

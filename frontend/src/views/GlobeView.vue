@@ -11,7 +11,7 @@
       <!-- 左上角：口径说明。数字必须跟着筛选走，否则用户会以为是总数 -->
       <header class="stage-head">
         <div class="head-title">
-          <el-icon class="title-icon"><Globe /></el-icon>
+          <el-icon class="title-icon"><Compass /></el-icon>
           通联日志
           <em>{{ headline }}</em>
         </div>

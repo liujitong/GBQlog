@@ -57,10 +57,10 @@ public class StatService {
         LocalDateTime nextYear = LocalDate.of(now.getYear() + 1, 1, 1).atStartOfDay();
 
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("qsoTotal", qsoMapper.countByLogbook(logbookId));
-        m.put("qslSent", qsoMapper.countQslSent(logbookId));
-        m.put("qslRcvd", qsoMapper.countQslRcvd(logbookId));
+        long logbookTotal = qsoMapper.countByLogbook(logbookId);
+        m.put("qsoTotal", logbookTotal);
         m.put("dxccCount", qsoMapper.countDxcc(logbookId));
+        putConfirmAndGridStats(m, List.of(logbookId), logbookTotal);
         m.put("thisMonth", qsoMapper.countBetween(logbookId, thisMonth, thisMonth.plusMonths(1)));
         m.put("lastMonth", qsoMapper.countBetween(logbookId, lastMonth, thisMonth));
         m.put("thisYear", qsoMapper.countBetween(logbookId, thisYear, nextYear));
@@ -124,6 +124,58 @@ public class StatService {
      * <p>与单本日志簿统计的区别只在于数据集范围，指标保持一致，
      * 另外补充 QSL/LoTW 的完成度，便于判断「通联质量」而不只是数量。</p>
      */
+    /**
+     * 补充确认 / LoTW / eQSL / 网格统计。单日志簿与全盘统计共用，
+     * 避免两个接口字段口径不一致（此前单簿统计这些字段是 null，页面显示「—」）。
+     */
+    private void putConfirmAndGridStats(Map<String, Object> m, List<Long> ids, long total) {
+        long qslSent = count(ids, w -> w.eq("qsl_sent", "Y"));
+        long qslRcvd = count(ids, w -> w.eq("qsl_rcvd", "Y"));
+        long confirmed = count(ids, w -> w.and(x -> x.isNotNull("confirmed_at")
+                .or().eq("qsl_rcvd", "Y")
+                .or().eq("lotw_rcvd", "Y")
+                .or().eq("eqsl_rcvd", "Y")));
+        m.put("qslSent", qslSent);
+        m.put("qslRcvd", qslRcvd);
+        m.put("confirmed", confirmed);
+        // 「对方已签收」只由寄出卡的 SIGNED 写入；来卡是本人签收，记在 qsl_rcvd，不进这个数
+        m.put("signed", count(ids, w -> w.isNotNull("signed_at")));
+        m.put("lotwSent", count(ids, w -> w.eq("lotw_sent", "Y")));
+        m.put("lotwRcvd", count(ids, w -> w.eq("lotw_rcvd", "Y")));
+        m.put("eqslSent", count(ids, w -> w.eq("eqsl_sent", "Y")));
+        m.put("eqslRcvd", count(ids, w -> w.eq("eqsl_rcvd", "Y")));
+        m.put("confirmRate", total == 0 ? 0 : Math.round(confirmed * 1000.0 / total) / 10.0);
+
+        // 已通联网格：4 位 / 6 位分别去重（4 位包含 6 位的前 4 位）
+        java.util.Set<String> g4 = new java.util.HashSet<>();
+        java.util.Set<String> g6 = new java.util.HashSet<>();
+        if (!ids.isEmpty()) {
+            List<Map<String, Object>> rows = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                    .select("grid", "lat", "lon").eq("deleted", false).in("logbook_id", ids));
+            for (Map<String, Object> r : rows) {
+                if (r == null) {
+                    continue;
+                }
+                String g = r.get("grid") == null ? "" : String.valueOf(r.get("grid")).trim().toUpperCase(java.util.Locale.ROOT);
+                // 只有 4 位网格时用坐标反算 6 位，与地图页 6 位方格口径一致
+                if (g.length() < 6 && r.get("lat") != null && r.get("lon") != null) {
+                    try {
+                        String derived = xyz.mlxkj.gbqlog.util.GridUtil.fromLatLon(
+                                new java.math.BigDecimal(String.valueOf(r.get("lat"))),
+                                new java.math.BigDecimal(String.valueOf(r.get("lon"))));
+                        if (derived != null && derived.length() >= 6) g = derived.toUpperCase(java.util.Locale.ROOT);
+                    } catch (Exception ignore) {
+                        // 坐标异常就沿用原网格
+                    }
+                }
+                if (g.length() >= 4) g4.add(g.substring(0, 4));
+                if (g.length() >= 6) g6.add(g.substring(0, 6));
+            }
+        }
+        m.put("grids4", g4.size());
+        m.put("grids6", g6.size());
+    }
+
     public Map<String, Object> allStats(AuthUser user) {
         List<Long> ids = readableLogbooks(user).stream().map(Logbook::getId).toList();
         Map<String, Object> m = new LinkedHashMap<>();
@@ -156,24 +208,8 @@ public class StatService {
 
         long total = count(ids, null);
         m.put("qsoTotal", total);
-        long qslSent = count(ids, w -> w.eq("qsl_sent", "Y"));
-        long qslRcvd = count(ids, w -> w.eq("qsl_rcvd", "Y"));
-        // 「已确认」不只靠 confirmed_at：纸质卡收到、LoTW/eQSL 确认任一成立就算确认，
-        // 与导入的 lotw_rcvd / qsl_rcvd 口径保持一致，否则老数据会显示成几乎没确认。
-        long confirmed = count(ids, w -> w.and(x -> x.isNotNull("confirmed_at")
-                .or().eq("qsl_rcvd", "Y")
-                .or().eq("lotw_rcvd", "Y")
-                .or().eq("eqsl_rcvd", "Y")));
-        m.put("qslSent", qslSent);
-        m.put("qslRcvd", qslRcvd);
-        m.put("confirmed", confirmed);
-        // 「对方已签收」只由寄出卡的 SIGNED 写入；来卡是本人签收，记在 qsl_rcvd，不进这个数
-        m.put("signed", count(ids, w -> w.isNotNull("signed_at")));
+        putConfirmAndGridStats(m, ids, total);
         putCardStats(m, ids);
-        m.put("lotwSent", count(ids, w -> w.eq("lotw_sent", "Y")));
-        m.put("lotwRcvd", count(ids, w -> w.eq("lotw_rcvd", "Y")));
-        m.put("eqslSent", count(ids, w -> w.eq("eqsl_sent", "Y")));
-        m.put("eqslRcvd", count(ids, w -> w.eq("eqsl_rcvd", "Y")));
 
         // DXCC 需要按实体去重，不能用 count(*)。
         // 注意：qso.dxcc 这个数字列并没有被写入（实体解析只落到 country/cont/cqz/ituz），
@@ -185,8 +221,7 @@ public class StatService {
                 .isNotNull("country")
                 .ne("country", "Unknown"));
         m.put("dxccCount", dxccRows.isEmpty() ? 0 : number(dxccRows.get(0).get("v")).longValue());
-        // 完成度：已确认 / 总数，前端直接画进度条
-        m.put("confirmRate", total == 0 ? 0 : Math.round(confirmed * 1000.0 / total) / 10.0);
+        // 完成度：已确认 / 总数，前端直接画进度条（confirmRate 已由公共方法写入）
 
         m.put("byBand", pairs(group(ids, "COALESCE(band,'UNKNOWN')")));
         m.put("byMode", pairs(group(ids, "COALESCE(mode,'UNKNOWN')")));

@@ -67,7 +67,6 @@
             <el-table-column prop="serialNo" label="序列号" width="150">
               <template #default="{ row }"><span class="mono muted">{{ row.serialNo || '—' }}</span></template>
             </el-table-column>
-            <el-table-column prop="antenna" label="天馈" min-width="150" show-overflow-tooltip />
             <el-table-column prop="note" label="备注" min-width="140" show-overflow-tooltip />
             <el-table-column label="操作" width="140" fixed="right">
               <template #default="{ row }">
@@ -364,7 +363,7 @@ function blankStation() {
   }
 }
 function blankDevice() {
-  return { id: null, dno: '', name: '', serialNo: '', deviceType: '', antenna: '', note: '' }
+  return { id: null, dno: '', name: '', serialNo: '', deviceType: '', note: '' }
 }
 function blankPreset() {
   return { id: null, name: '', freqTx: '', freqRx: '', mode: 'SSB', note: '' }
