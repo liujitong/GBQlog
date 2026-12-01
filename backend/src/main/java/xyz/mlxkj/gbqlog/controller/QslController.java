@@ -1,0 +1,64 @@
+package xyz.mlxkj.gbqlog.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+import xyz.mlxkj.gbqlog.common.ApiResponse;
+import xyz.mlxkj.gbqlog.common.PageResult;
+import xyz.mlxkj.gbqlog.domain.entity.CardExchange;
+import xyz.mlxkj.gbqlog.domain.entity.QslCard;
+import xyz.mlxkj.gbqlog.dto.DomainDtos;
+import xyz.mlxkj.gbqlog.security.SecurityUtils;
+import xyz.mlxkj.gbqlog.service.QslService;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class QslController {
+
+    private final QslService qslService;
+
+    @GetMapping("/logbooks/{logbookId}/qsl")
+    public ApiResponse<PageResult<QslCard>> page(@PathVariable Long logbookId,
+                                                 @RequestParam(required = false) String direction,
+                                                 @RequestParam(required = false) String status,
+                                                 @RequestParam(required = false) String keyword,
+                                                 @RequestParam(defaultValue = "1") int page,
+                                                 @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(qslService.page(logbookId, direction, status, keyword, page, size,
+                SecurityUtils.requireUser()));
+    }
+
+    @PostMapping("/qsl")
+    public ApiResponse<QslCard> create(@Valid @RequestBody DomainDtos.QslRequest req) {
+        return ApiResponse.ok(qslService.create(req, SecurityUtils.requireUser()));
+    }
+
+    @PostMapping("/qsl/{id}/action")
+    public ApiResponse<QslCard> action(@PathVariable Long id, @RequestBody DomainDtos.QslActionRequest req) {
+        return ApiResponse.ok(qslService.action(id, req, SecurityUtils.requireUser()));
+    }
+
+    @PostMapping("/qsl/bulk")
+    public ApiResponse<java.util.Map<String, Object>> bulk(@RequestBody DomainDtos.QslBulkRequest req) {
+        return ApiResponse.ok(qslService.bulk(req, SecurityUtils.requireUser()));
+    }
+
+    @DeleteMapping("/qsl/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        qslService.delete(id, SecurityUtils.requireUser());
+        return ApiResponse.ok();
+    }
+
+    /**
+     * 收发往来账：只读。卡片创建/寄出/收到/删除时由后端自动重算，
+     * 前端不再提供手工「记录/更新」。
+     */
+    @GetMapping("/logbooks/{logbookId}/card-exchange")
+    public ApiResponse<List<CardExchange>> exchange(@PathVariable Long logbookId,
+                                                    @RequestParam(required = false) String keyword) {
+        return ApiResponse.ok(qslService.listExchange(logbookId, keyword, SecurityUtils.requireUser()));
+    }
+}

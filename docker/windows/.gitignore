@@ -1,0 +1,7 @@
+# Windows 部署包运行时产物（不纳入版本库）
+.env
+src/
+logs/
+backup/
+# 离线安装包体积过大（500MB+），按 need 单独下载
+installer/

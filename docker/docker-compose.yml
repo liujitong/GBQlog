@@ -1,0 +1,122 @@
+name: gbqlog
+
+services:
+  mysql:
+    image: mysql:8.4
+    # 数据库只在 Docker 内网，不发布端口
+    expose:
+      - "3306"
+    container_name: gbqlog-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --max_connections=300
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-gbqlog_root}
+      MYSQL_DATABASE: ${DB_NAME:-gbqlog}
+      MYSQL_USER: ${DB_USER:-gbqlog}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-gbqlog}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - gbqlog
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+      args:
+        # 国内/内网可设 MAVEN_MIRROR=https://maven.aliyun.com/repository/public
+        MAVEN_MIRROR: ${MAVEN_MIRROR:-}
+    image: gbqlog/server:${GBQLOG_VERSION:-1.25.0}
+    # 只在内网暴露 8080，不映射到宿主机；外部只能经 frontend(nginx) 访问
+    expose:
+      - "8080"
+    container_name: gbqlog-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-gbqlog}
+      DB_USER: ${DB_USER:-gbqlog}
+      DB_PASSWORD: ${DB_PASSWORD:-gbqlog}
+      GBQLOG_PUBLIC_URL: ${GBQLOG_PUBLIC_URL:-http://localhost:8088}
+      GBQLOG_JWT_SECRET: ${GBQLOG_JWT_SECRET:-Change-This-JWT-Secret-In-Production-0123456789}
+      GBQLOG_QSO_TOKEN_SECRET: ${GBQLOG_QSO_TOKEN_SECRET:-Change-This-Qso-Token-Secret-In-Production}
+      # 公开链接有效期（秒），v2 令牌自带签发时间
+      GBQLOG_QSO_TOKEN_TTL_SECONDS: ${GBQLOG_QSO_TOKEN_TTL_SECONDS:-2592000}
+      # 旧格式（v1）令牌：默认空 = 旧链接作废；确认存量链接失效后可一直留空
+      GBQLOG_QSO_TOKEN_LEGACY_SECRET: ${GBQLOG_QSO_TOKEN_LEGACY_SECRET:-}
+      GBQLOG_QSO_TOKEN_LEGACY_ENABLED: ${GBQLOG_QSO_TOKEN_LEGACY_ENABLED:-true}
+      GBQLOG_RSA_PRIVATE_KEY: ${GBQLOG_RSA_PRIVATE_KEY:-}
+      GBQLOG_RSA_ENABLED: ${GBQLOG_RSA_ENABLED:-true}
+      GBQLOG_ALLOW_REGISTRATION: ${GBQLOG_ALLOW_REGISTRATION:-true}
+      GBQLOG_EMAIL_VERIFICATION: ${GBQLOG_EMAIL_VERIFICATION:-false}
+      GBQLOG_ADMIN_USER: ${GBQLOG_ADMIN_USER:-admin}
+      GBQLOG_ADMIN_PASSWORD: ${GBQLOG_ADMIN_PASSWORD:-admin123}
+      GBQLOG_ADMIN_EMAIL: ${GBQLOG_ADMIN_EMAIL:-admin@gbqlog.local}
+      GBQLOG_ADMIN_RESET_PASSWORD: ${GBQLOG_ADMIN_RESET_PASSWORD:-false}
+      GBQLOG_CORS_ORIGINS: ${GBQLOG_CORS_ORIGINS:-http://localhost:8088,http://localhost:5173}
+      # LoTW 私钥/密码加密口令（更换后需重新导入证书）
+      GBQLOG_LOTW_SECRET: ${GBQLOG_LOTW_SECRET:-GBQlog-Change-This-Lotw-Secret-0123456789}
+      # 腾讯位置服务浏览器端密钥（可选）。留空则统计页只展示矢量分布表，不加载任何底图。
+      GBQLOG_MAP_PROVIDER: ${GBQLOG_MAP_PROVIDER:-tencent}
+      GBQLOG_TMAP_KEY: ${GBQLOG_TMAP_KEY:-}
+      # SMTP 邮件（可选）：公开页「索取通信地址 / 发送确认签收链接」用。
+      # 也可以不在这里配，登录后在「系统管理 → SMTP 邮件」里填，改完即生效。
+      GBQLOG_SMTP_HOST: ${GBQLOG_SMTP_HOST:-}
+      GBQLOG_SMTP_PORT: ${GBQLOG_SMTP_PORT:-}
+      GBQLOG_SMTP_USERNAME: ${GBQLOG_SMTP_USERNAME:-}
+      GBQLOG_SMTP_PASSWORD: ${GBQLOG_SMTP_PASSWORD:-}
+      GBQLOG_SMTP_FROM: ${GBQLOG_SMTP_FROM:-}
+      GBQLOG_SMTP_SSL: ${GBQLOG_SMTP_SSL:-}
+      TZ: Asia/Shanghai
+    volumes:
+      - backend-logs:/app/logs
+    networks:
+      - gbqlog
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        # 国内/内网可设 NPM_REGISTRY=https://registry.npmmirror.com
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    image: gbqlog/web:${GBQLOG_VERSION:-1.25.0}
+    container_name: gbqlog-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${HTTP_PORT:-8088}:80"
+    environment:
+      TZ: Asia/Shanghai
+    networks:
+      - gbqlog
+
+volumes:
+  mysql-data:
+    name: gbqlog-mysql-data
+  backend-logs:
+    name: gbqlog-backend-logs
+
+networks:
+  gbqlog:
+    name: gbqlog-net
+    driver: bridge

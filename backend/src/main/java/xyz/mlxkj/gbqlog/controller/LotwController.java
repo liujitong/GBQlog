@@ -1,0 +1,108 @@
+package xyz.mlxkj.gbqlog.controller;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import xyz.mlxkj.gbqlog.common.ApiResponse;
+import xyz.mlxkj.gbqlog.security.SecurityUtils;
+import xyz.mlxkj.gbqlog.service.LotwService;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * LoTW 同步接口。
+ *
+ * <p>签名在服务端本地完成，用户只需上传一次 .p12 证书；
+ * 上传不需要 LoTW 账号密码，只有「下载确认结果」才需要。</p>
+ */
+@RestController
+@RequestMapping("/api/lotw")
+@RequiredArgsConstructor
+public class LotwController {
+
+    private final LotwService lotwService;
+
+    // ---------------------------------------------------------------- 证书
+
+    /** 导入 .p12 证书（TQSL 导出时通常不设密码，密码可留空） */
+    @PostMapping(value = "/certs", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<Map<String, Object>> importCert(@RequestPart("file") MultipartFile file,
+                                                       @RequestParam(required = false) String password) {
+        return ApiResponse.ok(lotwService.importCertificate(file, password, SecurityUtils.requireUser()));
+    }
+
+    @GetMapping("/certs")
+    public ApiResponse<List<Map<String, Object>>> certs() {
+        return ApiResponse.ok(lotwService.listCertificates(SecurityUtils.requireUser()));
+    }
+
+    @DeleteMapping("/certs/{id}")
+    public ApiResponse<Void> deleteCert(@PathVariable Long id) {
+        lotwService.deleteCertificate(id, SecurityUtils.requireUser());
+        return ApiResponse.ok();
+    }
+
+    // ---------------------------------------------------------------- 账号
+
+    public record AccountRequest(String login, String password) {
+    }
+
+    @PostMapping("/account")
+    public ApiResponse<Void> saveAccount(@RequestBody AccountRequest req) {
+        lotwService.saveAccount(req.login(), req.password(), SecurityUtils.requireUser());
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/account")
+    public ApiResponse<Map<String, Object>> account() {
+        return ApiResponse.ok(lotwService.accountView(SecurityUtils.requireUser()));
+    }
+
+    @DeleteMapping("/account")
+    public ApiResponse<Void> deleteAccount() {
+        lotwService.deleteAccount(SecurityUtils.requireUser());
+        return ApiResponse.ok();
+    }
+
+    // ---------------------------------------------------------------- 同步
+
+    /**
+     * 上传未同步的 QSO（账号级）。
+     *
+     * <p>{@code logbookId} 只为兼容老前端保留：传了也忽略，范围一律是
+     * 当前账号有写权限的全部日志簿。</p>
+     */
+    @PostMapping("/upload")
+    public ApiResponse<Map<String, Object>> upload(@RequestParam(required = false) Long logbookId) {
+        return ApiResponse.ok(lotwService.upload(SecurityUtils.requireUser()));
+    }
+
+    /**
+     * 只导出 tQ8（不上传）。可以拿这个文件让官方 TQSL 检查签名是否有效，
+     * 或者在不开放外网的机器上手动提交。
+     */
+    @GetMapping("/tq8")
+    public org.springframework.http.ResponseEntity<byte[]> tq8(@RequestParam(required = false) Long logbookId) {
+        byte[] data = lotwService.exportTq8(SecurityUtils.requireUser());
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition",
+                        org.springframework.http.ContentDisposition.attachment()
+                                .filename("gbqlog-lotw.tq8").build().toString())
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(data);
+    }
+
+    /** 下载 LoTW 确认结果并回写 */
+    @PostMapping("/download")
+    public ApiResponse<Map<String, Object>> download(@RequestParam(required = false) Integer sinceDays) {
+        return ApiResponse.ok(lotwService.download(sinceDays, SecurityUtils.requireUser()));
+    }
+
+    /** 同步状态：待上传 / 已上传 / 已确认（全账号）+ 证书 + 账号 */
+    @GetMapping("/status")
+    public ApiResponse<Map<String, Object>> status(@RequestParam(required = false) Long logbookId) {
+        return ApiResponse.ok(lotwService.status(SecurityUtils.requireUser()));
+    }
+}

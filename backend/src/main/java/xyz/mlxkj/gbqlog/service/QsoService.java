@@ -1,0 +1,717 @@
+package xyz.mlxkj.gbqlog.service;
+
+import xyz.mlxkj.gbqlog.util.Times;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import xyz.mlxkj.gbqlog.common.BizException;
+import xyz.mlxkj.gbqlog.common.PageResult;
+import xyz.mlxkj.gbqlog.domain.entity.AppUser;
+import xyz.mlxkj.gbqlog.domain.entity.Callsign;
+import xyz.mlxkj.gbqlog.domain.entity.Logbook;
+import xyz.mlxkj.gbqlog.domain.entity.Qso;
+import xyz.mlxkj.gbqlog.domain.entity.QslCard;
+import xyz.mlxkj.gbqlog.domain.entity.Station;
+import xyz.mlxkj.gbqlog.dto.QsoDtos;
+import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
+import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
+import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.StationMapper;
+import xyz.mlxkj.gbqlog.security.AuthUser;
+import xyz.mlxkj.gbqlog.util.ChinaProvinces;
+import xyz.mlxkj.gbqlog.util.Flags;
+import xyz.mlxkj.gbqlog.util.GridUtil;
+import xyz.mlxkj.gbqlog.util.DxccNames;
+
+import static xyz.mlxkj.gbqlog.util.Texts.hasText;
+import static xyz.mlxkj.gbqlog.util.Texts.lower;
+import static xyz.mlxkj.gbqlog.util.Texts.nvl;
+import static xyz.mlxkj.gbqlog.util.Texts.trimTo;
+import static xyz.mlxkj.gbqlog.util.Texts.upper;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class QsoService {
+
+    private final QsoMapper qsoMapper;
+    private final LogbookMapper logbookMapper;
+    private final StationMapper stationMapper;
+    private final AppUserMapper userMapper;
+    private final CallsignMapper callsignMapper;
+    private final AccessService accessService;
+    private final DxccService dxccService;
+    private final RefDataService refDataService;
+    private final QsoTokenService tokenService;
+    private final AuditService auditService;
+    private final DxccNames dxccNames;
+    private final xyz.mlxkj.gbqlog.mapper.QslCardMapper qslCardMapper;
+    private final SubdivisionService subdivisionService;
+
+    public PageResult<QsoDtos.QsoView> page(Long logbookId, QsoDtos.QsoFilter f, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        LambdaQueryWrapper<Qso> w = buildQuery(logbookId, f);
+        int size = Math.min(Math.max(f.size(), 1), 500);
+        Page<Qso> page = new Page<>(Math.max(f.page(), 1), size);
+        Page<Qso> result = qsoMapper.selectPage(page, w);
+        return PageResult.of(toViews(result.getRecords()), result.getTotal(), result.getCurrent(), result.getSize());
+    }
+
+    /**
+     * 按与列表一致的筛选条件导出 CSV（Excel 可直接打开）。
+     * 携带 UTF-8 BOM，避免中文在 Excel 中乱码。
+     */
+    public byte[] exportCsv(Long logbookId, QsoDtos.QsoFilter f, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        LambdaQueryWrapper<Qso> w = buildQuery(logbookId, f);
+        w.last("LIMIT 100000");
+        List<Qso> list = qsoMapper.selectList(w);
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("CALL,QSO_DATE,TIME_ON_UTC,BAND,FREQ_MHZ,MODE,SUBMODE,RST_SENT,RST_RCVD,")
+                .append("GRID,COUNTRY,COUNTRY_EN,DXCC,SUBDIVISION,CQZ,ITUZ,IOTA,SOTA,POTA,QSL_SENT,QSL_RCVD,LOTW,EQSL,")
+                .append("STATION_CALLSIGN,OPERATOR,REMARK\n");
+        for (Qso q : list) {
+            csvRow(sb, q.getCallsign(),
+                    q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString(),
+                    q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalTime().toString(),
+                    q.getBand(), q.getFreqMhz() == null ? "" : q.getFreqMhz().toPlainString(),
+                    q.getMode(), q.getSubmode(), q.getRstSent(), q.getRstRecv(), q.getGrid(),
+                    q.getCountry(), dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
+                    q.getDxcc() == null ? "" : q.getDxcc().toString(),
+                    q.getSubdivision(),
+                    q.getCqz() == null ? "" : q.getCqz().toString(),
+                    q.getItuz() == null ? "" : q.getItuz().toString(),
+                    q.getIota(), q.getSotaRef(), q.getPotaRef(),
+                    q.getQslSent(), q.getQslRcvd(), q.getLotwSent(), q.getEqslSent(),
+                    q.getStationCallsign(), q.getOperatorCallsign(), q.getRemark());
+        }
+        auditService.log("QSO_EXPORT_CSV", "logbook", logbookId, "导出 " + list.size() + " 条");
+        return sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private void csvRow(StringBuilder sb, String... cells) {
+        for (int i = 0; i < cells.length; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            String v = cells[i] == null ? "" : cells[i].replace("\r", " ").replace("\n", " ");
+            if (v.contains(",") || v.contains("\"")) {
+                v = '"' + v.replace("\"", "\"\"") + '"';
+            }
+            sb.append(v);
+        }
+        sb.append('\n');
+    }
+
+    private LambdaQueryWrapper<Qso> buildQuery(Long logbookId, QsoDtos.QsoFilter f) {
+        LambdaQueryWrapper<Qso> w = Wrappers.<Qso>lambdaQuery().eq(Qso::getLogbookId, logbookId);
+        if (hasText(f.callsign())) {
+            w.like(Qso::getCallsign, f.callsign().trim().toUpperCase(Locale.ROOT));
+        }
+        if (hasText(f.band())) {
+            w.eq(Qso::getBand, f.band());
+        }
+        if (hasText(f.mode())) {
+            w.eq(Qso::getMode, f.mode());
+        }
+        if (f.start() != null) {
+            w.ge(Qso::getQsoTimeUtc, f.start());
+        }
+        if (f.end() != null) {
+            w.le(Qso::getQsoTimeUtc, f.end());
+        }
+        if (hasText(f.qslSent())) {
+            w.eq(Qso::getQslSent, f.qslSent());
+        }
+        if (hasText(f.qslRcvd())) {
+            w.eq(Qso::getQslRcvd, f.qslRcvd());
+        }
+        if (f.operatorId() != null) {
+            w.eq(Qso::getOperatorUserId, f.operatorId());
+        }
+        if (hasText(f.keyword())) {
+            String kw = f.keyword().trim();
+            w.and(q -> q.like(Qso::getCallsign, kw).or().like(Qso::getGrid, kw)
+                    .or().like(Qso::getQth, kw).or().like(Qso::getName, kw)
+                    .or().like(Qso::getRemark, kw));
+        }
+        switch (f.sort() == null ? "time_desc" : f.sort()) {
+            case "time_asc" -> w.orderByAsc(Qso::getQsoTimeUtc);
+            case "callsign" -> w.orderByAsc(Qso::getCallsign);
+            case "band" -> w.orderByAsc(Qso::getBand).orderByDesc(Qso::getQsoTimeUtc);
+            default -> w.orderByDesc(Qso::getQsoTimeUtc).orderByDesc(Qso::getId);
+        }
+        return w;
+    }
+
+    public Qso getEntity(Long id, AuthUser user) {
+        Qso qso = qsoMapper.selectById(id);
+        if (qso == null) {
+            throw BizException.notFound("通联记录");
+        }
+        accessService.requireRead(qso.getLogbookId(), user);
+        return qso;
+    }
+
+    public QsoDtos.QsoView get(Long id, AuthUser user) {
+        return toViews(List.of(getEntity(id, user))).get(0);
+    }
+
+    @Transactional
+    public QsoDtos.QsoView create(QsoDtos.QsoRequest req, AuthUser user) {
+        accessService.requireWrite(req.logbookId(), user);
+        Logbook logbook = requireLogbook(req.logbookId());
+        Station station = stationFor(logbook, req.stationId());
+        Qso qso = new Qso();
+        applyRequest(qso, req);
+        qso.setLogbookId(logbook.getId());
+        qso.setStationId(station.getId());
+        qso.setOperatorUserId(user.id());
+        qso.setStationCallsign(station.getCallsign());
+        qso.setOperatorCallsign(primaryCallsign(user.id(), station.getCallsign()));
+        qso.setMyGrid(station.getGrid());
+        qso.setMyLat(station.getLatitude());
+        qso.setMyLon(station.getLongitude());
+        complete(qso);
+        qsoMapper.insert(qso);
+        adjustCount(logbook.getId(), 1);
+        auditService.log("QSO_CREATE", "qso", qso.getId(), qso.getCallsign() + " " + qso.getBand() + " " + qso.getMode());
+        return toViews(List.of(qso)).get(0);
+    }
+
+    @Transactional
+    public QsoDtos.QsoView update(Long id, QsoDtos.QsoRequest req, AuthUser user) {
+        Qso qso = getEntity(id, user);
+        accessService.requireWrite(qso.getLogbookId(), user);
+        applyRequest(qso, req);
+        // 换台站时，网格/坐标/操作呼号要跟着换；不传 stationId 则保持原台站
+        if (req.stationId() != null && !req.stationId().equals(qso.getStationId())) {
+            Logbook lb = requireLogbook(qso.getLogbookId());
+            Station st = stationFor(lb, req.stationId());
+            qso.setStationId(st.getId());
+            qso.setStationCallsign(st.getCallsign());
+            qso.setMyGrid(st.getGrid());
+            qso.setMyLat(st.getLatitude());
+            qso.setMyLon(st.getLongitude());
+        }
+        complete(qso);
+        qsoMapper.updateById(qso);
+        auditService.log("QSO_UPDATE", "qso", id, qso.getCallsign());
+        return toViews(List.of(qso)).get(0);
+    }
+
+    @Transactional
+    public void delete(Long id, AuthUser user) {
+        Qso qso = getEntity(id, user);
+        accessService.requireWrite(qso.getLogbookId(), user);
+        qsoMapper.deleteById(id);
+        // QSO 是逻辑删除，外键 ON DELETE SET NULL 永远不会触发；
+        // 若不显式清理，卡片会留在列表里指向一条已删记录，成为孤儿数据。
+        // 卡片没有独立的 deleted 列，直接物理删除（卡片是 QSO 的从属记录）。
+        int cards = qslCardMapper.delete(Wrappers.<QslCard>lambdaQuery().eq(QslCard::getQsoId, id));
+        adjustCount(qso.getLogbookId(), -1);
+        auditService.log("QSO_DELETE", "qso", id,
+                qso.getCallsign() + (cards > 0 ? "（同时清理 " + cards + " 张关联 QSL 卡片）" : ""));
+    }
+
+    /**
+     * 取本次 QSO 使用的台站：必须在日志簿所属执照呼号名下。
+     *
+     * <p>日志簿按执照呼号一本，台站只是「在哪个地址、用哪个操作呼号」；
+     * 不指定时取该呼号下最早建的台站，保证旧客户端不传 stationId 也能记。</p>
+     */
+    private Station stationFor(Logbook logbook, Long stationId) {
+        String base = logbook.getCallsign();
+        if (stationId != null) {
+            Station st = stationMapper.selectById(stationId);
+            if (st == null) {
+                throw BizException.notFound("台站");
+            }
+            if (base != null && !base.equalsIgnoreCase(LogbookService.baseCallsignOf(st))) {
+                throw new BizException(400, "台站 " + st.getCallsign()
+                        + " 不属于呼号 " + base + " 的日志簿");
+            }
+            return st;
+        }
+        Station st = stationMapper.selectOne(Wrappers.<Station>lambdaQuery()
+                .eq(Station::getBaseCallsign, base)
+                .orderByAsc(Station::getId).last("LIMIT 1"));
+        if (st == null) {
+            throw new BizException(400, "日志簿 " + base + " 下还没有台站，请先在「台站与资源」里添加");
+        }
+        return st;
+    }
+
+    /** ADIF/迁移批量导入时复用，调用方负责事务与计数。 */
+    public void insertBatchItem(Qso qso, Logbook logbook, Station station) {
+        qso.setLogbookId(logbook.getId());
+        qso.setStationId(station.getId());
+        // 逐条 QSO 的 STATION_CALLSIGN / MY_GRIDSQUARE 优先（导入时可能保留 /5、/P 等操作呼号）；
+        // 只有文件里没写、导入界面也没给默认值时才回落到台站。
+        if (!hasText(qso.getStationCallsign())) {
+            qso.setStationCallsign(station.getCallsign());
+        }
+        if (!hasText(qso.getMyGrid())) {
+            qso.setMyGrid(station.getGrid());
+        }
+        if (qso.getMyLat() == null) {
+            qso.setMyLat(station.getLatitude());
+        }
+        if (qso.getMyLon() == null) {
+            qso.setMyLon(station.getLongitude());
+        }
+        if (qso.getOperatorCallsign() == null) {
+            qso.setOperatorCallsign(station.getCallsign());
+        }
+        complete(qso);
+        qsoMapper.insert(qso);
+    }
+
+    /**
+     * ADIF 导入兜底：自动判定为空、而文件里带着 {@code APP_GBQLOG_SUBDIVISION} 时用它补写。
+     *
+     * <p>自动判定有值时<b>以判定为准</b>，文件里的值不覆盖（R8）——否则一份旧导出
+     * 就能把规则修订后的正确结果顶掉。只动这两列，不碰 {@code updated_at}。</p>
+     */
+    public void applyImportedSubdivision(Qso qso, String zh) {
+        if (qso == null || qso.getId() == null || !hasText(zh) || hasText(qso.getSubdivision())) {
+            return;
+        }
+        // 港澳台（321/152/386）本身就是地区，R5 要求两列留空；
+        // 否则我们自己导出的文件会把「澳门特别行政区」重新灌回去，违反 R5。
+        if (qso.getDxcc() != null && (qso.getDxcc() == 321 || qso.getDxcc() == 152 || qso.getDxcc() == 386)) {
+            return;
+        }
+        String value = zh.trim();
+        qso.setSubdivision(value);
+        // 中文省名能反查出英文；日本区名反查不到就留空（en 允许为空）
+        qso.setSubdivisionEn(ChinaProvinces.enOf(value));
+        qsoMapper.update(null, Wrappers.<Qso>lambdaUpdate()
+                .eq(Qso::getId, qso.getId())
+                .set(Qso::getSubdivision, qso.getSubdivision())
+                .set(Qso::getSubdivisionEn, qso.getSubdivisionEn()));
+    }
+
+    public void adjustCount(Long logbookId, int delta) {
+        if (delta > 0) {
+            logbookMapper.update(null, Wrappers.<Logbook>lambdaUpdate()
+                    .eq(Logbook::getId, logbookId)
+                    .setSql("qso_count = qso_count + " + delta));
+        } else {
+            logbookMapper.update(null, Wrappers.<Logbook>lambdaUpdate()
+                    .eq(Logbook::getId, logbookId)
+                    .setSql("qso_count = CASE WHEN qso_count > 0 THEN qso_count - 1 ELSE 0 END"));
+        }
+    }
+
+    public void recomputeCount(Long logbookId) {
+        long count = qsoMapper.countByLogbook(logbookId);
+        Logbook lb = new Logbook();
+        lb.setId(logbookId);
+        lb.setQsoCount((int) count);
+        logbookMapper.updateById(lb);
+    }
+
+    private void applyRequest(Qso qso, QsoDtos.QsoRequest req) {
+        qso.setCallsign(req.callsign().trim().toUpperCase(Locale.ROOT));
+        qso.setMode(req.mode().trim().toUpperCase(Locale.ROOT));
+        qso.setSubmode(req.submode());
+        qso.setQsoTimeUtc(req.qsoTimeUtc());
+        qso.setBand(lower(req.band()));
+        qso.setFreqMhz(req.freqMhz());
+        qso.setFreqRxMhz(req.freqRxMhz());
+        qso.setRstSent(req.rstSent());
+        qso.setRstRecv(req.rstRecv());
+        qso.setTxPower(req.txPower());
+        qso.setRxPower(req.rxPower());
+        qso.setGrid(upper(req.grid()));
+        qso.setLat(req.lat());
+        qso.setLon(req.lon());
+        // 只填了网格没填坐标时按网格换算，地球视角才能立刻画出这条弧线
+        if (qso.getGrid() != null && qso.getLat() == null && qso.getLon() == null) {
+            double[] ll = GridUtil.toLatLon(qso.getGrid());
+            if (ll != null) {
+                qso.setLat(java.math.BigDecimal.valueOf(ll[0]).setScale(6, java.math.RoundingMode.HALF_UP));
+                qso.setLon(java.math.BigDecimal.valueOf(ll[1]).setScale(6, java.math.RoundingMode.HALF_UP));
+            }
+        }
+        qso.setQth(req.qth());
+        qso.setName(req.name());
+        qso.setState(req.state());
+        qso.setCnty(req.cnty());
+        qso.setIota(upper(req.iota()));
+        qso.setSotaRef(upper(req.sotaRef()));
+        qso.setPotaRef(upper(req.potaRef()));
+        qso.setWwffRef(upper(req.wwffRef()));
+        qso.setQslSent(nvl(req.qslSent(), "N"));
+        qso.setQslRcvd(nvl(req.qslRcvd(), "N"));
+        qso.setQslSentVia(req.qslSentVia());
+        qso.setQslRcvdVia(req.qslRcvdVia());
+        qso.setLotwSent(nvl(req.lotwSent(), "N"));
+        qso.setLotwRcvd(nvl(req.lotwRcvd(), "N"));
+        qso.setEqslSent(nvl(req.eqslSent(), "N"));
+        qso.setEqslRcvd(nvl(req.eqslRcvd(), "N"));
+        qso.setContestId(req.contestId());
+        qso.setSrx(req.srx());
+        qso.setStx(req.stx());
+        qso.setPropMode(req.propMode());
+        qso.setSatName(req.satName());
+        qso.setSatMode(req.satMode());
+        qso.setRig(req.rig());
+        qso.setAntenna(req.antenna());
+        qso.setPeerAntenna(req.peerAntenna());
+        if (hasText(req.confirmSource())) {
+            qso.setConfirmSource(req.confirmSource().trim().toUpperCase(Locale.ROOT));
+            // 手动把来源标成已确认时，补一个确认时间，否则导出会出现「有来源无时间」
+            if (qso.getConfirmedAt() == null) {
+                qso.setConfirmedAt(Times.now());
+            }
+        }
+        qso.setDeviceId(req.deviceId());
+        qso.setEmail(req.email());
+        qso.setQslVia(req.qslVia());
+        qso.setRemark(req.remark());
+        qso.setNotes(req.notes());
+    }
+
+    private void complete(Qso qso) {
+        if (qso.getQsoTimeUtc() == null) {
+            qso.setQsoTimeUtc(Times.now());
+        }
+        if (qso.getBand() == null || qso.getBand().isBlank()) {
+            qso.setBand(refDataService.bandOf(qso.getFreqMhz()));
+        }
+        if (qso.getRstSent() == null || qso.getRstSent().isBlank()) {
+            qso.setRstSent(refDataService.defaultRst(qso.getMode()));
+        }
+        if (qso.getRstRecv() == null || qso.getRstRecv().isBlank()) {
+            qso.setRstRecv(refDataService.defaultRst(qso.getMode()));
+        }
+        applyDxcc(qso);
+        qso.setQslSent(nvl(qso.getQslSent(), "N"));
+        qso.setQslRcvd(nvl(qso.getQslRcvd(), "N"));
+        qso.setLotwSent(nvl(qso.getLotwSent(), "N"));
+        qso.setLotwRcvd(nvl(qso.getLotwRcvd(), "N"));
+        qso.setEqslSent(nvl(qso.getEqslSent(), "N"));
+        qso.setEqslRcvd(nvl(qso.getEqslRcvd(), "N"));
+    }
+
+    /**
+     * 用 DXCC 前缀库补全实体、CQ/ITU 分区、坐标，以及中国特有的实体编号与省份。
+     *
+     * <p>实体名先过一遍 {@link DxccService#canonicalEntity}：外部 ADIF 里若带着
+     * {@code JiangXi China} 这种"省实体"（国内魔改 cty 文件的产物），一律落成
+     * {@code China}，保证 DXCC 计数不虚高；省份另存 {@code qso.state}，
+     * 由 {@link xyz.mlxkj.gbqlog.util.ChinaProvinces} 按工信部分区表判定。</p>
+     */
+    private void applyDxcc(Qso qso) {
+        DxccService.DxccInfo info = dxccService.resolve(qso.getCallsign());
+        if (hasText(qso.getCountry())) {
+            qso.setCountry(DxccService.canonicalEntity(qso.getCountry()));
+        } else {
+            qso.setCountry(DxccService.canonicalEntity(info.entity()));
+            qso.setCont(info.continent());
+            qso.setCqz(info.cqZone());
+            qso.setItuz(info.ituZone());
+            if (qso.getLat() == null) {
+                qso.setLat(info.latitude());
+            }
+            if (qso.getLon() == null) {
+                qso.setLon(info.longitude());
+            }
+        }
+        if (qso.getDxcc() == null && info.code() != null) {
+            qso.setDxcc(info.code());
+        }
+        // 省份只对中国相关实体有意义，避免把外国台站错标成中国省份
+        if (!hasText(qso.getState()) && info.province() != null
+                && ChinaProvinces.isChinaFamily(qso.getCountry())) {
+            qso.setState(info.province());
+        }
+        // 地区（DXCC 下一级）：中国省级行政区 / 日本呼号区；港澳台与未覆盖实体为 null。
+        // 与 state 是两件事：state 继续按 ADIF 语义双写（R2），这里只写新增的两列。
+        // 按呼号重新解析实体，而不是用库里已有的 dxcc：
+        // 编辑 QSO 时改了对方呼号，dxcc 字段不会跟着变（applyDxcc 只补空值），
+        // 拿旧实体去解析地区会把 JA5ABC 当成中国呼号，地区就永远清不掉。
+        SubdivisionService.Subdivision subdivision =
+                subdivisionService.resolve(qso.getCallsign());
+        qso.setSubdivision(subdivision == null ? null : subdivision.zh());
+        qso.setSubdivisionEn(subdivision == null ? null : subdivision.en());
+    }
+
+    public List<QsoDtos.QsoView> toViews(List<Qso> list) {
+        if (list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, Logbook> logbooks = logbookMapper.selectBatchIds(
+                        list.stream().map(Qso::getLogbookId).distinct().toList())
+                .stream().collect(Collectors.toMap(Logbook::getId, Function.identity()));
+        Map<Long, Station> stations = stationMapper.selectBatchIds(
+                        list.stream().map(Qso::getStationId).distinct().toList())
+                .stream().collect(Collectors.toMap(Station::getId, Function.identity()));
+        Map<Long, AppUser> users = userMapper.selectBatchIds(
+                        list.stream().map(Qso::getOperatorUserId).distinct().toList())
+                .stream().collect(Collectors.toMap(AppUser::getId, Function.identity()));
+        List<QsoDtos.QsoView> out = new ArrayList<>(list.size());
+        for (Qso q : list) {
+            Logbook lb = logbooks.get(q.getLogbookId());
+            Station st = stations.get(q.getStationId());
+            AppUser op = users.get(q.getOperatorUserId());
+            out.add(new QsoDtos.QsoView(
+                    q.getId(), q.getLogbookId(), lb == null ? null : lb.getName(),
+                    q.getStationId(), st == null ? null : st.getName(),
+                    q.getOperatorUserId(), op == null ? null : op.getNickname(),
+                    q.getStationCallsign(), q.getOperatorCallsign(), q.getCallsign(),
+                    q.getBand(), q.getFreqMhz(), q.getMode(), q.getSubmode(), q.getQsoTimeUtc(),
+                    q.getRstSent(), q.getRstRecv(), q.getTxPower(), q.getGrid(), q.getCountry(),
+                    dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
+                    q.getCont(), q.getDxcc(), q.getState(), q.getSubdivision(), q.getSubdivisionEn(),
+                    Flags.ofEntity(q.getCountry()),
+                    iso2Lower(Flags.iso2Of(q.getCountry())),
+                    q.getQslSent(), q.getQslRcvd(), q.getQslSentVia(),
+                    q.getQslRcvdVia(), q.getLotwSent(), q.getLotwRcvd(), q.getEqslSent(),
+                    q.getEqslRcvd(), q.getRemark(), q.getNotes(),
+                    q.getPeerAntenna(), q.getAntenna(), q.getRig(),
+                    q.getDeviceId(), q.getQth(), q.getName(), q.getIota(), q.getSotaRef(), q.getPotaRef(),
+                    q.getConfirmedAt(), q.getConfirmSource(), q.getConfirmNote(), q.getCardNeed(),
+                    q.getSignedAt(), tokenService.create(q.getId())));
+        }
+        return out;
+    }
+
+    /** 二字码转小写给 CSS 类用；查不到时返回 null，前端退化为地球占位符。 */
+    private static String iso2Lower(String iso2) {
+        return iso2 == null ? null : iso2.toLowerCase(Locale.ROOT);
+    }
+
+    private Logbook requireLogbook(Long id) {
+        Logbook lb = logbookMapper.selectById(id);
+        if (lb == null) {
+            throw BizException.notFound("日志簿");
+        }
+        return lb;
+    }
+
+    private Station requireStation(Long id) {
+        Station st = stationMapper.selectById(id);
+        if (st == null) {
+            throw BizException.notFound("台站");
+        }
+        return st;
+    }
+
+    private String primaryCallsign(Long userId, String fallback) {
+        List<Callsign> list = callsignMapper.selectList(Wrappers.<Callsign>lambdaQuery()
+                .eq(Callsign::getUserId, userId)
+                .orderByDesc(Callsign::getVerified)
+                .orderByAsc(Callsign::getId));
+        return list.isEmpty() ? fallback : list.get(0).getCallsign();
+    }
+
+    public boolean duplicateExists(Long logbookId, String callsign, String band, String mode, LocalDateTime time) {
+        return qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getCallsign, callsign)
+                .eq(Qso::getBand, band)
+                .eq(Qso::getMode, mode)
+                .between(Qso::getQsoTimeUtc, time.minusSeconds(60), time.plusSeconds(60))) > 0;
+    }
+
+    /**
+     * 公开页数据。刻意把「通联确认」与「卡片签收」两组状态分开返回：
+     * 前者表示这次通联是否被对方认可，后者表示实寄卡片是否被签收，二者互不替代。
+     */
+    public Map<String, Object> publicView(String token) {
+        Long id = tokenService.parse(token);
+        Qso q = requirePublicQso(id);
+        Map<String, Object> m = new HashMap<>();
+        m.put("callsign", q.getCallsign());
+        m.put("stationCallsign", q.getStationCallsign());
+        m.put("operatorCallsign", q.getOperatorCallsign());
+        m.put("band", q.getBand());
+        m.put("mode", q.getMode());
+        m.put("submode", q.getSubmode());
+        m.put("qsoTimeUtc", q.getQsoTimeUtc());
+        m.put("freqMhz", q.getFreqMhz());
+        m.put("country", q.getCountry());
+        m.put("countryZh", dxccNames.zh(q.getCountry()));
+        m.put("countryEn", dxccNames.en(q.getCountry()));
+        m.put("subdivision", nvl(q.getSubdivision(), ""));
+        m.put("subdivisionEn", nvl(q.getSubdivisionEn(), ""));
+        m.put("grid", q.getGrid());
+        m.put("myGrid", q.getMyGrid());
+        // 我方视角：rstSent 为我方发给对方，rstRecv 为我方收到对方
+        m.put("rstSent", q.getRstSent());
+        m.put("rstRecv", q.getRstRecv());
+
+        // —— 通联确认 ——
+        // 全局 Jackson 配置为 non_null，这里字符串字段一律兜底成空串，
+        // 保证公开页拿到的字段集合恒定，前端不必到处判 undefined。
+        m.put("confirmed", q.getConfirmedAt() != null);
+        m.put("confirmedAt", q.getConfirmedAt());
+        m.put("confirmSource", nvl(q.getConfirmSource(), ""));
+        m.put("confirmNote", nvl(q.getConfirmNote(), ""));
+        m.put("cardNeed", nvl(q.getCardNeed(), ""));
+
+        // —— 卡片签收 ——
+        m.put("signed", q.getSignedAt() != null);
+        m.put("signedAt", q.getSignedAt());
+        m.put("qslSent", nvl(q.getQslSent(), ""));
+        m.put("qslSentDate", q.getQslSentDate());
+        m.put("qslRcvd", nvl(q.getQslRcvd(), ""));
+        m.put("qslRcvdDate", q.getQslRcvdDate());
+        m.put("qslRcvdVia", nvl(q.getQslRcvdVia(), ""));
+
+        // 本机已记录的对方天馈 / 备注
+        m.put("peerAntenna", nvl(q.getPeerAntenna(), ""));
+        m.put("remark", nvl(q.getRemark(), ""));
+        return m;
+    }
+
+    /**
+     * 对方确认通联（不涉及卡片签收）。
+     * cardNeed 沿用老版本语义：0 无需卡片 / 1 需要卡片 / 2 先前已交换过。
+     */
+    @Transactional
+    public void confirmPublic(String token, QsoDtos.PublicConfirmRequest req) {
+        Long id = tokenService.parse(token);
+        Qso q = requirePublicQso(id);
+        String call = req.callsign() == null ? "" : req.callsign().trim();
+        if (!q.getCallsign().equalsIgnoreCase(call)) {
+            throw new BizException(400, "呼号与记录不匹配");
+        }
+        if (q.getConfirmedAt() != null) {
+            throw new BizException(400, "该通联已确认，无需重复操作");
+        }
+
+        q.setConfirmedAt(Times.now());
+        q.setConfirmSource("PUBLIC_LINK");
+        if (hasText(req.note())) {
+            q.setConfirmNote(trimTo(req.note(), 500));
+        }
+        // 对方天馈 -> ADIF 标准字段 ANTENNA（导出时使用）
+        if (hasText(req.antenna())) {
+            q.setPeerAntenna(trimTo(req.antenna(), 64));
+        }
+        // 对方报的 RST 与本机记录方向相反
+        if (hasText(req.rstSent())) {
+            q.setRstRecv(trimTo(req.rstSent(), 16));
+        }
+        if (hasText(req.rstRecv())) {
+            q.setRstSent(trimTo(req.rstRecv(), 16));
+        }
+        if (hasText(req.cardNeed())) {
+            q.setCardNeed(normalizeCardNeed(req.cardNeed()));
+        }
+        qsoMapper.updateById(q);
+        auditService.log("QSO_PUBLIC_CONFIRM", "qso", q.getId(),
+                "对方 " + q.getCallsign() + " 通过公开链接确认通联");
+    }
+
+    /**
+     * 对方签收卡片（不涉及通联确认）。
+     *
+     * <p><b>签收的含义只有一个</b>：对方收到了<b>我寄出去的那张卡</b>（{@code direction=OUT}）。
+     * 所以这里只写两处：{@code qso.signed_at}（我寄的卡被对方签收的时刻）和寄出卡的状态
+     * {@code SENT → SIGNED}。<b>绝不</b>写 {@code qso.qsl_rcvd*}（那表示"我收到了对方的卡"，
+     * 是另一件事、由我本人记录），也<b>绝不</b>动来卡（{@code direction=IN}）——来卡本人收到即
+     * {@code RECEIVED}，{@code SIGNED} 对来卡是非法态（见 {@code QslService#assertTransition}）。</p>
+     */
+    @Transactional
+    public void signPublic(String token, QsoDtos.PublicSignRequest req) {
+        Long id = tokenService.parse(token);
+        Qso q = requirePublicQso(id);
+        if (hasText(req.callsign()) && !q.getCallsign().equalsIgnoreCase(req.callsign().trim())) {
+            throw new BizException(400, "呼号与记录不匹配");
+        }
+
+        LocalDateTime now = Times.now();
+        if (q.getSignedAt() == null) {
+            q.setSignedAt(now);
+            qsoMapper.updateById(q);
+        }
+        // 注意：这里不碰 qsl_rcvd / qsl_rcvd_date / qsl_rcvd_via，
+        // 那是"我收到对方的卡"，与"对方收到我寄出的卡"不是同一件事。
+
+        // 卡片层面：只同步寄出卡（OUT）
+        List<xyz.mlxkj.gbqlog.domain.entity.QslCard> cards = qslCardMapper.selectList(
+                Wrappers.<xyz.mlxkj.gbqlog.domain.entity.QslCard>lambdaQuery()
+                        .eq(xyz.mlxkj.gbqlog.domain.entity.QslCard::getQsoId, q.getId())
+                        .eq(xyz.mlxkj.gbqlog.domain.entity.QslCard::getDirection, "OUT"));
+        for (xyz.mlxkj.gbqlog.domain.entity.QslCard c : cards) {
+            if ("SIGNED".equals(c.getStatus())) {
+                continue;
+            }
+            // 公开签收本身就是"对方已收到"的权威证据：即使此前没登记成 SENT，
+            // 也直接落 SIGNED，并补一个寄出时间，避免出现"已签收但没寄出时间"的空档
+            c.setStatus("SIGNED");
+            if (c.getSentAt() == null) {
+                c.setSentAt(now);
+            }
+            if (c.getSignedAt() == null) {
+                c.setSignedAt(now);
+            }
+            if (hasText(req.qslVia())) {
+                c.setQslVia(normalizeVia(req.qslVia()));
+            }
+            if (hasText(req.note())) {
+                c.setNote(trimTo(req.note(), 255));
+            }
+            qslCardMapper.updateById(c);
+        }
+        auditService.log("QSO_PUBLIC_SIGN", "qso", q.getId(),
+                "对方 " + q.getCallsign() + " 签收我方寄出的卡片");
+    }
+
+    /** ADIF QSL_RCVD_VIA 取值：B=bureau D=direct E=electronic M=manager */
+    private static String normalizeVia(String v) {
+        String s = v.trim().toUpperCase(Locale.ROOT);
+        return switch (s) {
+            case "B", "BUREAU", "卡片局" -> "B";
+            case "D", "DIRECT", "直邮" -> "D";
+            case "E", "ELECTRONIC", "电子" -> "E";
+            case "M", "MANAGER", "管理员" -> "M";
+            default -> s.length() > 8 ? s.substring(0, 8) : s;
+        };
+    }
+
+    /**
+     * 卡片需求归一化。老版本用 0/1/2，但公开页访客更习惯填 Y/N，
+     * 因此这里同时接受 ADIF 风格与中文描述：
+     * 1 / Y / YES / 需要 → 1（需要卡片）
+     * 0 / N / NO / 不需要 → 0（无需卡片）
+     * 2 / 已交换 → 2（先前已交换过）
+     */
+    private static String normalizeCardNeed(String v) {
+        String s = v.trim().toUpperCase(Locale.ROOT);
+        return switch (s) {
+            case "0", "N", "NO", "不需要", "无需", "无需卡片" -> "0";
+            case "1", "Y", "YES", "需要", "需要卡片" -> "1";
+            case "2", "已交换", "先前已交换", "已交换过" -> "2";
+            default -> throw new BizException(400, "卡片需求只能是 0/1/2（或 Y/N）");
+        };
+    }
+
+    private Qso requirePublicQso(Long id) {
+        Qso q = qsoMapper.selectById(id);
+        if (q == null || Boolean.TRUE.equals(q.getDeleted())) {
+            throw BizException.notFound("通联记录");
+        }
+        return q;
+    }
+}

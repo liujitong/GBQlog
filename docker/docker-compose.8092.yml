@@ -1,0 +1,132 @@
+# ============================================================
+# GBQlog 1.9.2 · 独立验证实例（8092）
+#
+# 用途：用真实数据（gbq_verify 842 条 / 老库 hamlogbook）跑验收，与线上实例完全隔离。
+# - compose 项目：gbqlog-8092（不要省略 -p，避免落到默认项目名）
+# - 容器名：gbqlog-8092-mysql / -backend / -web
+# - 前端端口：8092；库名：gbqlog_8092；镜像 tag：1.9.2-rc
+# - 自带卷与网络，**不占用也不改动** 8088 / 8090 / 8091
+#
+# 启动：
+#   cd gbqlog/docker
+#   cp .env.8092.example .env.8092
+#   docker compose -p gbqlog-8092 -f docker-compose.8092.yml --env-file .env.8092 up -d --build
+# 停止（保留数据）：
+#   docker compose -p gbqlog-8092 -f docker-compose.8092.yml down
+# 连库：
+#   docker exec -it gbqlog-8092-mysql mysql -uroot -p"<root密码>" gbqlog_8092
+# ============================================================
+
+name: gbqlog-8092
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: gbqlog-8092-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --max_connections=300
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-gbqlog_root}
+      # 独立库名：绝不指向线上的 gbqlog
+      MYSQL_DATABASE: ${DB_NAME:-gbqlog_8092}
+      MYSQL_USER: ${DB_USER:-gbqlog}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-gbqlog}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - gbqlog-8092
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: gbqlog/server:${GBQLOG_VERSION:-1.9.2-rc}
+    container_name: gbqlog-8092-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-gbqlog_8092}
+      DB_USER: ${DB_USER:-gbqlog}
+      DB_PASSWORD: ${DB_PASSWORD:-gbqlog}
+      # 公开链接必须指向 8092 这个实例；该地址的 origin 会被自动并入 CORS 白名单
+      GBQLOG_PUBLIC_URL: ${GBQLOG_PUBLIC_URL:-http://192.168.242.128:8092}
+      GBQLOG_JWT_SECRET: ${GBQLOG_JWT_SECRET:-Change-This-JWT-Secret-In-Production-0123456789}
+      # prod 下沿用仓库默认值会 fail-fast 退出，验证实例同样必须给随机串
+      GBQLOG_QSO_TOKEN_SECRET: ${GBQLOG_QSO_TOKEN_SECRET:-Change-This-Qso-Token-Secret-In-Production}
+      GBQLOG_QSO_TOKEN_TTL_SECONDS: ${GBQLOG_QSO_TOKEN_TTL_SECONDS:-2592000}
+      # 旧格式（v1）令牌：默认空 = 不校验；验证旧链接兼容时才填当时的旧密钥
+      GBQLOG_QSO_TOKEN_LEGACY_SECRET: ${GBQLOG_QSO_TOKEN_LEGACY_SECRET:-}
+      GBQLOG_QSO_TOKEN_LEGACY_ENABLED: ${GBQLOG_QSO_TOKEN_LEGACY_ENABLED:-true}
+      GBQLOG_RSA_PRIVATE_KEY: ${GBQLOG_RSA_PRIVATE_KEY:-}
+      GBQLOG_RSA_ENABLED: ${GBQLOG_RSA_ENABLED:-true}
+      GBQLOG_ALLOW_REGISTRATION: ${GBQLOG_ALLOW_REGISTRATION:-true}
+      GBQLOG_EMAIL_VERIFICATION: ${GBQLOG_EMAIL_VERIFICATION:-false}
+      GBQLOG_ADMIN_USER: ${GBQLOG_ADMIN_USER:-admin}
+      GBQLOG_ADMIN_PASSWORD: ${GBQLOG_ADMIN_PASSWORD:-admin123}
+      GBQLOG_ADMIN_EMAIL: ${GBQLOG_ADMIN_EMAIL:-admin@gbqlog.local}
+      GBQLOG_ADMIN_RESET_PASSWORD: ${GBQLOG_ADMIN_RESET_PASSWORD:-false}
+      # 与 GBQLOG_PUBLIC_URL 的 origin 保持一致（后端也会自动并入，写全便于排错）
+      GBQLOG_CORS_ORIGINS: ${GBQLOG_CORS_ORIGINS:-http://192.168.242.128:8092,http://localhost:8092,http://127.0.0.1:8092}
+      GBQLOG_LOTW_SECRET: ${GBQLOG_LOTW_SECRET:-GBQlog-Change-This-Lotw-Secret-0123456789}
+      GBQLOG_MAP_PROVIDER: ${GBQLOG_MAP_PROVIDER:-tencent}
+      GBQLOG_TMAP_KEY: ${GBQLOG_TMAP_KEY:-}
+      GBQLOG_SMTP_HOST: ${GBQLOG_SMTP_HOST:-}
+      GBQLOG_SMTP_PORT: ${GBQLOG_SMTP_PORT:-}
+      GBQLOG_SMTP_USERNAME: ${GBQLOG_SMTP_USERNAME:-}
+      GBQLOG_SMTP_PASSWORD: ${GBQLOG_SMTP_PASSWORD:-}
+      GBQLOG_SMTP_FROM: ${GBQLOG_SMTP_FROM:-}
+      GBQLOG_SMTP_SSL: ${GBQLOG_SMTP_SSL:-}
+      # 导入原子性故障注入（仅测试）：N>0 时第 N 条之后抛异常、整批回滚。
+      # 日常验证保持 0（关闭）；验 AC-9 时在 .env.8092 里设 5 再重启后端。
+      # 注意必须显式透传：只写进 .env 而不在 environment 里列出来，容器内读不到。
+      GBQLOG_IMPORT_FAIL_AFTER: ${GBQLOG_IMPORT_FAIL_AFTER:-0}
+      TZ: Asia/Shanghai
+    volumes:
+      - backend-logs:/app/logs
+    networks:
+      - gbqlog-8092
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    image: gbqlog/web:${GBQLOG_VERSION:-1.9.2-rc}
+    container_name: gbqlog-8092-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      # 只映射 8092，绝不碰 8088 / 8090 / 8091
+      - "${HTTP_PORT:-8092}:80"
+    environment:
+      TZ: Asia/Shanghai
+    networks:
+      - gbqlog-8092
+
+volumes:
+  mysql-data:
+    name: gbqlog-8092-mysql-data
+  backend-logs:
+    name: gbqlog-8092-backend-logs
+
+networks:
+  gbqlog-8092:
+    name: gbqlog-8092-net
+    driver: bridge

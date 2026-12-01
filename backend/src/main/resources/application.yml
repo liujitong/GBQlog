@@ -1,0 +1,107 @@
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,application/javascript
+    min-response-size: 2048
+
+spring:
+  application:
+    name: gbqlog
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      # QLog 的 qlog.db 自带 POTA/IOTA/DXCC 目录表，正常大小 40~80MB，故放宽上限
+      max-file-size: 200MB
+      max-request-size: 200MB
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+    # 迁移脚本只做注释级修订（例如去除示例呼号）时，校验和会变化；
+    # 已应用过的库不应因此起不来。结构变更仍由版本号保证顺序。
+    validate-on-migrate: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-enum-type-handler: org.apache.ibatis.type.EnumOrdinalTypeHandler
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: true
+      logic-not-delete-value: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+gbqlog:
+  # 由 Maven 资源过滤注入 pom 中的 <version>，避免与构建产物版本漂移
+  version: '@project.version@'
+  public-base-url: ${GBQLOG_PUBLIC_URL:http://localhost:5173}
+  jwt:
+    secret: ${GBQLOG_JWT_SECRET:GBQlog-Change-This-JWT-Secret-0123456789-abcdefghijklmnopqrstuvwxyz}
+    access-minutes: 120
+    refresh-days: 7
+  qso-token-secret: ${GBQLOG_QSO_TOKEN_SECRET:GBQlog-Qso-Public-Token-Secret-0123456789}
+  # 公开链接令牌有效期（秒），默认 30 天；v2 令牌内含签发时间，超期即 400
+  qso-token-ttl-seconds: ${GBQLOG_QSO_TOKEN_TTL_SECONDS:2592000}
+  # v1 旧格式令牌（不带过期时间）只在这把密钥非空时才校验；留空 = 全部旧链接作废
+  qso-token-legacy-secret: ${GBQLOG_QSO_TOKEN_LEGACY_SECRET:}
+  qso-token-legacy-enabled: ${GBQLOG_QSO_TOKEN_LEGACY_ENABLED:true}
+  lotw:
+    # 加密保存 LoTW 私钥与网站密码；更换后旧密文需重新录入
+    secret: ${GBQLOG_LOTW_SECRET:GBQlog-Change-This-Lotw-Secret-0123456789}
+    upload-url: ${GBQLOG_LOTW_UPLOAD_URL:https://lotw.arrl.org/lotw/upload}
+    download-url: ${GBQLOG_LOTW_DOWNLOAD_URL:https://lotw.arrl.org/lotwuser/lotwreport.adi}
+    batch-size: 500
+  # 地图底图：合规要求只用腾讯/高德/百度/天地图。密钥留空则前端只画矢量统计，不加载瓦片。
+  map:
+    provider: ${GBQLOG_MAP_PROVIDER:gaode}
+    tmap-key: ${GBQLOG_TMAP_KEY:}
+    tianditu-key: ${GBQLOG_TIANDITU_KEY:}
+    center-lat: 34.5
+    center-lon: 108.9
+    zoom: 4
+  # QSO「地区」（DXCC 下一级：中国省级行政区 / 日本呼号区）的启动回填。
+  # 幂等：只补 subdivision 为空的记录，重复启动不会反复写。
+  subdivision:
+    backfill:
+      enabled: ${GBQLOG_SUBDIVISION_BACKFILL_ENABLED:true}
+      max-rows: ${GBQLOG_SUBDIVISION_BACKFILL_MAX_ROWS:50000}
+  auth:
+    allow-registration: ${GBQLOG_ALLOW_REGISTRATION:true}
+    email-verification: ${GBQLOG_EMAIL_VERIFICATION:false}
+    code-minutes: 10
+    rsa-enabled: ${GBQLOG_RSA_ENABLED:true}
+    rsa-private-key: ${GBQLOG_RSA_PRIVATE_KEY:}
+  admin:
+    username: ${GBQLOG_ADMIN_USER:admin}
+    password: ${GBQLOG_ADMIN_PASSWORD:admin123}
+    email: ${GBQLOG_ADMIN_EMAIL:admin@gbqlog.local}
+    # 忘记密码时设为 true：启动会把已存在管理员的密码重置为上面的 password，
+    # 之后务必改回 false 并重启。
+    reset-password: ${GBQLOG_ADMIN_RESET_PASSWORD:false}
+  cors:
+    # 额外允许的跨域来源（逗号分隔）。public-base-url 的 origin 会自动并入，
+    # 因此 Docker 部署只改 GBQLOG_PUBLIC_URL 即可，无需再配这里。
+    allowed-origins: ${GBQLOG_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080,http://localhost:8088,http://127.0.0.1:8088}
+
+logging:
+  level:
+    xyz.mlxkj.gbqlog: INFO
+    org.springframework.security: WARN

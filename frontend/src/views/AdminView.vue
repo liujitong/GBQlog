@@ -1,0 +1,670 @@
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h2 class="page-title">{{ t('nav.admin') }}</h2>
+        <p class="page-sub">系统级运营视图：用户与权限、操作审计、DXCC 数据</p>
+      </div>
+      <div class="toolbar">
+        <el-button :icon="Refresh" @click="reloadAll">刷新</el-button>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-label">注册用户</div>
+        <div class="stat-value">{{ stats.users ?? 0 }}</div>
+        <div class="stat-hint">活跃 {{ stats.activeUsers ?? 0 }}</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-label">日志簿 / 台站</div>
+        <div class="stat-value">{{ stats.logbooks ?? 0 }} / {{ stats.stations ?? 0 }}</div>
+        <div class="stat-hint">跨全体用户统计</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">通联总数</div>
+        <div class="stat-value">{{ stats.qsoTotal ?? 0 }}</div>
+        <div class="stat-hint">全系统 QSO 记录</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-label">已配置呼号</div>
+        <div class="stat-value">{{ stats.callsigns ?? 0 }}</div>
+        <div class="stat-hint">QSL 卡片 {{ stats.qslCards ?? 0 }} 张</div>
+      </div>
+    </div>
+
+    <el-tabs v-model="tab" class="admin-tabs">
+      <el-tab-pane label="用户管理" name="users">
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 12px">
+            <el-input v-model="userKeyword" placeholder="搜索用户名 / 昵称 / 邮箱" clearable
+                      style="width: 260px" @keyup.enter="searchUsers" />
+            <el-button :icon="Search" @click="searchUsers">搜索</el-button>
+          </div>
+          <el-table :data="users" v-loading="loadingUsers" style="width: 100%">
+            <el-table-column prop="id" label="ID" width="70" />
+            <el-table-column label="用户" min-width="180">
+              <template #default="{ row }">
+                <div class="user-cell">
+                  <strong>{{ row.nickname || row.username }}</strong>
+                  <span class="muted mono">{{ row.username }}</span>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="email" label="邮箱" min-width="180" show-overflow-tooltip />
+            <el-table-column label="角色" width="150">
+              <template #default="{ row }">
+                <el-select :model-value="row.role" size="small" style="width: 128px"
+                           @change="(v) => changeUser(row, { role: v })">
+                  <el-option label="系统管理员" value="SYSTEM_ADMIN" />
+                  <el-option label="普通用户" value="USER" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="130">
+              <template #default="{ row }">
+                <el-select :model-value="row.status" size="small" style="width: 108px"
+                           @change="(v) => changeUser(row, { status: v })">
+                  <el-option label="正常" value="ACTIVE" />
+                  <el-option label="禁用" value="DISABLED" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="最近登录" width="160">
+              <template #default="{ row }">
+                <span class="muted">{{ row.lastLoginAt ? utcToLocal(row.lastLoginAt) : '从未登录' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="注册时间" width="160">
+              <template #default="{ row }"><span class="muted">{{ utcToLocal(row.createdAt) }}</span></template>
+            </el-table-column>
+            <el-table-column label="操作" width="200" fixed="right">
+              <template #default="{ row }">
+                <el-button text size="small" @click="showAddress(row)">地址</el-button>
+                <el-button text type="primary" size="small" @click="resetPassword(row)">重置密码</el-button>
+                <el-button text type="danger" size="small" @click="removeUser(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="pager">
+            <el-pagination v-model:current-page="userPage" v-model:page-size="userSize" :total="userTotal"
+                           layout="total, prev, pager, next" @current-change="loadUsers" />
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="操作审计" name="audit">
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 12px">
+            <el-select v-model="auditAction" placeholder="动作筛选" clearable filterable allow-create
+                       style="width: 220px" @change="searchAudit">
+              <el-option v-for="a in actions" :key="a" :label="a" :value="a" />
+            </el-select>
+            <el-button :icon="Search" @click="searchAudit">查询</el-button>
+          </div>
+          <el-table :data="audits" v-loading="loadingAudit" size="small" style="width: 100%">
+            <el-table-column label="时间" width="160">
+              <template #default="{ row }"><span class="muted">{{ utcToLocal(row.createdAt) }}</span></template>
+            </el-table-column>
+            <el-table-column prop="username" label="操作人" width="130" />
+            <el-table-column prop="action" label="动作" width="160">
+              <template #default="{ row }">
+                <el-tag size="small" effect="plain">{{ row.action }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="对象" width="180">
+              <template #default="{ row }">
+                <span class="mono muted">{{ row.entity }}{{ row.entityId ? `#${row.entityId}` : '' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="detail" label="详情" min-width="240" show-overflow-tooltip />
+            <el-table-column prop="ip" label="IP" width="130">
+              <template #default="{ row }"><span class="mono muted">{{ row.ip || '—' }}</span></template>
+            </el-table-column>
+          </el-table>
+          <div class="pager">
+            <el-pagination v-model:current-page="auditPage" v-model:page-size="auditSize" :total="auditTotal"
+                           layout="total, prev, pager, next" @current-change="loadAudit" />
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="DXCC 数据" name="dxcc">
+        <div class="panel panel-pad">
+          <p class="muted hint">
+            DXCC 前缀库来自 AD1C 维护的官方 <code class="mono">cty.dat</code>，系统每周自动检查一次。
+            下载失败时保留原有数据，不影响正常使用。中国大陆全境统一为 <strong>China 318</strong>，
+            省份写入 <code class="mono">qso.state</code>；港澳台是独立实体但旗帜统一显示五星红旗。
+          </p>
+
+          <div class="dxcc-grid">
+            <div class="dxcc-item">
+              <div class="stat-label">DXCC 实体</div>
+              <div class="stat-value">{{ dxcc.entityCount ?? '—' }}</div>
+            </div>
+            <div class="dxcc-item">
+              <div class="stat-label">前缀条目</div>
+              <div class="stat-value">{{ dxcc.prefixCount ?? '—' }}</div>
+            </div>
+            <div class="dxcc-item">
+              <div class="stat-label">上次检查</div>
+              <div class="stat-value small-value">{{ dxcc.checked_at ? utcToLocal(dxcc.checked_at) : '尚未检查' }}</div>
+            </div>
+            <div class="dxcc-item">
+              <div class="stat-label">上次更新</div>
+              <div class="stat-value small-value">{{ dxcc.updated_at ? utcToLocal(dxcc.updated_at) : '从未自动更新' }}</div>
+            </div>
+          </div>
+
+          <el-descriptions :column="1" border size="small" style="margin-bottom: 14px">
+            <el-descriptions-item label="数据源">
+              <span class="mono small-value">{{ dxcc.sourceUrl || '—' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="自动更新">
+              <el-tag :type="dxcc.autoUpdate ? 'success' : 'info'" size="small" effect="plain">
+                {{ dxcc.autoUpdate ? '已开启（每周一 04:30 UTC）' : '已关闭' }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="最近结果">
+              <el-tag :type="dxccTagType" size="small" effect="plain">{{ dxcc.status || '尚未检查' }}</el-tag>
+              <span class="muted" style="margin-left: 8px">{{ dxcc.message || '' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="缓存标识">
+              <span class="muted mono small-value">{{ dxcc.etag || '无' }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+
+          <div class="toolbar">
+            <el-button :icon="Refresh" :loading="dxccChecking" @click="checkDxcc(false)">检查更新</el-button>
+            <el-button type="primary" :loading="dxccChecking" @click="checkDxcc(true)">强制重新下载</el-button>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="数据迁移" name="migrate">
+        <div class="panel panel-pad">
+          <el-alert type="warning" :closable="false" show-icon
+                    title="导入会清空现有业务数据（通联 / 台站 / 日志簿 / 卡片 / 设备 / 频率预设），账号、呼号与地址保留。请先备份数据库。" />
+
+          <h4 class="migrate-title">新版本数据脚本 / 交付数据包</h4>
+          <p class="muted hint">
+            支持新 schema 的 <code class="mono">mysqldump</code>、交付包里的「仅数据」脚本
+            （含 <code class="mono">SET @admin</code> 的那种）。整段执行，中途失败整体回滚。
+          </p>
+          <el-upload :auto-upload="false" :limit="1" accept=".sql"
+                     :on-change="(f) => (newSqlFile = f.raw)" :on-remove="() => (newSqlFile = null)">
+            <el-button>选择 .sql 文件</el-button>
+            <template #tip><span class="muted">{{ newSqlFile ? newSqlFile.name : '未选择文件' }}</span></template>
+          </el-upload>
+          <div class="toolbar">
+            <el-button type="primary" :loading="migrating" :disabled="!newSqlFile" @click="importNewSql">
+              导入数据脚本
+            </el-button>
+          </div>
+
+          <el-divider />
+
+          <h4 class="migrate-title">老版本 logbook 整库（mysqldump）</h4>
+          <p class="muted hint">
+            老系统表结构（<code class="mono">log / station / card / mail / confirm / device / freq / addr</code>）。
+            老库没有「本台呼号」列，必须指定一个已登记在当前管理员名下的呼号；
+            老系统里 <code class="mono">/5</code> 操作的台站 id 默认是 1、16，可在下面改。
+          </p>
+          <div class="migrate-form">
+            <el-input v-model="legacyCallsign" placeholder="本台呼号，如 N0CALL" class="mono" />
+            <el-input v-model="legacySuffix" placeholder="记成 /5 的老台站 id，逗号分隔（留空 = 1,16）" />
+          </div>
+          <el-upload :auto-upload="false" :limit="1" accept=".sql"
+                     :on-change="(f) => (legacyFile = f.raw)" :on-remove="() => (legacyFile = null)">
+            <el-button>选择老版本 .sql 文件</el-button>
+            <template #tip><span class="muted">{{ legacyFile ? legacyFile.name : '未选择文件' }}</span></template>
+          </el-upload>
+          <div class="toolbar">
+            <el-button type="primary" :loading="migrating" :disabled="!legacyFile" @click="importLegacy">
+              导入老版本数据
+            </el-button>
+          </div>
+
+          <el-alert v-if="migrateResult" :title="migrateResult" type="success" :closable="false" show-icon
+                    style="margin-top: 14px" />
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="SMTP 邮件" name="mail">
+        <div class="panel panel-pad">
+          <p class="muted hint">
+            邮件用于公开页的「索取通信地址」与「发送确认 / 签收链接」。可以在这里配置（存数据库，改完即生效），
+            也可以只在 docker 环境变量里配 <code class="mono">GBQLOG_SMTP_HOST</code> 等（这里留空时生效）。
+            两处都配了以这里为准。
+          </p>
+
+          <el-descriptions :column="1" border size="small" style="margin-bottom: 14px">
+            <el-descriptions-item label="当前状态">
+              <el-tag :type="mail.source === 'NONE' ? 'info' : 'success'" size="small" effect="plain">
+                {{ mail.source === 'DB' ? '使用系统管理配置' : mail.source === 'ENV' ? '使用环境变量' : '未配置' }}
+              </el-tag>
+            </el-descriptions-item>
+          </el-descriptions>
+
+          <el-form label-width="110px" style="max-width: 560px" @submit.prevent>
+            <el-form-item label="SMTP 服务器">
+              <el-input v-model="mailForm.host" class="mono" placeholder="如 smtp.qq.com；留空回落到环境变量" />
+            </el-form-item>
+            <el-form-item label="端口">
+              <el-input v-model="mailForm.port" class="mono" placeholder="465（SSL）或 587（STARTTLS）" />
+            </el-form-item>
+            <el-form-item label="账号">
+              <el-input v-model="mailForm.username" class="mono" placeholder="发信邮箱账号；留空表示无需认证" />
+            </el-form-item>
+            <el-form-item label="密码 / 授权码">
+              <el-input v-model="mailForm.password" class="mono" type="password" show-password
+                        :placeholder="mail.passwordSet ? '已设置，留空保持不变' : 'SMTP 授权码'" />
+            </el-form-item>
+            <el-form-item label="发件人">
+              <el-input v-model="mailForm.from" class="mono" placeholder="如 GBQlog <user@example.com>（可选）" />
+            </el-form-item>
+            <el-form-item label="SSL (465)">
+              <el-switch v-model="mailForm.ssl" />
+              <span class="muted" style="margin-left: 10px; font-size: 12px">
+                465 端口开；587 端口请关闭（自动使用 STARTTLS）
+              </span>
+            </el-form-item>
+            <el-form-item label="测试收件人">
+              <el-input v-model="mailForm.testTo" class="mono" placeholder="填你自己的邮箱，保存后发一封测试邮件" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="mailSaving" @click="saveMail">保存配置</el-button>
+              <el-button :loading="mailTesting" @click="testMail">发送测试邮件</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </el-tab-pane>
+
+    <!-- 用户 QSL 地址（只读，寄卡核对用） -->
+    <el-dialog v-model="addrVisible" title="QSL 通信地址（只读）" width="560px" destroy-on-close>
+      <div v-if="addrData" class="addr-box">
+        <p class="muted">用户 {{ addrData.nickname || addrData.username }}（{{ addrData.username }}）</p>
+        <el-descriptions v-if="addrData.address" :column="1" border size="small">
+          <el-descriptions-item label="收件人">{{ addrData.address.name || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="地址">{{ addrData.address.address || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="电话">{{ addrData.address.telephone || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="邮编">{{ addrData.address.zipCode || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="国家/省市">
+            {{ [addrData.address.country, addrData.address.province, addrData.address.city].filter(Boolean).join(' / ') || '—' }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <el-empty v-else description="该用户尚未填写 QSL 地址" :image-size="70" />
+        <div v-if="addrData.stations?.length" class="addr-stations">
+          <p class="muted">台站地址</p>
+          <div v-for="st in addrData.stations" :key="st.id" class="addr-station">
+            <b class="mono">{{ st.callsign }}</b>
+            <span class="muted">{{ st.name }}</span>
+            <span>{{ st.address || st.qth || '未填写地址' }}</span>
+          </div>
+        </div>
+        <p class="muted tip">地址属个人隐私，仅用于 QSL 寄递核对；修改需由本人到「个人中心 → QSL 地址」完成。</p>
+      </div>
+    </el-dialog>
+    </el-tabs>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search, Refresh } from '@element-plus/icons-vue'
+import api from '@/api'
+import { utcToLocal } from '@/utils/format'
+
+const { t } = useI18n()
+
+// ---- 数据迁移 ----
+const newSqlFile = ref(null)
+const legacyFile = ref(null)
+const legacyCallsign = ref('')
+const legacySuffix = ref('')
+const migrating = ref(false)
+const migrateResult = ref('')
+
+async function importNewSql() {
+  if (!newSqlFile.value) return
+  migrating.value = true
+  migrateResult.value = ''
+  try {
+    const fd = new FormData()
+    fd.append('file', newSqlFile.value)
+    const data = await api.post('/setup/import-sql', fd, { timeout: 600000 })
+    migrateResult.value = data?.message || `导入完成（QSO ${data?.qsoCount ?? 0} 条）`
+    ElMessage.success(migrateResult.value)
+    await reloadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '导入失败')
+  } finally {
+    migrating.value = false
+  }
+}
+
+async function importLegacy() {
+  if (!legacyFile.value) return
+  migrating.value = true
+  migrateResult.value = ''
+  try {
+    const fd = new FormData()
+    fd.append('file', legacyFile.value)
+    fd.append('callsign', legacyCallsign.value || '')
+    if (legacySuffix.value) fd.append('suffixStations', legacySuffix.value)
+    const data = await api.post('/setup/import-legacy', fd, { timeout: 600000 })
+    migrateResult.value = data?.message
+      || `已导入 ${data?.qsoCount ?? 0} 条，台站 ${data?.stations ?? 0} 个`
+    ElMessage.success(migrateResult.value)
+    await reloadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '导入失败')
+  } finally {
+    migrating.value = false
+  }
+}
+
+const tab = ref('users')
+const stats = ref({})
+
+const users = ref([])
+const userKeyword = ref('')
+const userPage = ref(1)
+const userSize = ref(20)
+const userTotal = ref(0)
+const loadingUsers = ref(false)
+
+const audits = ref([])
+const auditAction = ref('')
+const auditPage = ref(1)
+const auditSize = ref(20)
+const auditTotal = ref(0)
+const loadingAudit = ref(false)
+
+const actions = [
+  'LOGIN', 'REGISTER', 'QSO_CREATE', 'QSO_UPDATE', 'QSO_DELETE', 'QSO_IMPORT', 'QSO_EXPORT',
+  'ADIF_IMPORT', 'ADIF_EXPORT', 'QSO_LINK_SEND', 'QSL_CREATE', 'QSL_ACTION', 'QSL_DELETE', 'CARD_EXCHANGE_SAVE',
+  'CALLSIGN_CREATE', 'CALLSIGN_DELETE', 'DEVICE_CREATE', 'DEVICE_UPDATE', 'DEVICE_DELETE',
+  'FREQUENCY_CREATE', 'FREQUENCY_UPDATE', 'FREQUENCY_DELETE',
+  'LOGBOOK_CREATE', 'LOGBOOK_UPDATE', 'LOGBOOK_DELETE', 'MEMBER_ADD', 'MEMBER_REMOVE',
+  'STATION_CREATE', 'STATION_UPDATE', 'STATION_DELETE', 'ADMIN_UPDATE_USER',
+  'MAIL_SETTINGS_SAVE', 'MAIL_SETTINGS_TEST', 'PUBLIC_ADDRESS_MAIL',
+  'TOKEN_CREATE', 'TOKEN_DELETE', 'ADDRESS_UPDATE', 'SETTING_UPDATE',
+  'CALLSIGN_TRANSFER', 'LOGBOOK_OWNERSHIP_REPAIR', 'DXCC_REBUILD'
+]
+
+onMounted(reloadAll)
+
+async function reloadAll() {
+  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail()])
+}
+
+const dxcc = ref({})
+const dxccChecking = ref(false)
+
+const dxccTagType = computed(() => {
+  switch (dxcc.value.status) {
+    case 'SUCCESS': return 'success'
+    case 'NOT_MODIFIED': return ''
+    case 'FAILED': return 'danger'
+    default: return 'info'
+  }
+})
+
+async function loadDxcc() {
+  try {
+    dxcc.value = await api.get('/admin/dxcc')
+  } catch (e) {
+    dxcc.value = {}
+  }
+}
+
+async function checkDxcc(force) {
+  dxccChecking.value = true
+  try {
+    const data = await api.post('/admin/dxcc/update', null, { params: { force } })
+    dxcc.value = data
+    if (data.status === 'FAILED') {
+      ElMessage.error(data.message || '更新失败')
+    } else if (data.status === 'NOT_MODIFIED') {
+      ElMessage.info('远端文件未变化，无需更新')
+    } else {
+      ElMessage.success(data.message || '已更新')
+    }
+  } finally {
+    dxccChecking.value = false
+  }
+}
+
+// ---------- SMTP 邮件设置 ----------
+const mail = ref({ source: 'NONE' })
+const mailForm = ref({ host: '', port: '', username: '', password: '', from: '', ssl: true, testTo: '' })
+const mailSaving = ref(false)
+const mailTesting = ref(false)
+
+async function loadMail() {
+  try {
+    const s = await api.get('/admin/mail-settings')
+    mail.value = s
+    if (s.source === 'DB') {
+      mailForm.value.host = s.host || ''
+      mailForm.value.port = String(s.port || '')
+      mailForm.value.username = s.username || ''
+      mailForm.value.from = s.from || ''
+      mailForm.value.ssl = !!s.ssl
+    }
+    mailForm.value.password = ''
+  } catch (e) {
+    mail.value = { source: 'NONE' }
+  }
+}
+
+async function saveMail() {
+  mailSaving.value = true
+  try {
+    const body = {
+      host: mailForm.value.host,
+      port: mailForm.value.port,
+      username: mailForm.value.username,
+      // 密码留空=保持原值，输入 "-" 表示清除
+      password: mailForm.value.password || '',
+      from: mailForm.value.from,
+      ssl: String(mailForm.value.ssl)
+    }
+    mail.value = await api.put('/admin/mail-settings', body)
+    mailForm.value.password = ''
+    ElMessage.success(mail.value.configured ? 'SMTP 配置已保存并生效' : '已保存（当前未配置 host，回落到环境变量）')
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    mailSaving.value = false
+  }
+}
+
+async function testMail() {
+  if (!mailForm.value.testTo.trim()) {
+    ElMessage.warning('请先填写测试收件邮箱')
+    return
+  }
+  mailTesting.value = true
+  try {
+    await api.post('/admin/mail-settings/test', { email: mailForm.value.testTo.trim() })
+    ElMessage.success('测试邮件已发送，请查收')
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    mailTesting.value = false
+  }
+}
+
+async function loadStats() {
+  try {
+    stats.value = await api.get('/admin/stats')
+  } catch (e) {
+    stats.value = {}
+  }
+}
+
+async function loadUsers() {
+  loadingUsers.value = true
+  try {
+    const data = await api.get('/admin/users', {
+      params: { keyword: userKeyword.value || undefined, page: userPage.value, size: userSize.value }
+    })
+    users.value = data.records
+    userTotal.value = data.total
+  } finally {
+    loadingUsers.value = false
+  }
+}
+
+function searchUsers() {
+  userPage.value = 1
+  loadUsers()
+}
+
+async function changeUser(row, patch) {
+  await api.put(`/admin/users/${row.id}`, patch)
+  ElMessage.success('已更新')
+  await loadUsers()
+}
+
+const addrVisible = ref(false)
+const addrData = ref(null)
+
+async function showAddress(row) {
+  addrData.value = null
+  addrVisible.value = true
+  try {
+    addrData.value = await api.get(`/admin/users/${row.id}/address`)
+  } catch (e) {
+    addrVisible.value = false
+  }
+}
+
+async function resetPassword(row) {
+  const { value } = await ElMessageBox.prompt(
+    `为 ${row.nickname || row.username} 设置新密码（至少 6 位）`,
+    '重置密码',
+    { inputPlaceholder: '新密码', inputValidator: (v) => (v && v.length >= 6) || '至少 6 位' }
+  )
+  await api.post(`/admin/users/${row.id}/reset-password`, { password: value })
+  ElMessage.success('密码已重置')
+}
+
+async function removeUser(row) {
+  await ElMessageBox.confirm(`删除用户 ${row.username}？其数据将按级联规则清理。`, '删除确认', { type: 'warning' })
+  await api.delete(`/admin/users/${row.id}`)
+  ElMessage.success('已删除')
+  await loadUsers()
+  await loadStats()
+}
+
+async function loadAudit() {
+  loadingAudit.value = true
+  try {
+    const data = await api.get('/admin/audit', {
+      params: { action: auditAction.value || undefined, page: auditPage.value, size: auditSize.value }
+    })
+    audits.value = data.records
+    auditTotal.value = data.total
+  } finally {
+    loadingAudit.value = false
+  }
+}
+
+function searchAudit() {
+  auditPage.value = 1
+  loadAudit()
+}
+
+</script>
+
+<style scoped>
+.addr-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.addr-stations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.addr-station {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+}
+.addr-box .tip {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 4px 0 0;
+}
+
+.admin-tabs :deep(.el-tabs__header) {
+  margin: 18px 0 14px;
+}
+
+.dxcc-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.dxcc-item {
+  border: 1px solid var(--border, #e4e7ed);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--panel-2, #fafbfd);
+}
+
+.dxcc-item .stat-value {
+  font-size: 22px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.dxcc-item .small-value {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.small-value {
+  font-size: 12px;
+}
+
+@media (max-width: 1000px) {
+  .dxcc-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+.user-cell {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.user-cell span {
+  font-size: 11.5px;
+}
+.tip {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.migrate-title { margin: 18px 0 6px; font-size: 15px; }
+.migrate-form { display: grid; grid-template-columns: 240px 1fr; gap: 10px; margin-bottom: 10px; }
+@media (max-width: 720px) { .migrate-form { grid-template-columns: 1fr; } }
+</style>

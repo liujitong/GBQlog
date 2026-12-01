@@ -1,0 +1,967 @@
+package xyz.mlxkj.gbqlog.service;
+
+import xyz.mlxkj.gbqlog.util.Times;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+import xyz.mlxkj.gbqlog.common.BizException;
+import xyz.mlxkj.gbqlog.config.AppProperties;
+import xyz.mlxkj.gbqlog.domain.entity.Logbook;
+import xyz.mlxkj.gbqlog.domain.entity.LotwAccount;
+import xyz.mlxkj.gbqlog.domain.entity.LotwCert;
+import xyz.mlxkj.gbqlog.domain.entity.Qso;
+import xyz.mlxkj.gbqlog.domain.entity.Station;
+import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
+import xyz.mlxkj.gbqlog.mapper.LotwAccountMapper;
+import xyz.mlxkj.gbqlog.mapper.LotwCertMapper;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.StationMapper;
+import xyz.mlxkj.gbqlog.security.AuthUser;
+import xyz.mlxkj.gbqlog.util.AdifParser;
+import xyz.mlxkj.gbqlog.util.CryptoUtil;
+
+import static xyz.mlxkj.gbqlog.util.Texts.truncate;
+import static xyz.mlxkj.gbqlog.util.Texts.upper;
+
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import javax.security.auth.x500.X500Principal;
+import java.security.KeyFactory;
+import java.security.KeyStore;
+import java.security.PrivateKey;
+import java.security.cert.X509Certificate;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
+
+/**
+ * LoTW（Logbook of the World）同步服务。
+ *
+ * <p>设计取自 wavelog：签名完全在本地完成（{@link LotwSigner}），
+ * 上传走 ARRL 的匿名接收端，下载走 {@code lotwreport.adi} 并复用本站的 ADIF 解析器。</p>
+ *
+ * <p>之所以不用 TQSL：TQSL 只是「拼签名串 + SHA1withRSA + gzip」的封装，
+ * JDK 原生就能做。省掉外部程序后，Docker 镜像不需要额外安装、跨平台也没有路径问题。</p>
+ */
+@Service
+@RequiredArgsConstructor
+public class LotwService {
+
+    private static final Logger log = LoggerFactory.getLogger(LotwService.class);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HHmmss");
+
+    private final LotwCertMapper certMapper;
+    private final LotwAccountMapper accountMapper;
+    private final QsoMapper qsoMapper;
+    private final StationMapper stationMapper;
+    private final LogbookMapper logbookMapper;
+    private final LogbookService logbookService;
+    private final AuditService auditService;
+    private final AppProperties props;
+    /** 上传是「先 HTTP 后回写」，回写时用它开短事务，不把网络等待包进事务 */
+    private final PlatformTransactionManager transactionManager;
+
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(30))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+
+    // ================================================================ 证书
+
+    /** 导入 .p12 证书；私钥加密后入库，明文不落盘、不出接口。 */
+    @Transactional
+    public Map<String, Object> importCertificate(MultipartFile file, String password, AuthUser user) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException(400, "请选择 .p12 证书文件");
+        }
+        String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        if (!name.endsWith(".p12") && !name.endsWith(".pfx")) {
+            throw new BizException(400, "证书格式应为 .p12 / .pfx");
+        }
+        char[] pass = password == null ? new char[0] : password.toCharArray();
+        try {
+            KeyStore ks = KeyStore.getInstance("PKCS12");
+            ks.load(new ByteArrayInputStream(file.getBytes()), pass);
+
+            String alias = null;
+            PrivateKey key = null;
+            X509Certificate cert = null;
+            Enumeration<String> aliases = ks.aliases();
+            while (aliases.hasMoreElements()) {
+                String a = aliases.nextElement();
+                if (!ks.isKeyEntry(a)) {
+                    continue;
+                }
+                java.security.cert.Certificate c = ks.getCertificate(a);
+                if (c instanceof X509Certificate x) {
+                    alias = a;
+                    key = (PrivateKey) ks.getKey(a, pass);
+                    cert = x;
+                    break;
+                }
+            }
+            if (key == null || cert == null) {
+                throw new BizException(400, "证书中没有可用的私钥，请确认是 LoTW 导出的 .p12");
+            }
+
+            String callsign = extractCallsign(cert);
+            Integer dxcc = extractDxcc(cert);
+            LocalDate expires = cert.getNotAfter().toInstant()
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+            LocalDate created = cert.getNotBefore().toInstant()
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+
+            // 有效期区间：LoTW 用它界定哪些 QSO 可以用这张证书签
+            LocalDate start = created;
+            LocalDate end = expires;
+
+            String keyEnc = CryptoUtil.encrypt(
+                    Base64.getEncoder().encodeToString(key.getEncoded()), props.getLotw().getSecret());
+            String certPem = pemOf(cert);
+
+            LotwCert row = certMapper.selectOne(Wrappers.<LotwCert>lambdaQuery()
+                    .eq(LotwCert::getUserId, user.id())
+                    .eq(LotwCert::getCallsign, callsign));
+            boolean isNew = row == null;
+            if (isNew) {
+                row = new LotwCert();
+                row.setUserId(user.id());
+                row.setCallsign(callsign);
+            }
+            row.setDxcc(dxcc);
+            row.setSerial(alias);
+            row.setQsoStartDate(start);
+            row.setQsoEndDate(end);
+            row.setDateCreated(created);
+            row.setDateExpires(expires);
+            row.setCertPem(certPem);
+            row.setKeyPemEnc(keyEnc);
+            if (isNew) {
+                certMapper.insert(row);
+            } else {
+                certMapper.updateById(row);
+            }
+
+            auditService.log("LOTW_CERT_IMPORT", "lotw_cert", row.getId(),
+                    callsign + " 到期 " + expires);
+            return certView(row, true);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("解析 p12 证书失败", e);
+            throw new BizException(400, "证书解析失败：" + e.getMessage()
+                    + "（TQSL 导出的 p12 通常不带密码，若设置过密码请填写）");
+        }
+    }
+
+    public List<Map<String, Object>> listCertificates(AuthUser user) {
+        return certMapper.selectList(Wrappers.<LotwCert>lambdaQuery()
+                        .eq(LotwCert::getUserId, user.id())
+                        .orderByAsc(LotwCert::getCallsign))
+                .stream().map(c -> certView(c, false)).toList();
+    }
+
+    @Transactional
+    public void deleteCertificate(Long id, AuthUser user) {
+        LotwCert c = certMapper.selectById(id);
+        if (c == null || !c.getUserId().equals(user.id())) {
+            throw BizException.notFound("证书");
+        }
+        certMapper.deleteById(id);
+        auditService.log("LOTW_CERT_DELETE", "lotw_cert", id, c.getCallsign());
+    }
+
+    // ================================================================ 上传
+
+    /**
+     * 只生成 tQ8 文件而不上传，供用户自行用官方 TQSL 校验或手动提交。
+     * 这也是验证签名是否正确的实用手段（TQSL 会拒绝任何格式不对的文件）。
+     *
+     * <p>一个 tQ8 只签一个证书呼号，所以这里不做多组打包（打包成 zip 用户也没法直接传），
+     * 多组时直接拒绝并引导走「上传到 LoTW」的分组上传，避免生成只含一部分记录的文件。</p>
+     */
+    public byte[] exportTq8(AuthUser user) {
+        List<UploadGroup> groups = prepareGroups(user);
+        List<UploadGroup> ready = groups.stream().filter(UploadGroup::ready).toList();
+        if (ready.isEmpty()) {
+            throw new BizException(400, groups.isEmpty() ? "没有待上传的 QSO" : groups.get(0).error());
+        }
+        if (groups.size() > 1) {
+            throw new BizException(400, "存在多个呼号/台站分组，tq8 一次只能装一组；请用「上传到 LoTW」按台站分组上传");
+        }
+        return ready.get(0).tq8();
+    }
+
+    /**
+     * 一组按呼号分好、各自签名的待上传数据。
+     *
+     * @param error 该组无法上传的原因（缺证书 / 证书过期 / 签名失败），{@code null} 表示可以传
+     */
+    private record UploadGroup(String callsign, LotwCert cert, List<Qso> qsos,
+                               byte[] tq8, String filename, String error) {
+
+        boolean ready() {
+            return error == null;
+        }
+    }
+
+    /**
+     * 按 QSO 的台站呼号分组准备 tQ8，范围是「当前账号能写的全部日志簿」。
+     *
+     * <p>LoTW 的同步单位是账号而不是某一本簿：一个人可能有多台、多呼号，
+     * 逐本上传既繁琐又容易漏。这里把范围内所有待上传 QSO 合成一批，
+     * 按 {@code station_callsign} 分组，每组只用**本呼号**的证书签名。</p>
+     *
+     * <p>台站元数据取每条 QSO 自己的 {@code station_id}；老数据没写时退到它所在
+     * 日志簿的台站。取不到呼号时才退到账号下唯一那张证书的呼号 —— 绝不能借用
+     * 别的呼号的证书，否则 LoTW 会把记录签成另一个呼号。</p>
+     */
+    private List<UploadGroup> prepareGroups(AuthUser user) {
+        List<Long> logbookIds = logbookService.writableLogbookIds(user);
+        if (logbookIds.isEmpty()) {
+            throw new BizException(400, "当前账号还没有可写入的日志簿，无法上传 LoTW");
+        }
+
+        List<Qso> pending = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
+                .in(Qso::getLogbookId, logbookIds)
+                .and(w -> w.isNull(Qso::getLotwSent).or().eq(Qso::getLotwSent, "N"))
+                .orderByAsc(Qso::getQsoTimeUtc)
+                .last("LIMIT " + props.getLotw().getBatchSize()));
+        if (pending.isEmpty()) {
+            throw new BizException(400, "没有待上传的 QSO");
+        }
+
+        List<LotwCert> certs = certMapper.selectList(Wrappers.<LotwCert>lambdaQuery()
+                .eq(LotwCert::getUserId, user.id()));
+        String soloCertCall = certs.size() == 1 ? upper(certs.get(0).getCallsign()) : null;
+
+        // 日志簿 → 台站：QSO 自己没写 station_id 的老数据用它兜底
+        Map<Long, Long> stationOfLogbook = new HashMap<>();
+        List<Logbook> books = logbookMapper.selectBatchIds(
+                pending.stream().map(Qso::getLogbookId).filter(Objects::nonNull).distinct().toList());
+        for (Logbook lb : books) {
+            if (lb.getStationId() != null) {
+                stationOfLogbook.put(lb.getId(), lb.getStationId());
+            }
+        }
+        Map<Long, Station> stationCache = new HashMap<>();
+
+        // 分组键 = 呼号 + 台站：同一呼号在两个 QTH 操作时必须分开签名，
+        // 否则一组 QSO 会共用第一个台站的网格/州，LoTW 里位置就错了。
+        Map<String, List<Qso>> buckets = new LinkedHashMap<>();
+        for (Qso q : pending) {
+            if (q.getBand() == null || q.getMode() == null || q.getQsoTimeUtc() == null) {
+                continue;
+            }
+            Station qs = stationOf(q, stationOfLogbook, stationCache);
+            String call = upper(q.getStationCallsign());
+            if (call == null && qs != null) {
+                call = upper(qs.getCallsign());
+            }
+            if (call == null) {
+                call = soloCertCall;
+            }
+            Long stationId = q.getStationId() != null ? q.getStationId()
+                    : (qs == null ? null : qs.getId());
+            String key = (call == null ? "" : call) + "#" + (stationId == null ? "" : stationId);
+            buckets.computeIfAbsent(key, k -> new ArrayList<>()).add(q);
+        }
+        if (buckets.isEmpty()) {
+            throw new BizException(400, "待上传记录缺少波段/模式/时间，无法生成签名文件");
+        }
+
+        List<UploadGroup> groups = new ArrayList<>();
+        for (Map.Entry<String, List<Qso>> e : buckets.entrySet()) {
+            String[] keyParts = e.getKey().split("#", -1);
+            String call = keyParts[0];
+            List<Qso> qsos = e.getValue();
+            Station groupStation = keyParts.length > 1 && !keyParts[1].isBlank()
+                    ? stationCache.get(Long.valueOf(keyParts[1])) : null;
+            if (groupStation == null) {
+                for (Qso q : qsos) {
+                    groupStation = stationOf(q, stationOfLogbook, stationCache);
+                    if (groupStation != null) {
+                        break;
+                    }
+                }
+            }
+            String stationLabel = groupStation == null ? "" : "（台站 " + groupStation.getName() + "）";
+            if (call.isBlank()) {
+                groups.add(new UploadGroup("", null, qsos, null, null,
+                        "有 " + qsos.size() + " 条记录缺少台站呼号，且账号下有多张证书，无法判定该用哪张"));
+                continue;
+            }
+            LotwCert cert = pickCertificate(call, user);
+            if (cert == null) {
+                groups.add(new UploadGroup(call, null, qsos, null, null,
+                        "未找到呼号 " + call + " 的 LoTW 证书，请先在「LoTW 同步」中导入 .p12"));
+                continue;
+            }
+            if (cert.getDateExpires() != null && cert.getDateExpires().isBefore(LocalDate.now())) {
+                groups.add(new UploadGroup(call, cert, qsos, null, null,
+                        "呼号 " + call + " 的证书已于 " + cert.getDateExpires() + " 过期，请重新导入"));
+                continue;
+            }
+
+            // 签名用的网格/分区取这一组 QSO 实际所在的台站；一条都取不到就无法签名
+            if (groupStation == null) {
+                groups.add(new UploadGroup(call, cert, qsos, null, null,
+                        "呼号 " + call + " 的记录找不到台站，无法读取网格/分区"));
+                continue;
+            }
+            LotwSigner.StationInfo info = new LotwSigner.StationInfo(
+                    cert.getCallsign(), cert.getDxcc(), groupStation.getGrid(),
+                    groupStation.getItuZone(), groupStation.getCqZone(), groupStation.getIota(),
+                    groupStation.getState(), null);
+            List<LotwSigner.Contact> contacts = new ArrayList<>();
+            for (Qso q : qsos) {
+                contacts.add(new LotwSigner.Contact(
+                        q.getCallsign(), q.getBand(), null, q.getMode(), q.getSubmode(),
+                        q.getPropMode(), q.getSatName(), q.getFreqMhz(), q.getFreqRxMhz(), q.getQsoTimeUtc()));
+            }
+            try {
+                byte[] tq8 = LotwSigner.buildTq8(cert.getCertPem(), privateKeyOf(cert), info, contacts);
+                groups.add(new UploadGroup(call, cert, qsos, tq8, tq8Filename(cert), null));
+            } catch (Exception ex) {
+                log.warn("呼号 {} 生成 LoTW 签名文件失败", call, ex);
+                groups.add(new UploadGroup(call, cert, qsos, null, null,
+                        "生成签名文件失败：" + ex.getMessage()));
+            }
+        }
+        return groups;
+    }
+
+    /** QSO 实际使用的台站：先看自己的 {@code station_id}，老数据没写时退到所在日志簿的台站。 */
+    private Station stationOf(Qso q, Map<Long, Long> stationOfLogbook, Map<Long, Station> cache) {
+        Long id = q.getStationId();
+        if (id == null) {
+            id = stationOfLogbook.get(q.getLogbookId());
+        }
+        return id == null ? null : cache.computeIfAbsent(id, stationMapper::selectById);
+    }
+
+    private static String tq8Filename(LotwCert cert) {
+        return cert.getCallsign().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                + "-" + Times.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm-ss"))
+                + "-gbqlog.tq8";
+    }
+
+    /**
+     * 上传当前账号（全部可写日志簿）里尚未上传的 QSO，按呼号分组各自签名、各自 POST。
+     *
+     * <p>只挑 {@code lotw_sent} 为空或 {@code N} 的记录；某组全部被 LoTW 接受才回写该组
+     * {@code Y} 与上传时间，所以重复点击不会重复上传同一批数据。</p>
+     *
+     * <p><b>刻意不加 {@code @Transactional}</b>：HTTP 往返可能几十秒，包在事务里会一直占着
+     * 数据库连接；回写只用 {@link TransactionTemplate} 开一个短事务。</p>
+     */
+    public Map<String, Object> upload(AuthUser user) {
+        List<UploadGroup> groups = prepareGroups(user);
+
+        List<Map<String, Object>> groupViews = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        int total = 0;
+        String singleFile = null;
+        for (UploadGroup g : groups) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("callsign", g.callsign());
+            row.put("count", g.qsos().size());
+            int uploaded = 0;
+            String message;
+            if (!g.ready()) {
+                message = g.error();
+            } else {
+                try {
+                    String boundary = "----GBQlogBoundary" + System.currentTimeMillis();
+                    byte[] body = multipart(boundary, "upfile", g.filename(), g.tq8());
+                    HttpRequest req = HttpRequest.newBuilder(URI.create(props.getLotw().getUploadUrl()))
+                            .timeout(Duration.ofSeconds(240))
+                            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                            .build();
+                    HttpResponse<String> resp = http.send(req,
+                            HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    String text = resp.body() == null ? "" : resp.body();
+                    // ARRL 成功时会返回 <!-- .UPL. accepted --> 注释
+                    if (!text.contains(".UPL. accepted")) {
+                        message = "LoTW 未接受本次上传：" + summarize(text, resp.statusCode());
+                        updateCertStatus(g.cert(), "FAILED", truncate(text, 480), null);
+                    } else {
+                        LocalDateTime now = Times.now();
+                        markSent(g.qsos(), now);
+                        updateCertStatus(g.cert(), "SUCCESS", g.filename(), now);
+                        uploaded = g.qsos().size();
+                        total += uploaded;
+                        singleFile = g.filename();
+                        message = "已上传 " + uploaded + " 条";
+                    }
+                } catch (Exception e) {
+                    log.warn("呼号 {} 上传 LoTW 失败", g.callsign(), e);
+                    updateCertStatus(g.cert(), "FAILED", truncate(e.getMessage(), 480), null);
+                    message = "上传失败：" + e.getMessage();
+                }
+            }
+            if (uploaded == 0) {
+                failed.add(g.callsign().isBlank() ? "未知呼号" : g.callsign());
+            }
+            row.put("uploaded", uploaded);
+            row.put("message", message);
+            groupViews.add(row);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("groups", groupViews);
+        result.put("uploaded", total);
+        if (groups.size() == 1 && singleFile != null) {
+            result.put("filename", singleFile);
+        }
+        String message = total > 0 ? "已上传 " + total + " 条通联" : "本次没有记录被 LoTW 接受";
+        if (!failed.isEmpty()) {
+            message = message + "；有 " + failed.size() + " 组未成功：" + String.join("、", failed);
+        }
+        result.put("message", message);
+        auditService.log("LOTW_UPLOAD", "lotw", null, message);
+        return result;
+    }
+
+    /**
+     * 组内全部被接受后一次性回写 {@code lotw_sent}。
+     *
+     * <p>一条 UPDATE 覆盖整组，既快又避免「写了一半」的中间状态；
+     * 事务由 {@link TransactionTemplate} 现场开启，不依赖调用方。</p>
+     */
+    private void markSent(List<Qso> qsos, LocalDateTime now) {
+        List<Long> ids = qsos.stream().map(Qso::getId).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> qsoMapper.update(null, Wrappers.<Qso>lambdaUpdate()
+                .in(Qso::getId, ids)
+                .set(Qso::getLotwSent, "Y")
+                .set(Qso::getLotwSentAt, now)));
+    }
+
+    /** 证书上的「最近一次上传」状态；写失败只记日志，不影响本次上传结果。 */
+    private void updateCertStatus(LotwCert cert, String status, String message, LocalDateTime at) {
+        if (cert == null) {
+            return;
+        }
+        try {
+            cert.setLastUploadStatus(status);
+            cert.setLastUploadMessage(message);
+            if (at != null) {
+                cert.setLastUpload(at);
+            }
+            certMapper.updateById(cert);
+        } catch (Exception e) {
+            log.warn("回写 LoTW 证书状态失败（呼号 {}）：{}", cert.getCallsign(), e.toString());
+        }
+    }
+
+    // ================================================================ 下载
+
+    /** 保存 LoTW 网站账号（下载确认结果用）。密码加密存储。 */
+    @Transactional
+    public void saveAccount(String login, String password, AuthUser user) {
+        if (login == null || login.isBlank()) {
+            throw new BizException(400, "请填写 LoTW 用户名");
+        }
+        LotwAccount acc = accountMapper.selectOne(Wrappers.<LotwAccount>lambdaQuery()
+                .eq(LotwAccount::getUserId, user.id()));
+        boolean isNew = acc == null;
+        if (isNew) {
+            acc = new LotwAccount();
+            acc.setUserId(user.id());
+        }
+        acc.setLotwLogin(login.trim());
+        if (password != null && !password.isBlank()) {
+            acc.setLotwPasswordEnc(CryptoUtil.encrypt(password, props.getLotw().getSecret()));
+        }
+        if (isNew) {
+            accountMapper.insert(acc);
+        } else {
+            accountMapper.updateById(acc);
+        }
+        auditService.log("LOTW_ACCOUNT_SAVE", "lotw_account", acc.getId(), login.trim());
+    }
+
+    public Map<String, Object> accountView(AuthUser user) {
+        LotwAccount acc = accountMapper.selectOne(Wrappers.<LotwAccount>lambdaQuery()
+                .eq(LotwAccount::getUserId, user.id()));
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (acc == null) {
+            m.put("configured", false);
+            return m;
+        }
+        m.put("configured", acc.getLotwPasswordEnc() != null && !acc.getLotwPasswordEnc().isBlank());
+        m.put("login", acc.getLotwLogin());
+        m.put("lastDownload", acc.getLastDownload());
+        m.put("lastDownloadStatus", acc.getLastDownloadStatus());
+        return m;
+    }
+
+    @Transactional
+    public void deleteAccount(AuthUser user) {
+        accountMapper.delete(Wrappers.<LotwAccount>lambdaQuery().eq(LotwAccount::getUserId, user.id()));
+        auditService.log("LOTW_ACCOUNT_DELETE", "lotw_account", null, "清除 LoTW 下载账号");
+    }
+
+    /**
+     * 下载 LoTW 的确认结果并回写 QSO。
+     *
+     * <p>使用 {@code lotwreport.adi}：只取「已被对方确认」的记录，按
+     * 「对方呼号 + 我方台站呼号 + 波段 + 模式 + UTC 时间」匹配本地 QSO。</p>
+     *
+     * <p><b>只写 LoTW 确认</b>：命中后只置 {@code lotw_rcvd=Y}、{@code confirmed_at}、
+     * {@code confirm_source=LOTW}。<b>绝不碰 {@code qsl_rcvd*}</b> —— LoTW 电子确认与
+     * 纸质卡签收是两件独立的事，把前者写成后者会让卡片台账凭空多出「已收到」。</p>
+     */
+    @Transactional
+    public Map<String, Object> download(Integer sinceDays, AuthUser user) {
+        LotwAccount acc = accountMapper.selectOne(Wrappers.<LotwAccount>lambdaQuery()
+                .eq(LotwAccount::getUserId, user.id()));
+        if (acc == null || acc.getLotwPasswordEnc() == null) {
+            throw new BizException(400, "请先填写 LoTW 下载账号与密码");
+        }
+        String pwd = CryptoUtil.decrypt(acc.getLotwPasswordEnc(), props.getLotw().getSecret());
+        // 增量同步：没显式给天数时，从上一次成功下载的日期往前一天开始（重叠一天防边界漏单）；
+        // 第一次下载没有历史，退回最近 30 天。
+        LocalDate since;
+        if (sinceDays != null && sinceDays > 0) {
+            since = LocalDate.now().minusDays(Math.min(sinceDays, 3650));
+        } else if (acc.getLastDownload() != null) {
+            since = acc.getLastDownload().toLocalDate().minusDays(1);
+        } else {
+            since = LocalDate.now().minusDays(30);
+        }
+
+        String url = props.getLotw().getDownloadUrl()
+                + "?login=" + enc(acc.getLotwLogin())
+                + "&password=" + enc(pwd)
+                + "&qso_query=1&qso_qsl=yes&qso_qsldetail=yes&qso_mydetail=yes"
+                + "&qso_qslsince=" + since.format(DateTimeFormatter.ISO_DATE);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(240))
+                    .GET().build();
+            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            String text = resp.body() == null ? "" : resp.body();
+
+            String head = text.length() > 6000 ? text.substring(0, 6000) : text;
+            if (head.contains("Username/password incorrect")) {
+                throw new BizException(400, "LoTW 用户名或密码不正确");
+            }
+            if (head.contains("Page Request Limit")) {
+                throw new BizException(429, "LoTW 下载请求过于频繁，请稍后再试");
+            }
+            if (!text.startsWith("ARRL Logbook of the World Status Report")) {
+                throw new BizException(400, "LoTW 返回内容异常（HTTP " + resp.statusCode() + "）");
+            }
+
+            List<Map<String, String>> rows = AdifParser.parse(text);
+            int matched = 0;
+            int scanned = 0;
+            LocalDateTime now = Times.now();
+            for (Map<String, String> r : rows) {
+                // 只处理对方已确认的记录
+                if (!"Y".equalsIgnoreCase(r.getOrDefault("QSL_RCVD", ""))) {
+                    continue;
+                }
+                scanned++;
+                Qso q = matchQso(r, user);
+                if (q == null) {
+                    continue;
+                }
+                boolean changed = false;
+                if (!"Y".equals(q.getLotwRcvd())) {
+                    q.setLotwRcvd("Y");
+                    changed = true;
+                }
+                if (!"LOTW".equalsIgnoreCase(q.getConfirmSource())) {
+                    q.setConfirmSource("LOTW");
+                    changed = true;
+                }
+                if (q.getConfirmedAt() == null) {
+                    // 报告里的 QSLRDATE 是对方确认的日期；没有就按本次下载时间记
+                    LocalDate qslDate = parseQslDate(r.get("QSLRDATE"), null);
+                    q.setConfirmedAt(qslDate == null ? now : qslDate.atStartOfDay());
+                    changed = true;
+                }
+                // 卡片签收（qsl_rcvd / qsl_rcvd_date / qsl_rcvd_via）属于纸质卡台账，这里一概不写
+                if (changed) {
+                    qsoMapper.updateById(q);
+                    matched++;
+                }
+            }
+
+            acc.setLastDownload(now);
+            acc.setLastDownloadStatus("成功：命中 " + matched + " 条（扫描 " + scanned + " 条）");
+            accountMapper.updateById(acc);
+
+            result.put("scanned", scanned);
+            result.put("matched", matched);
+            result.put("since", since.toString());
+            result.put("message", "从 " + since + " 起共 " + scanned + " 条确认记录，回写 " + matched
+                    + " 条（只写 LoTW 确认，不改变纸质卡状态）");
+            auditService.log("LOTW_DOWNLOAD", "lotw_account", acc.getId(), result.get("message").toString());
+            return result;
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("LoTW 下载失败", e);
+            acc.setLastDownload(Times.now());
+            acc.setLastDownloadStatus("失败：" + e.getMessage());
+            accountMapper.updateById(acc);
+            throw new BizException(400, "下载失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 同步状态：待上传 / 已上传 / 已确认，口径是<b>整个账号</b>。
+     *
+     * <p>LoTW 的上传与下载本来就以账号为单位，状态再按某一本簿统计，
+     * 就会出现「簿里显示 0 待传、上传却传了一批」的矛盾。范围内可写簿为空时
+     * 三个计数都是 0，不报错。</p>
+     */
+    public Map<String, Object> status(AuthUser user) {
+        List<Long> logbookIds = logbookService.writableLogbookIds(user);
+        long pending = 0;
+        long sent = 0;
+        long rcvd = 0;
+        if (!logbookIds.isEmpty()) {
+            pending = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                    .in(Qso::getLogbookId, logbookIds)
+                    .and(w -> w.isNull(Qso::getLotwSent).or().eq(Qso::getLotwSent, "N")));
+            sent = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                    .in(Qso::getLogbookId, logbookIds).eq(Qso::getLotwSent, "Y"));
+            rcvd = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                    .in(Qso::getLogbookId, logbookIds).eq(Qso::getLotwRcvd, "Y"));
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("pending", pending);
+        m.put("sent", sent);
+        m.put("confirmed", rcvd);
+        m.put("certificates", listCertificates(user));
+        m.put("account", accountView(user));
+        return m;
+    }
+
+    // ================================================================ 内部
+
+    private Qso matchQso(Map<String, String> r, AuthUser user) {
+        String call = upper(r.get("CALL"));
+        // 我方呼号：报告里有 STATION_CALLSIGN 就要求与 QSO 上的台站呼号一致，
+        // 否则同一对方呼号、同一时刻的另一本日志簿会被误命中
+        String myCall = upper(r.get("STATION_CALLSIGN"));
+        String band = r.get("BAND") == null ? null : r.get("BAND").trim().toLowerCase(Locale.ROOT);
+        String mode = upper(r.get("MODE"));
+        String date = r.get("QSO_DATE");
+        String time = r.get("TIME_ON");
+        if (call == null || date == null || time == null) {
+            return null;
+        }
+        LocalDateTime at;
+        try {
+            at = LocalDateTime.parse(date + pad(time), DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+        // 全匹配：对方呼号 + 我方台站呼号 + 波段 + 模式 + 通联时间（精确到秒）都要对上。
+        // 不用 ±60s 容差，避免把同一分钟内的两条不同记录串到一起。
+        var w = Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getCallsign, call)
+                .eq(Qso::getQsoTimeUtc, at);
+        if (band != null && !band.isBlank()) {
+            w.eq(Qso::getBand, band);
+        }
+        if (mode != null && !mode.isBlank()) {
+            w.eq(Qso::getMode, mode);
+        }
+        if (myCall != null) {
+            // 全匹配：报告里带了我方呼号，QSO 上的台站呼号必须完全相同（/5 不会被主呼号命中）
+            w.eq(Qso::getStationCallsign, myCall);
+        }
+        if (!user.isAdmin()) {
+            // 只能在本人参与的日志簿里找
+            w.inSql(Qso::getLogbookId,
+                    "SELECT logbook_id FROM logbook_operator WHERE user_id = " + user.id());
+            // 再加一层归属校验：别人记在你日志簿里的 QSO 不该被你的 LoTW 报告顶掉
+            // （历史导入的 operator_user_id 可能为空，这类行不参与归属判断）
+            w.and(x -> x.eq(Qso::getOperatorUserId, user.id()).or().isNull(Qso::getOperatorUserId));
+        }
+        List<Qso> hits = qsoMapper.selectList(w.last("LIMIT 1"));
+        return hits.isEmpty() ? null : hits.get(0);
+    }
+
+    private LotwCert pickCertificate(String stationCallsign, AuthUser user) {
+        String call = upper(stationCallsign);
+        if (call == null) {
+            return null;
+        }
+        // 只做精确匹配：CALL/5 必须用 CALL/5 的证书签名。
+        // 借用主呼号证书会被 LoTW 拒签（签名与呼号不符），错误一定要暴露给操作者。
+        return certMapper.selectOne(Wrappers.<LotwCert>lambdaQuery()
+                .eq(LotwCert::getUserId, user.id()).eq(LotwCert::getCallsign, call).last("LIMIT 1"));
+    }
+
+    private PrivateKey privateKeyOf(LotwCert cert) {
+        try {
+            String pk = CryptoUtil.decrypt(cert.getKeyPemEnc(), props.getLotw().getSecret());
+            byte[] der = Base64.getDecoder().decode(pk);
+            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
+        } catch (Exception e) {
+            throw new BizException(400, "私钥解密失败，请重新导入证书（可能更换过 GBQLOG_LOTW_SECRET）");
+        }
+    }
+
+    private static Map<String, Object> certView(LotwCert c, boolean withSecret) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.getId());
+        m.put("callsign", c.getCallsign());
+        m.put("dxcc", c.getDxcc());
+        m.put("serial", c.getSerial());
+        m.put("dateCreated", c.getDateCreated());
+        m.put("dateExpires", c.getDateExpires());
+        m.put("qsoStartDate", c.getQsoStartDate());
+        m.put("qsoEndDate", c.getQsoEndDate());
+        m.put("lastUpload", c.getLastUpload());
+        m.put("lastUploadStatus", c.getLastUploadStatus());
+        m.put("lastUploadMessage", c.getLastUploadMessage());
+        m.put("expired", c.getDateExpires() != null && c.getDateExpires().isBefore(LocalDate.now()));
+        if (withSecret) {
+            m.put("imported", true);
+        }
+        return m;
+    }
+
+    private static String pemOf(X509Certificate cert) {
+        try {
+            String b64 = Base64.getEncoder().encodeToString(cert.getEncoded());
+            StringBuilder sb = new StringBuilder("-----BEGIN CERTIFICATE-----\n");
+            for (int i = 0; i < b64.length(); i += 64) {
+                sb.append(b64, i, Math.min(i + 64, b64.length())).append('\n');
+            }
+            sb.append("-----END CERTIFICATE-----\n");
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** LoTW 证书把呼号放在这个私有 OID 里（TQSL 导出的 p12 都是这样） */
+    private static final String LOTW_CALL_OID = "1.3.6.1.4.1.12348.1.1";
+
+    /** 看起来像呼号：3~20 位字母数字与 / . _ -，且必须含字母（排除纯数字的 OU=291 之类） */
+    private static final Pattern CALLSIGN_LIKE = Pattern.compile("(?=.*[A-Za-z])[A-Za-z0-9/._-]{3,20}");
+
+    /**
+     * 从证书 Subject 里取呼号。
+     *
+     * <p>LoTW p12 的 subject 形如
+     * {@code 1.3.6.1.4.1.12348.1.1=N0CALL, CN=姓名, emailAddress=...}：呼号在私有 OID 里，
+     * {@code CN} 是持证人姓名。取值顺序：① 私有 OID；② CN（仅当它看起来像呼号）；③ OU。</p>
+     *
+     * <p>绝不能把 CN 的姓名当呼号落库 —— 落进去之后按呼号找证书、分组上传全都会对不上。</p>
+     */
+    private static String extractCallsign(X509Certificate cert) {
+        String dn = cert.getSubjectX500Principal().getName(X500Principal.RFC2253);
+        Map<String, String> attrs = dnAttributes(dn);
+        String call = normalizeCall(attrs.get(LOTW_CALL_OID));
+        if (call == null) {
+            call = normalizeCall(attrs.get("CN"));
+        }
+        if (call == null) {
+            call = normalizeCall(attrs.get("OU"));
+        }
+        if (call == null) {
+            throw new BizException(400, "证书里找不到呼号，请确认是 LoTW 导出的 .p12");
+        }
+        return call;
+    }
+
+    /** 去引号与空白后大写；不像呼号（如含空格的姓名、纯数字 OU）返回 {@code null} */
+    private static String normalizeCall(String v) {
+        if (v == null) {
+            return null;
+        }
+        String s = v.replace("\"", "").trim();
+        if (!CALLSIGN_LIKE.matcher(s).matches()) {
+            return null;
+        }
+        return s.toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * 把 DN 拆成「属性名 → 值」，键统一大写，并去掉 RFC2253 给未知 OID 加的 {@code OID.} 前缀。
+     *
+     * <p>逗号与加号都当分隔符；引号内的分隔符、反斜杠转义的字符不拆。</p>
+     */
+    private static Map<String, String> dnAttributes(String dn) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (dn == null || dn.isBlank()) {
+            return out;
+        }
+        List<String> parts = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < dn.length(); i++) {
+            char c = dn.charAt(i);
+            if (c == '\\' && i + 1 < dn.length()) {
+                cur.append(dn.charAt(i + 1));
+                i++;
+                continue;
+            }
+            if (c == '"') {
+                quoted = !quoted;
+                continue;
+            }
+            if (!quoted && (c == ',' || c == '+')) {
+                parts.add(cur.toString());
+                cur.setLength(0);
+                continue;
+            }
+            cur.append(c);
+        }
+        parts.add(cur.toString());
+        for (String part : parts) {
+            int eq = part.indexOf('=');
+            if (eq <= 0) {
+                continue;
+            }
+            String key = part.substring(0, eq).trim().toUpperCase(Locale.ROOT);
+            if (key.startsWith("OID.")) {
+                key = key.substring(4);
+            }
+            // RFC2253 会把带 / 等特殊字符的值写成 #十六进制DER（LoTW 的呼号 OID 就是），这里解回文本
+            out.putIfAbsent(key, decodeDnValue(part.substring(eq + 1).trim()));
+        }
+        return out;
+    }
+
+    /**
+     * 解 DN 值：{@code #0C0A...} 这类是 DER 编码的属性值（JDK 对需要转义的字符串会这么输出），
+     * 取出其中的字符串内容；普通值原样返回。
+     */
+    private static String decodeDnValue(String v) {
+        if (v == null || !v.startsWith("#") || v.length() < 5) {
+            return v;
+        }
+        try {
+            byte[] der = java.util.HexFormat.of().parseHex(v.substring(1));
+            if (der.length < 2) {
+                return null;
+            }
+            int tag = der[0] & 0xFF;
+            int pos = 1;
+            int len = der[pos++] & 0xFF;
+            if ((len & 0x80) != 0) {
+                int n = len & 0x7F;
+                if (n == 0 || n > 3 || pos + n > der.length) {
+                    return null;
+                }
+                len = 0;
+                for (int i = 0; i < n; i++) {
+                    len = (len << 8) | (der[pos++] & 0xFF);
+                }
+            }
+            if (pos + len > der.length) {
+                return null;
+            }
+            // 0x1E 是 BMPString（UTF-16BE），其余字符串类型按 UTF-8 取
+            return new String(der, pos, len, tag == 0x1E ? StandardCharsets.UTF_16BE : StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 证书里的 DXCC：TQSL 写在 OU=DXCC 或扩展里，取不到时留空由后续解析补 */
+    private static Integer extractDxcc(X509Certificate cert) {
+        String dn = cert.getSubjectX500Principal().getName();
+        for (String part : dn.split(",")) {
+            String p = part.trim();
+            if (p.regionMatches(true, 0, "OU=", 0, 3)) {
+                String v = p.substring(3).replace("\"", "").trim();
+                try {
+                    return Integer.parseInt(v);
+                } catch (NumberFormatException ignored) {
+                    // LoTW 证书的 OU 通常是 DXCC 编号，但也可能是别的描述
+                }
+            }
+        }
+        return null;
+    }
+
+    private static byte[] multipart(String boundary, String field, String filename, byte[] data) {
+        String head = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"" + field + "\"; filename=\"" + filename + "\"\r\n"
+                + "Content-Type: application/octet-stream\r\n\r\n";
+        String tail = "\r\n--" + boundary + "--\r\n";
+        byte[] h = head.getBytes(StandardCharsets.UTF_8);
+        byte[] t = tail.getBytes(StandardCharsets.UTF_8);
+        byte[] out = new byte[h.length + data.length + t.length];
+        System.arraycopy(h, 0, out, 0, h.length);
+        System.arraycopy(data, 0, out, h.length, data.length);
+        System.arraycopy(t, 0, out, h.length + data.length, t.length);
+        return out;
+    }
+
+    private static String summarize(String text, int status) {
+        if (text == null || text.isBlank()) {
+            return "HTTP " + status + "（无响应内容）";
+        }
+        String s = text.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+        return "HTTP " + status + " " + (s.length() > 200 ? s.substring(0, 200) : s);
+    }
+
+    private static LocalDate parseQslDate(String v, LocalDate fallback) {
+        if (v == null || v.isBlank()) {
+            return fallback;
+        }
+        try {
+            return LocalDate.parse(v.trim().substring(0, 8), DATE);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static String pad(String time) {
+        String t = time.trim();
+        while (t.length() < 6) {
+            t = t + "0";
+        }
+        return t.length() > 6 ? t.substring(0, 6) : t;
+    }
+
+    private static String enc(String v) {
+        return URLEncoder.encode(v == null ? "" : v, StandardCharsets.UTF_8);
+    }
+}

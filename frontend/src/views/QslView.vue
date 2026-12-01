@@ -1,0 +1,860 @@
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h2 class="page-title">{{ t('nav.qsl') }}</h2>
+        <p class="page-sub">
+          {{ logbook ? (logbook.callsign || logbook.name) : '请先创建日志簿' }} ·
+          管理 QSL 卡片的收发、签收与邮寄信息
+        </p>
+      </div>
+      <div class="toolbar">
+        <el-button :icon="Refresh" @click="load">刷新</el-button>
+        <el-button type="primary" :icon="Plus" :disabled="!canWrite" @click="openCreate">新建卡片</el-button>
+      </div>
+    </div>
+
+    <el-tabs v-model="tab">
+      <el-tab-pane label="卡片管理" name="cards">
+        <div class="panel panel-pad filter-panel">
+          <div class="toolbar">
+            <el-select v-model="filters.direction" placeholder="方向" clearable style="width: 130px" @change="onFilterDirectionChange">
+              <el-option label="寄出 (OUT)" value="OUT" />
+              <el-option label="收到 (IN)" value="IN" />
+            </el-select>
+            <el-select v-model="filters.status" placeholder="状态" clearable style="width: 140px" @change="search">
+              <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
+            </el-select>
+            <el-input v-model="filters.keyword" placeholder="呼号 / 卡片号 / 邮寄单号" clearable
+                      style="width: 230px" @keyup.enter="search" />
+            <el-button type="primary" :icon="Search" @click="search">查询</el-button>
+            <el-button :icon="Refresh" @click="reset">重置</el-button>
+            <el-button type="warning" plain @click="showOutNotSigned">寄出未签收</el-button>
+            <el-button type="primary" plain :disabled="!selectedRows.length" @click="openBulk">
+              批量操作（{{ selectedRows.length }}）
+            </el-button>
+          </div>
+          <p class="filter-hint">
+            收卡：本人收到即记「已收到」，无需再签收一次；寄出卡寄出后由对方签收，记「对方已签收」，
+            「寄出未签收」即是还没回卡的对象。
+          </p>
+        </div>
+
+        <div class="panel table-panel">
+          <el-table :data="rows" v-loading="loading" style="width: 100%" @selection-change="onSelection">
+            <el-table-column type="selection" width="44" />
+            <el-table-column prop="qslNo" label="卡片号" width="150">
+              <template #default="{ row }"><span class="mono">{{ row.qslNo }}</span></template>
+            </el-table-column>
+            <el-table-column label="方向" width="92">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.direction === 'OUT' ? 'warning' : 'success'" effect="plain">
+                  {{ row.direction === 'OUT' ? '寄出' : '收到' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="呼号" width="130">
+              <template #default="{ row }"><span class="mono strong">{{ row.contactCallsign || '—' }}</span></template>
+            </el-table-column>
+            <el-table-column label="状态" width="110">
+              <template #default="{ row }">
+                <el-tag size="small" :type="statusType(row.status)" effect="plain">{{ statusText(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="邮寄方式" width="150">
+              <template #default="{ row }">
+                <el-tag size="small" effect="plain" :type="mailWayType(row.mailWay)">{{ mailWayText(row.mailWay) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="邮件号 / 运单号" width="180">
+              <template #default="{ row }">
+                <span v-if="row.mailNo" class="mono">{{ row.mailNo }}</span>
+                <span v-else-if="row.trackingNo" class="mono">{{ row.trackingNo }}</span>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="图片" width="74" align="center">
+              <template #default="{ row }">
+                <el-image v-if="row.imageUrl" :src="row.imageUrl" fit="cover"
+                          style="width: 44px; height: 30px; border-radius: 4px"
+                          :preview-src-list="[row.imageUrl]" preview-teleported>
+                  <template #error><span class="muted small">无图</span></template>
+                </el-image>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="发出/收到" width="150">
+              <template #default="{ row }">
+                <span class="muted">{{ utcToLocal(row.sentAt || row.receivedAt) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="对方签收" width="120">
+              <template #default="{ row }">
+                <span :class="row.signedAt ? 'muted' : 'warn'">
+                  {{ row.direction === 'OUT'
+                    ? (row.signedAt ? utcToLocal(row.signedAt) : '未签收')
+                    : '—' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="note" label="备注" min-width="110" show-overflow-tooltip />
+            <el-table-column label="操作" width="360" fixed="right" class-name="ops-col">
+              <template #default="{ row }">
+                <div class="row-actions">
+                <!-- 寄出卡：待发 -> 已排期 -> 已寄出 -> 对方签收；无需发卡可忽略 -->
+                <template v-if="row.direction === 'OUT'">
+                  <el-button v-if="row.status === 'PENDING'" text type="primary" size="small" @click="act(row, 'QUEUED')">
+                    排期
+                  </el-button>
+                  <el-button v-if="['PENDING', 'QUEUED'].includes(row.status)" text type="primary" size="small"
+                             @click="act(row, 'SENT')">
+                    标记寄出
+                  </el-button>
+                  <el-button v-if="row.status === 'SENT'" text type="success" size="small" @click="act(row, 'SIGNED')">
+                    对方已签收
+                  </el-button>
+                  <el-button v-if="row.status === 'PENDING'" text size="small" @click="act(row, 'IGNORED')">
+                    无需寄
+                  </el-button>
+                  <!-- 卡寄出后把签收链接发给对方，对方点开即可签收（第二步） -->
+                  <el-button v-if="row.qsoId && ['SENT'].includes(row.status)" text type="primary" size="small"
+                             @click="openSendSign(row)">
+                    发签收链接
+                  </el-button>
+                </template>
+                <!-- 来卡：等待 -> 已索卡 -> 已收到（本人签收即完成，没有"签收"这一层） -->
+                <template v-else>
+                  <el-button v-if="row.status === 'EXPECTED'" text type="primary" size="small" @click="act(row, 'REQUESTED')">
+                    已索卡
+                  </el-button>
+                  <el-button v-if="['EXPECTED', 'REQUESTED'].includes(row.status)" text type="success" size="small"
+                             @click="act(row, 'RECEIVED')">
+                    标记收到
+                  </el-button>
+                </template>
+                <el-button text size="small" @click="openEdit(row)">编辑</el-button>
+                <el-button text type="danger" size="small" @click="remove(row)">删除</el-button>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="pager">
+            <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
+                           layout="total, sizes, prev, pager, next" :page-sizes="[20, 50, 100]"
+                           @current-change="load" @size-change="search" />
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="收发往来账" name="exchange" lazy>
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 10px">
+            <el-input v-model="exchangeKeyword" class="mono" placeholder="搜索呼号" clearable
+                      style="width: 220px" @keyup.enter="loadExchange" />
+            <el-button type="primary" :icon="Search" @click="loadExchange">查询</el-button>
+            <el-button :icon="Refresh" @click="loadExchange">刷新</el-button>
+            <span class="muted" style="margin-left: 6px">系统按卡片收发状态自动记录，这里只读</span>
+          </div>
+
+          <el-table :data="exchanges" v-loading="loadingExchange" size="small" style="width: 100%">
+            <el-table-column label="呼号" width="160">
+              <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
+            </el-table-column>
+            <el-table-column label="来卡" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.receive === 'Y' ? 'success' : 'info'" effect="plain">
+                  {{ row.receive === 'Y' ? '已收到' : '未收到' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="寄出" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.send === 'Y' ? 'warning' : 'info'" effect="plain">
+                  {{ row.send === 'Y' ? '已寄出' : '未寄出' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="cardCount" label="累计来卡" width="110" align="right" />
+            <el-table-column label="最后更新" min-width="160">
+              <template #default="{ row }"><span class="muted">{{ utcToLocal(row.updatedAt) }}</span></template>
+            </el-table-column>
+            <template #empty>
+              <span class="muted">
+                {{ exchangeError ? '收发往来账加载失败，请稍后重试' : '该日志簿还没有卡片往来记录' }}
+              </span>
+            </template>
+          </el-table>
+        </div>
+      </el-tab-pane>
+    </el-tabs>
+
+    <!-- 新建 / 编辑卡片 -->
+    <el-dialog v-model="editorVisible" :title="form.id ? '编辑卡片' : '新建卡片'" width="560px" destroy-on-close>
+      <el-form :model="form" label-width="96px">
+        <div class="grid-2">
+          <el-form-item label="方向" required>
+            <el-radio-group v-model="form.direction" @change="onDirectionChange">
+              <el-radio value="OUT">寄出</el-radio>
+              <el-radio value="IN">收到</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="状态">
+            <el-select v-model="form.status" style="width: 100%">
+              <el-option v-for="s in formStatusOptions" :key="s.value" :label="s.label" :value="s.value" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <el-form-item label="关联 QSO">
+          <el-select v-model="form.qsoId" filterable clearable remote :remote-method="searchQso"
+                     :loading="searchingQso" placeholder="搜索呼号关联通联记录（可选）" style="width: 100%">
+            <el-option v-for="q in qsoOptions" :key="q.id"
+                       :label="`${q.callsign} · ${q.band || ''} ${q.mode || ''} · ${utcToLocal(q.qsoTimeUtc)}`"
+                       :value="q.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="对方呼号">
+          <el-input v-model="form.contactCallsign" class="mono" placeholder="未关联 QSO 时手工填写" />
+        </el-form-item>
+        <div class="grid-2">
+          <el-form-item label="邮寄方式">
+            <el-select v-model="form.mailWay" filterable style="width: 100%">
+              <el-option v-for="w in MAIL_WAYS" :key="w.value" :label="w.label" :value="w.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="form.direction === 'IN' ? '收卡方式' : '寄卡方式'">
+            <el-select v-model="form.qslVia" clearable placeholder="ADIF QSL_VIA" style="width: 100%">
+              <el-option label="卡片局 (Bureau)" value="B" />
+              <el-option label="直邮 (Direct)" value="D" />
+              <el-option label="电子 (Electronic)" value="E" />
+              <el-option label="管理员 (Manager)" value="M" />
+            </el-select>
+          </el-form-item>
+        </div>
+
+        <div class="grid-2">
+          <el-form-item v-if="isRegistered || isCourier" :label="isCourier ? '运单号' : '邮件号'" required>
+            <el-input v-model="form.mailNo" class="mono"
+                      :placeholder="isCourier ? '快递运单号' : '挂号信编号，如 XA123456789CN'" />
+          </el-form-item>
+          <el-form-item label="签收人">
+            <el-input v-model="form.signedBy" class="mono"
+                      :disabled="form.direction !== 'OUT' || form.status !== 'SIGNED'"
+                      placeholder="对方签收人（仅寄出卡）" />
+          </el-form-item>
+        </div>
+        <p v-if="!isRegistered && !isCourier" class="muted small" style="margin: -6px 0 8px">
+          平信 / 卡片局 / 电子 / 面交不需要邮件号或运单号。
+        </p>
+
+        <el-form-item label="卡片图片">
+          <div style="display: flex; gap: 8px; width: 100%">
+            <el-select v-model="form.imageCode" filterable clearable style="flex: 1"
+                       placeholder="按编号选择卡片图片（QSL 卡片管理）">
+              <el-option v-for="img in qslImages" :key="img.id"
+                         :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}`"
+                         :value="img.code" />
+            </el-select>
+            <el-button :icon="Picture" :disabled="!form.imageCode" @click="editSelectedImage">编辑图片</el-button>
+            <el-button :icon="Picture" @click="openImageManager">管理图片</el-button>
+          </div>
+          <el-image v-if="selectedImageUrl" :src="selectedImageUrl" fit="contain"
+                    style="max-height: 120px; margin-top: 8px; border-radius: 6px"
+                    :preview-src-list="[selectedImageUrl]" preview-teleported />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.note" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editorVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- QSL 卡片图片库：老版本「QSL 卡片管理」，按编号管理卡面图 -->
+    <el-dialog v-model="imageManagerVisible" title="QSL 卡片管理" width="760px" destroy-on-close>
+      <div class="toolbar" style="margin-bottom: 10px">
+        <el-input v-model="imageKeyword" class="mono" placeholder="搜索编号 / 名称" clearable
+                  style="width: 220px" @keyup.enter="loadImages" />
+        <el-button :icon="Search" @click="loadImages">查询</el-button>
+        <el-button v-if="auth.isAdmin" type="primary" :icon="Plus" @click="openImageForm()">新增卡片图片</el-button>
+      </div>
+      <el-table :data="qslImages" size="small" max-height="430" style="width: 100%">
+        <el-table-column prop="code" label="编号" width="120">
+          <template #default="{ row }"><span class="mono strong">{{ row.code }}</span></template>
+        </el-table-column>
+        <el-table-column label="预览" width="120" align="center">
+          <template #default="{ row }">
+            <el-image :src="row.imageUrl" fit="cover" style="width: 72px; height: 46px; border-radius: 4px"
+                      :preview-src-list="[row.imageUrl]" preview-teleported>
+              <template #error><span class="muted small">无图</span></template>
+            </el-image>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="note" label="备注" min-width="140" show-overflow-tooltip />
+        <el-table-column v-if="auth.isAdmin" label="操作" width="150" fixed="right" class-name="ops-col">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <el-button text size="small" @click="openImageForm(row)">编辑</el-button>
+              <el-button text type="danger" size="small" @click="removeImage(row)">删除</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
+
+    <el-dialog v-model="imageFormVisible" :title="imageForm.id ? '编辑卡片图片' : '新增卡片图片'" width="520px">
+      <el-form :model="imageForm" label-width="92px">
+        <el-form-item label="编号" required>
+          <el-input v-model="imageForm.code" class="mono" placeholder="如 240701" />
+        </el-form-item>
+        <el-form-item label="名称">
+          <el-input v-model="imageForm.name" placeholder="缺省同编号" />
+        </el-form-item>
+        <el-form-item label="图片地址" required>
+          <el-input v-model="imageForm.imageUrl" placeholder="https://..." />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="imageForm.note" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <el-image v-if="imageForm.imageUrl" :src="imageForm.imageUrl" fit="contain"
+                style="max-height: 140px; margin-left: 92px" />
+      <template #footer>
+        <el-button @click="imageFormVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingImage" @click="saveImage">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="bulkVisible" title="批量操作 QSL 卡片" width="520px" destroy-on-close>
+      <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px"
+                :title="`已选择 ${selectedRows.length} 张卡片；单张失败不影响其余，结果会逐条提示。`" />
+      <el-form :model="bulkForm" label-width="96px">
+        <el-form-item label="操作">
+          <el-select v-model="bulkForm.action" style="width: 100%">
+            <el-option label="标记寄出" value="SENT" />
+            <el-option label="标记收到" value="RECEIVED" />
+            <el-option label="无需寄出" value="IGNORED" />
+            <el-option label="仅更新邮寄信息" value="" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="邮寄方式">
+          <el-select v-model="bulkForm.mailWay" clearable filterable style="width: 100%">
+            <el-option v-for="w in MAIL_WAYS" :key="w.value" :label="w.label" :value="w.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="bulkNeedsNo" :label="bulkForm.mailWay === 'COURIER' ? '运单号' : '邮件号'">
+          <el-input v-model="bulkForm.mailNo" class="mono" placeholder="可选；挂号信/快递必填" />
+        </el-form-item>
+        <el-form-item label="卡片图片">
+          <el-select v-model="bulkForm.imageCode" clearable filterable style="width: 100%"
+                     placeholder="按编号选择（可选）">
+            <el-option v-for="img in qslImages" :key="img.id" :label="img.code" :value="img.code" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="bulkVisible = false">取消</el-button>
+        <el-button type="primary" :loading="bulkSaving" @click="submitBulk">执行</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 发送签收链接：卡寄出后，把签收页面链接发到对方邮箱（第二步由对方完成） -->
+    <el-dialog v-model="sendSignVisible" title="发送卡片签收链接" width="440px" destroy-on-close>
+      <p class="muted" style="margin-top: 0">
+        对方收到卡片后，在签收页点一下即可完成签收；与「通联确认」是两个独立链接。
+      </p>
+      <el-form label-width="92px" @submit.prevent>
+        <el-form-item label="对方呼号">
+          <span class="mono">{{ sendSignRow?.contactCallsign || '—' }}</span>
+        </el-form-item>
+        <el-form-item label="对方邮箱" required>
+          <el-input v-model="sendSignForm.email" class="mono" placeholder="om@example.com"
+                    @keyup.enter="doSendSign" />
+        </el-form-item>
+        <el-form-item label="附言">
+          <el-input v-model="sendSignForm.note" type="textarea" :rows="2" maxlength="300"
+                    placeholder="可选，会附在邮件正文开头" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="sendSignVisible = false">取消</el-button>
+        <el-button type="primary" :loading="sendSignLoading" @click="doSendSign">发送</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Search, Refresh, Picture } from '@element-plus/icons-vue'
+import api from '@/api'
+import { useAppStore } from '@/store/app'
+import { useAuthStore } from '@/store/auth'
+import { utcToLocal } from '@/utils/format'
+
+const { t } = useI18n()
+const app = useAppStore()
+const auth = useAuthStore()
+
+const tab = ref('cards')
+const logbook = computed(() => app.currentLogbook)
+const canWrite = computed(() => app.canWrite)
+
+const rows = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(20)
+const loading = ref(false)
+const filters = reactive({ direction: '', status: '', keyword: '' })
+
+const exchanges = ref([])
+const loadingExchange = ref(false)
+const exchangeError = ref(false)
+const exchangeKeyword = ref('')
+
+const editorVisible = ref(false)
+const saving = ref(false)
+const form = reactive(blankForm())
+const selectedRows = ref([])
+const bulkVisible = ref(false)
+const bulkSaving = ref(false)
+const bulkForm = reactive({ action: 'SENT', mailWay: '', mailNo: '', imageCode: '' })
+const bulkNeedsNo = computed(() => ['CN_POST_REGISTERED', 'COURIER'].includes(bulkForm.mailWay))
+const qslImages = ref([])
+const imageKeyword = ref('')
+const imageManagerVisible = ref(false)
+const imageFormVisible = ref(false)
+const savingImage = ref(false)
+const imageForm = reactive({ id: null, code: '', name: '', imageUrl: '', note: '' })
+const selectedImageUrl = computed(() => {
+  const img = qslImages.value.find((i) => i.code === form.imageCode)
+  return img?.imageUrl || form.imageUrl || ''
+})
+const qsoOptions = ref([])
+const searchingQso = ref(false)
+
+// 状态机按方向区分（对齐 ADIF 的 QSL_SENT / QSL_RCVD 取值，并保留老版本的收发语义）
+const OUT_STATUS = [
+  { label: '待寄出 (PENDING)', value: 'PENDING' },
+  { label: '已排期 (QUEUED)', value: 'QUEUED' },
+  { label: '已寄出 (SENT)', value: 'SENT' },
+  { label: '对方已签收 (SIGNED)', value: 'SIGNED' },
+  { label: '无需寄出 (IGNORED)', value: 'IGNORED' },
+  { label: '已取消 (CANCELLED)', value: 'CANCELLED' }
+]
+const IN_STATUS = [
+  { label: '等待来卡 (EXPECTED)', value: 'EXPECTED' },
+  { label: '已索卡 (REQUESTED)', value: 'REQUESTED' },
+  { label: '已收到 (RECEIVED)', value: 'RECEIVED' },
+  { label: '已取消 (CANCELLED)', value: 'CANCELLED' }
+]
+// 这里只做纸质卡片追踪：电子（EQSL/LoTW）不参与。
+// 中国邮政平信/挂号信/其他快递都属于「直邮」，卡片局单独一类。
+const MAIL_WAYS = [
+  { label: '直邮 · 中国邮政平信', value: 'CN_POST_ORDINARY' },
+  { label: '直邮 · 中国邮政挂号信', value: 'CN_POST_REGISTERED' },
+  { label: '直邮 · 其他方式寄递', value: 'COURIER' },
+  { label: '卡片局', value: 'BUREAU' },
+  { label: '面交', value: 'HAND' }
+]
+const MAIL_WAY_TEXT = Object.fromEntries(MAIL_WAYS.map((w) => [w.value, w.label]))
+// 兼容历史数据里的单字母/中文
+const MAIL_ALIAS = { B: 'BUREAU', D: 'DIRECT', E: 'ELECTRONIC', M: 'BUREAU', EQSL: 'ELECTRONIC' }
+const MAIL_LEGACY_TEXT = { DIRECT: '直邮（未细分）', ELECTRONIC: '电子（历史）' }
+const MAIL_WAY_TYPE = {
+  CN_POST_ORDINARY: 'info', CN_POST_REGISTERED: 'warning', BUREAU: '',
+  COURIER: 'danger', DIRECT: 'success', ELECTRONIC: 'info', HAND: 'info'
+}
+const mailWayText = (v) => (v ? (MAIL_WAY_TEXT[MAIL_ALIAS[v] || v] || MAIL_LEGACY_TEXT[MAIL_ALIAS[v] || v] || v) : '—')
+const mailWayType = (v) => MAIL_WAY_TYPE[MAIL_ALIAS[v] || v] || 'info'
+const isRegistered = computed(() => (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'CN_POST_REGISTERED')
+const isCourier = computed(() => (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'COURIER')
+
+const statusOptions = computed(() => (filters.direction === 'IN' ? IN_STATUS : OUT_STATUS))
+const formStatusOptions = computed(() => (form.direction === 'IN' ? IN_STATUS : OUT_STATUS))
+
+/** 方向切换时把状态重置为该方向的初始态，避免出现「来卡已寄出」 */
+function onDirectionChange(dir) {
+  form.status = dir === 'IN' ? 'EXPECTED' : 'PENDING'
+}
+
+/** 筛选条件里切换方向后，清掉不属于该方向的状态值 */
+function onFilterDirectionChange() {
+  filters.status = ''
+  search()
+}
+
+/** 一键列出「寄出卡里对方还没签收的」——就是对账时要知道的那批人 */
+function showOutNotSigned() {
+  filters.direction = 'OUT'
+  filters.status = 'SENT'
+  filters.keyword = ''
+  page.value = 1
+  load()
+}
+
+const STATUS_TEXT = {
+  PENDING: '待寄出', QUEUED: '已排期', SENT: '已寄出', SIGNED: '对方已签收',
+  IGNORED: '无需寄', EXPECTED: '等待来卡', REQUESTED: '已索卡',
+  RECEIVED: '已收到', CANCELLED: '已取消'
+}
+const STATUS_TYPE = {
+  PENDING: 'info', QUEUED: 'warning', SENT: 'warning', SIGNED: 'success',
+  IGNORED: 'info', EXPECTED: 'info', REQUESTED: 'primary',
+  RECEIVED: 'primary', CANCELLED: 'danger'
+}
+const statusText = (s) => STATUS_TEXT[s] || s || '—'
+const statusType = (s) => STATUS_TYPE[s] || 'info'
+
+/** ADIF QSL_SENT_VIA / QSL_RCVD_VIA */
+const VIA_TEXT = { B: '卡片局', D: '直邮', E: '电子', M: '管理员' }
+
+function blankForm() {
+  return {
+    id: null, qsoId: null, direction: 'OUT', status: 'PENDING', contactCallsign: '',
+    mailWay: 'CN_POST_ORDINARY', mailNo: '', trackingNo: '', imageCode: '', imageUrl: '', note: '',
+    qslVia: '', signedBy: ''
+  }
+}
+
+onMounted(async () => {
+  if (!app.logbooks.length) await app.loadLogbooks()
+  await load()
+  await loadImages()
+  if (tab.value === 'exchange') await loadExchange()
+})
+
+watch(() => app.currentLogbook?.id, () => {
+  page.value = 1
+  load()
+  if (tab.value === 'exchange') loadExchange()
+})
+
+watch(tab, (v) => {
+  if (v === 'exchange') loadExchange()
+})
+
+async function load() {
+  if (!logbook.value) return
+  loading.value = true
+  try {
+    const params = { page: page.value, size: size.value }
+    if (filters.direction) params.direction = filters.direction
+    if (filters.status) params.status = filters.status
+    if (filters.keyword) params.keyword = filters.keyword
+    const data = await api.get(`/logbooks/${logbook.value.id}/qsl`, { params })
+    rows.value = data.records
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function search() {
+  page.value = 1
+  load()
+}
+
+function reset() {
+  Object.assign(filters, { direction: '', status: '', keyword: '' })
+  search()
+}
+
+async function loadExchange() {
+  if (!logbook.value?.id) return
+  loadingExchange.value = true
+  exchangeError.value = false
+  try {
+    const data = await api.get(`/logbooks/${logbook.value.id}/card-exchange`, {
+      params: exchangeKeyword.value ? { keyword: exchangeKeyword.value } : {}
+    })
+    // 接口正常但没记录时返回空数组/null，交给表格空状态提示，不当成错误
+    exchanges.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    // 不静默吞掉：标记失败并提示，表格显示错误空状态
+    exchangeError.value = true
+    exchanges.value = []
+    if (!e?._notified) ElMessage.error(e?.message || '收发往来账加载失败')
+  } finally {
+    loadingExchange.value = false
+  }
+}
+
+async function loadImages() {
+  try {
+    qslImages.value = await api.get('/qsl-images', {
+      params: imageKeyword.value ? { keyword: imageKeyword.value } : {}
+    }) || []
+  } catch {
+    /* 图片库加载失败不影响手工记卡 */
+  }
+}
+
+function editSelectedImage() {
+  const img = qslImages.value.find((i) => i.code === form.imageCode)
+  if (!img) {
+    ElMessage.warning('请先选择卡片图片')
+    return
+  }
+  openImageForm(img)
+}
+
+function openImageManager() {
+  imageManagerVisible.value = true
+  loadImages()
+}
+
+function openImageForm(row) {
+  Object.assign(imageForm, row
+    ? { id: row.id, code: row.code, name: row.name || '', imageUrl: row.imageUrl || '', note: row.note || '' }
+    : { id: null, code: '', name: '', imageUrl: '', note: '' })
+  imageFormVisible.value = true
+}
+
+async function saveImage() {
+  if (!imageForm.code.trim() || !imageForm.imageUrl.trim()) {
+    ElMessage.warning('编号和图片地址都不能为空')
+    return
+  }
+  savingImage.value = true
+  try {
+    const body = {
+      code: imageForm.code.trim().toUpperCase(),
+      name: imageForm.name || '',
+      imageUrl: imageForm.imageUrl.trim(),
+      note: imageForm.note || ''
+    }
+    if (imageForm.id) await api.put(`/qsl-images/${imageForm.id}`, body)
+    else await api.post('/qsl-images', body)
+    ElMessage.success('卡片图片已保存')
+    imageFormVisible.value = false
+    await loadImages()
+  } finally {
+    savingImage.value = false
+  }
+}
+
+async function removeImage(row) {
+  try {
+    await ElMessageBox.confirm(`删除卡片图片「${row.code}」？`, '提示', { type: 'warning' })
+    await api.delete(`/qsl-images/${row.id}`)
+    ElMessage.success('已删除')
+    await loadImages()
+  } catch { /* 用户取消 */ }
+}
+
+function onSelection(rows) {
+  selectedRows.value = rows || []
+}
+
+function openBulk() {
+  if (!selectedRows.value.length) {
+    ElMessage.warning('请先勾选卡片')
+    return
+  }
+  Object.assign(bulkForm, { action: 'SENT', mailWay: '', mailNo: '', imageCode: '' })
+  bulkVisible.value = true
+}
+
+async function submitBulk() {
+  bulkSaving.value = true
+  try {
+    const r = await api.post('/qsl/bulk', {
+      ids: selectedRows.value.map((x) => x.id),
+      status: bulkForm.action || null,
+      mailWay: bulkForm.mailWay || null,
+      mailNo: bulkForm.mailNo || null,
+      imageCode: bulkForm.imageCode || null
+    })
+    const updated = r?.updated ?? 0
+    const failed = r?.failed ?? 0
+    ElMessage.success(`已处理 ${updated} 张${failed ? `，失败 ${failed} 张` : ''}`)
+    if (failed && r?.errors?.length) {
+      ElMessage.warning(r.errors.slice(0, 3).join('；'))
+    }
+    bulkVisible.value = false
+    selectedRows.value = []
+    await load()
+  } finally {
+    bulkSaving.value = false
+  }
+}
+
+function openCreate() {
+  Object.assign(form, blankForm())
+  qsoOptions.value = []
+  editorVisible.value = true
+}
+
+async function openEdit(row) {
+  Object.assign(form, {
+    ...blankForm(),
+    ...row,
+    imageUrl: row.imageUrl || '',
+    note: row.note || ''
+  })
+  qsoOptions.value = []
+  if (row.qsoId) {
+    try {
+      const q = await api.get(`/qso/${row.qsoId}`)
+      if (q?.id) qsoOptions.value = [q]
+    } catch { /* 关联的 QSO 可能已删除，保留空列表 */ }
+  }
+  editorVisible.value = true
+}
+
+async function searchQso(keyword) {
+  if (!logbook.value) return
+  searchingQso.value = true
+  try {
+    qsoOptions.value = await api.get(`/logbooks/${logbook.value.id}/qso`, {
+      params: { keyword: keyword || '', size: 20 }
+    }).then((d) => d.records)
+  } finally {
+    searchingQso.value = false
+  }
+}
+
+async function save() {
+  if (!logbook.value) return
+  if (form.direction === 'OUT' && !form.qsoId && !form.contactCallsign) {
+    ElMessage.warning('请关联 QSO 或填写对方呼号')
+    return
+  }
+  saving.value = true
+  try {
+    if (form.id) {
+      await api.post(`/qsl/${form.id}/action`, {
+        status: form.status,
+        mailWay: form.mailWay,
+        mailNo: form.mailNo,
+        trackingNo: form.trackingNo,
+        imageUrl: form.imageUrl,
+        qslVia: form.qslVia || null,
+        signedBy: form.status === 'SIGNED' ? (form.signedBy || null) : null,
+        note: form.note || null
+      })
+      ElMessage.success('已更新')
+    } else {
+      await api.post('/qsl', {
+        logbookId: logbook.value.id,
+        qsoId: form.qsoId,
+        direction: form.direction,
+        status: form.status,
+        contactCallsign: form.contactCallsign || null,
+        mailWay: form.mailWay || null,
+        mailNo: (isRegistered.value || isCourier.value) ? (form.mailNo || null) : null,
+        trackingNo: null,
+        imageCode: form.imageCode || null,
+        note: form.note || null,
+        qslVia: form.qslVia || null
+      })
+      ElMessage.success('卡片已创建')
+    }
+    editorVisible.value = false
+    await load()
+  } finally {
+    saving.value = false
+  }
+}
+
+async function act(row, status) {
+  await api.post(`/qsl/${row.id}/action`, { status })
+  ElMessage.success('状态已更新')
+  await load()
+}
+
+// ---------- 发送卡片签收链接 ----------
+const sendSignVisible = ref(false)
+const sendSignRow = ref(null)
+const sendSignLoading = ref(false)
+const sendSignForm = reactive({ email: '', note: '' })
+
+async function openSendSign(row) {
+  sendSignRow.value = row
+  sendSignForm.email = ''
+  sendSignForm.note = ''
+  sendSignVisible.value = true
+  // QSO 上记过对方邮箱的话直接带入
+  try {
+    const q = await api.get(`/qso/${row.qsoId}`)
+    sendSignForm.email = q?.email || ''
+  } catch { /* 拿不到就留空让用户填 */ }
+}
+
+async function doSendSign() {
+  if (!sendSignForm.email.trim()) {
+    ElMessage.warning('请先填写对方邮箱')
+    return
+  }
+  sendSignLoading.value = true
+  try {
+    const res = await api.post(`/qso/${sendSignRow.value.qsoId}/send-link`, {
+      email: sendSignForm.email.trim(),
+      kind: 'sign',
+      note: sendSignForm.note.trim() || undefined
+    })
+    ElMessage.success('签收链接已发送到 ' + (res?.to || sendSignForm.email))
+    sendSignVisible.value = false
+  } catch (e) {
+    /* 拦截器已提示：未配置 SMTP 时会提示去系统管理里配 */
+  } finally {
+    sendSignLoading.value = false
+  }
+}
+
+async function remove(row) {
+  await ElMessageBox.confirm(`删除卡片 ${row.qslNo}？`, '删除确认', { type: 'warning' })
+  await api.delete(`/qsl/${row.id}`)
+  ElMessage.success('已删除')
+  await load()
+}
+</script>
+
+<style scoped>
+.filter-panel {
+  margin-bottom: 14px;
+}
+.filter-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.warn {
+  color: var(--el-color-warning);
+}
+.table-panel {
+  overflow: hidden;
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+}
+.strong {
+  font-weight: 650;
+}
+.exchange-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+@media (max-width: 760px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

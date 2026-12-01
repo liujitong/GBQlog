@@ -1,0 +1,31 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:mysql}:${DB_PORT:3306}/${DB_NAME:gbqlog}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: ${DB_USER:gbqlog}
+    password: ${DB_PASSWORD:gbqlog}
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+      pool-name: gbqlog-mysql
+  h2:
+    console:
+      enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    xyz.mlxkj.gbqlog: INFO
+
+# 生产环境安全自检（在 AppProperties 里执行，这里只作说明）：
+#   profile=prod 时若 gbqlog.qso-token-secret 仍是仓库默认值（或空 / change-me），
+#   启动会直接失败并打印 FAIL-FAST 关键字，不允许带着公开密钥对外提供公开链接。
+#   部署时务必设置 GBQLOG_QSO_TOKEN_SECRET。

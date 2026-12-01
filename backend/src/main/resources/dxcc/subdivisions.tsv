@@ -1,0 +1,35 @@
+# DXCC 下一级地区规则（v1.10.0，本版只含日本 DXCC 339）
+#
+# 列序固定：entity 	 zone_rule 	 zh 	 en 	 source
+#   entity     ARRL DXCC 编号（整数）
+#   zone_rule  digit=<0-9>  取主呼号第 3 位字符（JA1ABC→1、7J1ABC→1、8N1ABC→1）
+#              pre=<AA>-<BB> 前缀区间，优先于 digit（不论数字恒判该区）
+#   zh / en    展示值（不带区号，与 TX-5DR 命名一致）
+#   source     依据，必填，供复核
+#
+# 中国（DXCC 318）不在此文件：31 条分区规则在 util/ChinaProvinces 里，
+# 单一事实源，避免同一份规则写两处（R11）。
+#
+# 依据：JARL 按総合通信局辖区划分 1~0 区。
+#   1 关东（东京/神奈川/千叶/埼玉/群马/栃木/茨城/山梨）
+#   2 东海（爱知/静冈/岐阜/三重）  3 关西（大阪/兵库/京都/奈良/滋贺/和歌山）
+#   4 中国地方（冈山/广岛/山口/鸟取/岛根）  5 四国（香川/爱媛/高知/德岛）
+#   6 九州/冲绳（福冈/佐贺/长崎/熊本/大分/宫崎/鹿儿岛；冲绳 JR6/JS6 同区）
+#   7 东北（宫城/福岛/岩手/青森/秋田/山形）  8 北海道
+#   9 北陆（石川/福井/富山）  0 信越（长野/新潟）
+#   注意 0 区是信越、9 区是北陆，最容易记反，改之前先核对来源。
+# 解析顺序与命名参考 TX-5DR（gitee.com/boybook/tx-5dr）packages/core/src/callsign/callsign.ts：
+#   例外 7K~7N 虽有 1~4 的数字，但全部属关东（1 区），否则 7K4AA 会被判成关西。
+#   JD1（小笠原/南鸟岛）在 cty.txt 里是独立 DXCC 实体，判定时直接判空，不按日本本土处理。
+#   8J/8N/7J 等特殊台呼号取「第 3 位字符」而不是「呼号里第一个数字」。
+339	pre=7K-7N	关东	Kanto	JARL：7K~7N 恒属关东（1 区），不按数字判
+339	digit=1	关东	Kanto	JARL 1 区（东京/神奈川/千叶/埼玉/群马/栃木/茨城/山梨）
+339	digit=2	东海	Tokai	JARL 2 区（爱知/静冈/岐阜/三重）
+339	digit=3	关西	Kansai	JARL 3 区（大阪/兵库/京都/奈良/滋贺/和歌山）
+339	digit=4	中国地方	Chugoku	JARL 4 区（冈山/广岛/山口/鸟取/岛根）；不能写"中国"，会与国家混淆
+339	digit=5	四国	Shikoku	JARL 5 区（香川/爱媛/高知/德岛）
+339	digit=6	九州/冲绳	Kyushu/Okinawa	JARL 6 区（福冈/佐贺/长崎/熊本/大分/宫崎/鹿儿岛；冲绳 JR6/JS6 同区）
+339	digit=7	东北	Tohoku	JARL 7 区（宫城/福岛/岩手/青森/秋田/山形）
+339	digit=8	北海道	Hokkaido	JARL 8 区（北海道）
+339	digit=9	北陆	Hokuriku	JARL 9 区（石川/福井/富山）
+339	digit=0	信越	Shinetsu	JARL 0 区（长野/新潟）

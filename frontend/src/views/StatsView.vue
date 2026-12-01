@@ -1,0 +1,752 @@
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h2 class="page-title">{{ t('nav.stats') }}</h2>
+        <p class="page-sub">
+          {{ scopeSummary }} · 共 {{ stats.qsoTotal ?? 0 }} 条 QSO
+          <el-tag v-if="scopeTag" size="small" effect="plain" class="scope-tag">{{ scopeTag }}</el-tag>
+        </p>
+      </div>
+      <div class="toolbar">
+        <el-button :icon="Refresh" :loading="loading" @click="reload">刷新</el-button>
+      </div>
+    </div>
+
+    <!-- 统计范围：全局 / 按日志簿 -->
+    <div class="scope-bar panel">
+      <span class="scope-label">统计范围</span>
+      <el-radio-group v-model="scope" @change="onScopeChange">
+        <el-radio-button value="all">全局</el-radio-button>
+        <el-radio-button value="logbook">按日志簿</el-radio-button>
+      </el-radio-group>
+      <el-select
+        v-if="scope === 'logbook'"
+        v-model="scopeLogbookId"
+        placeholder="选择日志簿"
+        style="width: 260px"
+        @change="onLogbookChange"
+      >
+        <el-option
+          v-for="lb in logbooks"
+          :key="lb.id"
+          :value="lb.id"
+          :label="lb.callsign ? `${lb.name}（${lb.callsign}）` : lb.name"
+        />
+      </el-select>
+      <span v-if="scope === 'logbook' && !logbooks.length" class="muted scope-empty">
+        还没有日志簿，先去「台站与资源」建台站
+      </span>
+    </div>
+
+    <!-- 空簿 -->
+    <div v-if="isEmpty" class="panel empty-state">
+      <h3>暂无通联</h3>
+      <p class="muted">
+        {{ scope === 'logbook' ? '这本日志簿还没有任何通联记录。' : '当前账号下还没有任何通联记录。' }}
+        换一个统计范围，或先录入通联后再看统计。
+      </p>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-label">通联总数</div>
+        <div class="stat-value">{{ stats.qsoTotal ?? 0 }}</div>
+        <div class="stat-hint">{{ scope === 'all' ? '全部日志簿累计' : '本日志簿累计' }}</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-label">DXCC 实体</div>
+        <div class="stat-value">{{ stats.dxccCount ?? 0 }}</div>
+        <div class="stat-hint">按 DXCC 实体去重（中国大陆统一 China 318）</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已确认</div>
+        <div class="stat-value">{{ num(stats.confirmed) }}</div>
+        <div class="stat-hint">确认率 {{ stats.confirmRate == null ? '—' : stats.confirmRate + '%' }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">QSL 收 / 发</div>
+        <div class="stat-value">{{ num(stats.qslRcvd) }} / {{ num(stats.qslSent) }}</div>
+        <div class="stat-hint">
+          寄出对方未签收 {{ num(stats.cardOutNotSigned) }} · 已签收 {{ num(stats.cardOutSigned) }}
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">LoTW 已同步</div>
+        <div class="stat-value">{{ num(stats.lotwSent) }}</div>
+        <div class="stat-hint">已确认 {{ num(stats.lotwRcvd) }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">地理覆盖</div>
+        <div class="stat-value">{{ geo.countries?.length ?? 0 }}</div>
+        <div class="stat-hint">国家/地区 · {{ geo.mapped ?? 0 }} 条有坐标</div>
+        <div class="stat-hint" v-if="scope === 'logbook'">地理分布按整个账号统计</div>
+      </div>
+    </div>
+
+    <div v-if="!isEmpty" class="chart-grid">
+      <div class="panel panel-pad col-8">
+        <div class="chart-title">通联趋势（近 24 个月）</div>
+        <ChartBox :option="monthlyOption" />
+      </div>
+      <div class="panel panel-pad col-4">
+        <div class="chart-title">波段分布</div>
+        <ChartBox :option="bandOption" />
+      </div>
+      <div class="panel panel-pad col-4">
+        <div class="chart-title">模式分布</div>
+        <ChartBox :option="modeOption" />
+      </div>
+      <div class="panel panel-pad col-4">
+        <div class="chart-title">DXCC Top 10</div>
+        <ChartBox :option="countryOption" />
+        <div class="country-chips">
+          <span v-for="c in topCountryChips" :key="c.name" class="chip"><CountryTag :item="c" /><b>{{ c.value }}</b></span>
+        </div>
+      </div>
+      <div class="panel panel-pad col-4">
+        <div class="chart-title">台站分布</div>
+        <ChartBox :option="stationOption" />
+      </div>
+      <div class="panel panel-pad col-6">
+        <div class="chart-title">操作员贡献</div>
+        <ChartBox :option="operatorOption" />
+      </div>
+      <div class="panel panel-pad col-6">
+        <div class="chart-title">QSL / LoTW 完成度</div>
+        <div class="progress-list">
+          <div v-for="p in progressRows" :key="p.label" class="progress-row">
+            <div class="progress-head">
+              <span>{{ p.label }}</span>
+              <span class="muted">{{ p.done }} / {{ stats.qsoTotal ?? 0 }}</span>
+            </div>
+            <el-progress :percentage="p.percent" :stroke-width="10" :show-text="false" :color="p.color" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="!isEmpty" class="panel panel-pad map-cta">
+      <div>
+        <div class="chart-title" style="margin: 0">地图与完成度</div>
+        <p class="muted" style="margin: 4px 0 0">
+          网格覆盖（4/6 位）、DXCC 与省份完成度已独立成页，台站用红色钉子标注。
+        </p>
+      </div>
+      <el-button type="primary" @click="$router.push('/map')">打开地图</el-button>
+    </div>
+
+    <div v-if="!isEmpty" class="panel panel-pad">
+      <div class="geo-tables">
+        <div class="geo-col">
+          <div class="geo-title">国家 / 地区 Top 20</div>
+          <el-table :data="topCountries" size="small" height="260">
+            <el-table-column prop="name" label="DXCC" min-width="140" />
+            <el-table-column prop="value" label="QSO" width="90" align="right" />
+            <el-table-column label="占比" width="90" align="right">
+              <template #default="{ row }">{{ ratio(row.value, stats.qsoTotal) }}%</template>
+            </el-table-column>
+          </el-table>
+        </div>
+        <div class="geo-col">
+          <div class="geo-title">网格 Top 20</div>
+          <el-table :data="topGrids" size="small" height="260">
+            <el-table-column prop="name" label="Maidenhead" min-width="120">
+              <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
+            </el-table-column>
+            <el-table-column prop="value" label="QSO" width="90" align="right" />
+            <el-table-column label="占比" width="90" align="right">
+              <template #default="{ row }">{{ ratio(row.value, stats.qsoTotal) }}%</template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Refresh, LocationInformation } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import api from '@/api'
+import { useAppStore } from '@/store/app'
+import ChartBox from '@/components/ChartBox.vue'
+import { countryName } from '@/utils/dxcc'
+import CountryTag from '@/components/CountryTag.vue'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+
+const { t, locale } = useI18n()
+const app = useAppStore()
+const loading = ref(false)
+const stats = ref({})
+const geo = ref({})
+const mapConfig = ref({ configured: false })
+const palette = ['#1f6feb', '#0f9d94', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#84cc16', '#ec4899', '#64748b', '#a855f7']
+
+const mapEl = ref(null)
+const mapReady = ref(false)
+const mapError = ref('')
+const selected = ref(null)
+const stationFilter = ref(0)
+let map = null
+let stationLayer = null
+let bubbleLayer = null
+
+/* ---------------- 统计范围（全局 / 单本日志簿） ---------------- */
+
+const SCOPE_KEY = 'gbq_stats_scope'
+const LOGBOOK_KEY = 'gbq_stats_logbook'
+
+/** 'all' = 整个账号；'logbook' = 指定一本日志簿。选择结果记住在 localStorage。 */
+const scope = ref(localStorage.getItem(SCOPE_KEY) === 'logbook' ? 'logbook' : 'all')
+const scopeLogbookId = ref(Number(localStorage.getItem(LOGBOOK_KEY)) || 0)
+
+const logbooks = computed(() => app.logbooks)
+const scopeLogbook = computed(() => app.logbooks.find((l) => l.id === scopeLogbookId.value) || null)
+/** 单簿口径下后端未返回的字段（如 confirmed / lotwSent）显示为 —，不要假装是 0 */
+const num = (v) => (typeof v === 'number' ? v : '—')
+const isEmpty = computed(() => {
+  if (scope.value === 'logbook' && !scopeLogbookId.value) return true
+  return (stats.value.qsoTotal ?? 0) === 0
+})
+
+const scopeSummary = computed(() => {
+  if (scope.value === 'all') return `全局 · 跨 ${stats.value.logbookCount ?? 0} 本日志簿汇总`
+  if (!scopeLogbook.value) return '按日志簿 · 尚未选择'
+  const call = scopeLogbook.value.callsign || scopeLogbook.value.stationCallsign
+  return `按日志簿 · ${scopeLogbook.value.name}${call ? `（${call}）` : ''}`
+})
+
+const scopeTag = computed(() => (scope.value === 'all' ? '全局' : '单本日志簿'))
+
+const topCountries = computed(() => (geo.value.countries || []).slice(0, 20))
+const topGrids = computed(() => (geo.value.grids || []).filter((g) => g.name && g.name !== 'UNKNOWN').slice(0, 20))
+
+const progressRows = computed(() => {
+  const total = stats.value.qsoTotal || 0
+  // 单簿统计不返回 LoTW / 确认字段；缺数据就不画这条进度，避免被当成 0%
+  const row = (label, done, color) => (typeof done === 'number'
+    ? { label, done, percent: total ? Math.round((done * 100) / total) : 0, color }
+    : null)
+  return [
+    row('已发出 QSL', stats.value.qslSent, '#1f6feb'),
+    row('已收到 QSL', stats.value.qslRcvd, '#0f9d94'),
+    row('对方确认', stats.value.confirmed, '#f59e0b'),
+    row('LoTW 已上传', stats.value.lotwSent, '#8b5cf6'),
+    row('LoTW 已互认', stats.value.lotwRcvd, '#ef4444')
+  ].filter(Boolean)
+})
+
+onMounted(async () => {
+  if (!app.logbooks.length) await app.loadLogbooks()
+  // 记住的选择可能指向已删除的日志簿：回落到当前 / 第一本
+  if (!app.logbooks.some((l) => l.id === scopeLogbookId.value)) {
+    scopeLogbookId.value = app.currentId || app.logbooks[0]?.id || 0
+    localStorage.setItem(LOGBOOK_KEY, String(scopeLogbookId.value))
+  }
+  await reload()
+})
+onBeforeUnmount(destroyMap)
+
+function onScopeChange(v) {
+  scope.value = v
+  localStorage.setItem(SCOPE_KEY, v)
+  if (v === 'logbook' && !scopeLogbookId.value) {
+    scopeLogbookId.value = app.currentId || app.logbooks[0]?.id || 0
+    localStorage.setItem(LOGBOOK_KEY, String(scopeLogbookId.value))
+  }
+  reload()
+}
+
+function onLogbookChange(id) {
+  localStorage.setItem(LOGBOOK_KEY, String(id))
+  reload()
+}
+
+async function reload() {
+  loading.value = true
+  try {
+    const scoped = scope.value === 'logbook'
+    const statsReq = scoped && !scopeLogbookId.value
+      ? Promise.resolve({})
+      : api.get(scoped ? `/stats/logbook/${scopeLogbookId.value}` : '/stats/all')
+    const [all, mc] = await Promise.all([
+      statsReq,
+      api.get('/stats/map-config').catch(() => ({ configured: false }))
+    ])
+    stats.value = all || {}
+    mapConfig.value = mc || { configured: false }
+    await nextTick()
+  } catch (e) {
+    console.error('[stats] reload failed', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+function ratio(v, total) {
+  if (!total) return 0
+  return Math.round((v * 1000) / total) / 10
+}
+
+function pieOption(items, name) {
+  const data = (items || []).slice(0, 10).map((i) => ({ name: i.name, value: i.value }))
+  return {
+    color: palette,
+    tooltip: { trigger: 'item' },
+    legend: { type: 'scroll', bottom: 0, textStyle: { color: '#6b7a90', fontSize: 11 } },
+    series: [{
+      name,
+      type: 'pie',
+      radius: ['46%', '68%'],
+      center: ['50%', '44%'],
+      itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+      label: { show: false },
+      data
+    }]
+  }
+}
+
+function barOption(items, color, take = 8, labelOf = (r) => r.name, left = 96) {
+  const rows = (items || []).slice(0, take).reverse()
+  return {
+    color: [color],
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left, right: 18, top: 8, bottom: 12 },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f8' } }, axisLabel: { color: '#6b7a90', fontSize: 11 } },
+    yAxis: { type: 'category', data: rows.map(labelOf), axisLabel: { color: '#6b7a90', fontSize: 11 }, axisLine: { show: false } },
+    series: [{ type: 'bar', data: rows.map((r) => r.value), barWidth: 12, itemStyle: { borderRadius: [0, 6, 6, 0] } }]
+  }
+}
+
+const monthlyOption = computed(() => {
+  const rows = (stats.value.byMonth || []).slice(-24)
+  return {
+    color: ['#1f6feb'],
+    tooltip: { trigger: 'axis' },
+    grid: { left: 40, right: 16, top: 18, bottom: 28 },
+    xAxis: {
+      type: 'category',
+      data: rows.map((r) => r.month),
+      axisLine: { lineStyle: { color: '#dfe6f0' } },
+      axisLabel: { color: '#6b7a90', fontSize: 11, interval: Math.max(0, Math.floor(rows.length / 12)) }
+    },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f8' } }, axisLabel: { color: '#6b7a90', fontSize: 11 } },
+    series: [{
+      type: 'line',
+      smooth: true,
+      symbolSize: 5,
+      data: rows.map((r) => r.value),
+      areaStyle: {
+        color: {
+          type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [{ offset: 0, color: 'rgba(31,111,235,0.22)' }, { offset: 1, color: 'rgba(31,111,235,0.02)' }]
+        }
+      },
+      lineStyle: { width: 2.5 }
+    }]
+  }
+})
+
+const bandOption = computed(() => pieOption(stats.value.byBand, '波段'))
+const modeOption = computed(() => pieOption(stats.value.byMode, '模式'))
+// 国家名不拼 emoji：ECharts 画在 canvas 上，放不了 SVG 旗帜，
+// 而 Windows 的字体又渲染不出「区域指示符号对」，只会显示成两个字母方块。
+// 左侧留白加宽，避免长实体名被截断
+const topCountryChips = computed(() => (stats.value.byCountry || []).slice(0, 6))
+
+const countryOption = computed(() => barOption(
+  stats.value.byCountry, '#0f9d94', 10,
+  (r) => countryName(r, locale), 128
+))
+const stationOption = computed(() => barOption(stats.value.byStation, '#f59e0b', 8))
+const operatorOption = computed(() => barOption(stats.value.byOperator, '#8b5cf6', 8))
+
+/* ---------------- 底图：高德/腾讯免 key，天地图 key ---------------- */
+
+const mapProviderLabel = computed(() => ({
+  gaode: '高德底图（免 key）',
+  tencent: '腾讯底图（免 key）',
+  tianditu: '天地图',
+  none: '未启用底图'
+}[mapConfig.value.provider] || '底图'))
+
+function outsideChina(lat, lon) {
+  return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271
+}
+function transformLat(x, y) {
+  let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x))
+  ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0
+  ret += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0
+  ret += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0
+  return ret
+}
+function transformLon(x, y) {
+  let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x))
+  ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0
+  ret += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0
+  ret += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0
+  return ret
+}
+/** WGS84 → GCJ-02：高德/腾讯瓦片是国测局坐标，不转换会整体偏移约 500 m。 */
+function wgs84ToGcj02(lat, lon) {
+  if (outsideChina(lat, lon)) return [lat, lon]
+  let dLat = transformLat(lon - 105.0, lat - 35.0)
+  let dLon = transformLon(lon - 105.0, lat - 35.0)
+  const radLat = lat / 180.0 * Math.PI
+  let magic = Math.sin(radLat)
+  magic = 1 - 0.00669342162296594323 * magic * magic
+  const sqrtMagic = Math.sqrt(magic)
+  dLat = (dLat * 180.0) / ((6335552.717000426 / (magic * sqrtMagic)) * Math.PI)
+  dLon = (dLon * 180.0) / ((6378245.0 / (sqrtMagic * Math.cos(radLat))) * Math.PI)
+  return [lat + dLat, lon + dLon]
+}
+function projected(lat, lon) {
+  return mapConfig.value.coord === 'gcj02'
+    ? wgs84ToGcj02(Number(lat), Number(lon))
+    : [Number(lat), Number(lon)]
+}
+function flagHtml(item) {
+  const iso = item.flagIso2 || ''
+  return iso
+    ? `<span class="flag-icon flag-icon-${iso}"></span>`
+    : `<span class="flag-emoji">${item.flag || '🌐'}</span>`
+}
+
+async function loadGeo() {
+  const q = stationFilter.value
+    ? `/stats/geo?limit=2000&stationId=${stationFilter.value}`
+    : '/stats/geo?limit=2000'
+  const data = await api.get(q).catch(() => null)
+  if (data) geo.value = data
+  await nextTick()
+  if (mapReady.value) {
+    try {
+      drawStations()
+      drawPoints()
+    } catch (e) {
+      console.error('[stats] draw failed', e)
+    }
+  }
+}
+
+async function ensureMap() {
+  if (!mapConfig.value.configured || map) return
+  if (!mapEl.value) return
+  mapError.value = ''
+  try {
+    map = L.map(mapEl.value, {
+      center: [mapConfig.value.centerLat || 34.5, mapConfig.value.centerLon || 108.9],
+      zoom: mapConfig.value.zoom || 4,
+      worldCopyJump: true
+    })
+    const cfg = mapConfig.value
+    L.tileLayer(cfg.tileUrl, {
+      subdomains: cfg.subdomains || ['a', 'b', 'c'],
+      maxZoom: cfg.maxZoom || 18,
+      attribution: cfg.attribution || ''
+    }).addTo(map)
+    if (cfg.overlayUrl) {
+      L.tileLayer(cfg.overlayUrl, {
+        subdomains: cfg.subdomains || ['a', 'b', 'c'],
+        maxZoom: cfg.maxZoom || 18
+      }).addTo(map)
+    }
+    mapReady.value = true
+    loadGeo()
+  } catch (e) {
+    console.error('[stats] map init failed', e)
+    mapError.value = e.message || String(e)
+  }
+}
+
+function drawStations() {
+  if (!map) return
+  stationLayer?.remove()
+  stationLayer = L.layerGroup().addTo(map)
+  ;(geo.value.stations || []).forEach((s) => {
+    const [lat, lon] = projected(s.lat, s.lon)
+    const icon = L.divIcon({
+      className: 'station-pin-wrap',
+      html: `<div class="station-pin">${flagHtml(s)}<b>${s.callsign || ''}</b>`
+        + `<i>${s.qth || s.name || ''}</i></div>`,
+      iconSize: [140, 22],
+      iconAnchor: [70, 11]
+    })
+    const mk = L.marker([lat, lon], { icon, title: `${s.callsign || ''} ${s.qth || s.name || ''}` })
+    mk.on('click', () => {
+      stationFilter.value = Number(s.id)
+      loadGeo()
+    })
+    mk.addTo(stationLayer)
+  })
+}
+
+function radiusOf(count) {
+  return Math.min(6 + Math.sqrt(Math.max(count, 1)) * 2.4, 34)
+}
+
+function drawPoints() {
+  if (!map) return
+  bubbleLayer?.remove()
+  bubbleLayer = L.layerGroup().addTo(map)
+  const pts = (geo.value.points || []).slice(0, 600)
+  pts.forEach((p) => {
+    const [lat, lon] = projected(p.lat, p.lon)
+    const marker = L.circleMarker([lat, lon], {
+      radius: radiusOf(p.count),
+      color: '#1f6feb',
+      weight: 1,
+      fillColor: '#1f6feb',
+      fillOpacity: 0.42
+    })
+    marker.bindPopup(`<div class="map-pop">${flagHtml(p)}<b>${p.callsign}</b><br/>`
+      + `${p.countryZh || p.country || ''} · ${p.count} 次</div>`)
+    marker.on('click', () => { selected.value = p })
+    marker.addTo(bubbleLayer)
+  })
+}
+
+function fitAll() {
+  if (!map) return
+  const pts = [...(geo.value.points || []), ...(geo.value.stations || [])]
+  if (!pts.length) return
+  try {
+    const ll = pts.map((p) => projected(p.lat, p.lon))
+    map.fitBounds(L.latLngBounds(ll), { padding: [40, 40], maxZoom: 8 })
+  } catch (e) {
+    ElMessage.warning('点位范围计算失败，已保留默认视野')
+  }
+}
+
+function destroyMap() {
+  try {
+    map?.remove?.()
+  } catch (e) {
+    /* 卸载失败不影响页面 */
+  }
+  map = null
+  stationLayer = null
+  bubbleLayer = null
+}
+
+</script>
+
+<style scoped>
+.scope-tag {
+  margin-left: 8px;
+}
+.scope-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+.scope-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.scope-empty {
+  font-size: 12px;
+}
+.progress-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 4px 0;
+}
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.map-panel {
+  margin-top: 16px;
+  overflow: hidden;
+}
+.map-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.map-sub {
+  font-size: 12px;
+  margin: 6px 0 0;
+  max-width: 760px;
+}
+.map-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.map-wrap {
+  position: relative;
+  width: 100%;
+}
+.map-canvas {
+  width: 100%;
+  height: 460px;
+  background: #eef2f8;
+}
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.92);
+  text-align: center;
+  padding: 20px;
+}
+.map-card {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(15, 35, 65, 0.12);
+}
+.map-card-call {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.map-hint {
+  padding: 26px 28px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.map-hint h4 {
+  margin: 8px 0 6px;
+  font-size: 15px;
+}
+.map-hint .hint-steps {
+  margin: 10px 0 6px 18px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--text);
+}
+.map-hint code {
+  background: var(--panel-2, #f1f5fb);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.small {
+  font-size: 12px;
+}
+.geo-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1px;
+  background: var(--line);
+}
+.geo-col {
+  background: var(--panel);
+  padding: 12px 14px 6px;
+}
+.geo-title {
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.country-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+.country-chips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--panel-soft, #f5f7fb);
+  font-size: 12px;
+}
+.country-chips .chip b {
+  color: var(--muted, #6b7a90);
+  font-weight: 600;
+}/* Leaflet 台站标记：呼号 + QTH 的小胶囊，点击按台站筛选 */
+.station-pin-wrap {
+  background: none !important;
+  border: none !important;
+}
+.station-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  max-width: 140px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(31, 111, 235, 0.45);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+  white-space: nowrap;
+  font-size: 12px;
+  cursor: pointer;
+}
+.station-pin b {
+  color: #1f6feb;
+  font-weight: 700;
+}
+.station-pin i {
+  color: #6b7a90;
+  font-style: normal;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-pin .flag-icon {
+  width: 16px;
+  height: 12px;
+}
+.map-pop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.map-pop .flag-icon {
+  width: 18px;
+  height: 13.5px;
+}
+.map-stations {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 12px;
+}
+.map-stations-label {
+  color: #6b7a90;
+  font-size: 12px;
+}
+.map-stations :deep(.el-radio-button__inner) {
+  padding: 5px 10px;
+}.map-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+</style>

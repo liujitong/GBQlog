@@ -1,0 +1,532 @@
+package xyz.mlxkj.gbqlog.service;
+
+import xyz.mlxkj.gbqlog.util.Texts;
+import xyz.mlxkj.gbqlog.util.Times;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import xyz.mlxkj.gbqlog.common.BizException;
+import xyz.mlxkj.gbqlog.common.PageResult;
+import xyz.mlxkj.gbqlog.domain.entity.CardExchange;
+import xyz.mlxkj.gbqlog.domain.entity.Qso;
+import xyz.mlxkj.gbqlog.domain.entity.QslCard;
+import xyz.mlxkj.gbqlog.domain.entity.QslImage;
+import xyz.mlxkj.gbqlog.dto.DomainDtos;
+import xyz.mlxkj.gbqlog.mapper.CardExchangeMapper;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
+import xyz.mlxkj.gbqlog.security.AuthUser;
+
+import java.security.SecureRandom;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Locale;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class QslService {
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final QslCardMapper cardMapper;
+    private final QsoMapper qsoMapper;
+    private final CardExchangeMapper exchangeMapper;
+    private final QslImageService imageService;
+    private final AccessService accessService;
+    private final AuditService auditService;
+
+    public PageResult<QslCard> page(Long logbookId, String direction, String status, String keyword,
+                                    int page, int size, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        LambdaQueryWrapper<QslCard> w = Wrappers.<QslCard>lambdaQuery().eq(QslCard::getLogbookId, logbookId);
+        if (direction != null && !direction.isBlank()) {
+            w.eq(QslCard::getDirection, direction.toUpperCase(Locale.ROOT));
+        }
+        if (status != null && !status.isBlank()) {
+            w.eq(QslCard::getStatus, status.toUpperCase(Locale.ROOT));
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            w.and(q -> q.like(QslCard::getContactCallsign, keyword.trim().toUpperCase(Locale.ROOT))
+                    .or().like(QslCard::getQslNo, keyword.trim())
+                    .or().like(QslCard::getMailNo, keyword.trim())
+                    .or().like(QslCard::getTrackingNo, keyword.trim())
+                    .or().like(QslCard::getImageCode, keyword.trim()));
+        }
+        w.orderByDesc(QslCard::getId);
+        Page<QslCard> result = cardMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)), w);
+        return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
+    }
+
+    @Transactional
+    public QslCard create(DomainDtos.QslRequest req, AuthUser user) {
+        accessService.requireWrite(req.logbookId(), user);
+        QslCard card = new QslCard();
+        card.setQslNo(generateNo());
+        card.setLogbookId(req.logbookId());
+        card.setQsoId(req.qsoId());
+        card.setDirection(req.direction().toUpperCase(Locale.ROOT));
+        // 初始状态按方向区分：寄出卡从「待处理」开始，来卡从「待收」开始。
+        // 这与 assertTransition 里 from == null 时的默认值保持一致。
+        String initial = "IN".equals(card.getDirection()) ? "EXPECTED" : "PENDING";
+        String status = req.status() == null ? initial : req.status().toUpperCase(Locale.ROOT);
+        if ("IN".equals(card.getDirection()) && "SIGNED".equals(status)) {
+            throw new BizException(400,
+                    "来卡由本人签收，直接记 RECEIVED；SIGNED 只用于寄出卡统计对方是否签收");
+        }
+        card.setStatus(status);
+        // 建卡时就已寄出/已签收的（补录历史），时间戳一起补齐，否则「谁没签收」统计没有依据
+        if ("OUT".equals(card.getDirection())) {
+            if ("SENT".equals(status) || "SIGNED".equals(status)) {
+                card.setSentAt(Times.now());
+            }
+            if ("SIGNED".equals(status)) {
+                card.setSignedAt(Times.now());
+            }
+        } else if ("RECEIVED".equals(status)) {
+            card.setReceivedAt(Times.now());
+        }
+        applyMail(card, req.mailWay(), req.mailNo(), req.trackingNo());
+        applyImage(card, req.imageCode(), req.imageUrl());
+        card.setNote(req.note());
+        card.setQslVia(normalizeViaOrNull(req.qslVia()));
+        card.setOperatorUserId(user.id());
+        if (req.qsoId() != null) {
+            Qso qso = qsoMapper.selectById(req.qsoId());
+            if (qso == null || !qso.getLogbookId().equals(req.logbookId())) {
+                throw new BizException(400, "关联的 QSO 不存在或不属于该日志簿");
+            }
+            card.setContactCallsign(qso.getCallsign());
+        } else {
+            card.setContactCallsign(req.contactCallsign() == null ? null
+                    : req.contactCallsign().trim().toUpperCase(Locale.ROOT));
+        }
+        cardMapper.insert(card);
+        syncQso(card);
+        syncExchange(card.getLogbookId(), card.getContactCallsign());
+        auditService.log("QSL_CREATE", "qsl_card", card.getId(), card.getQslNo());
+        return card;
+    }
+
+    @Transactional
+    public QslCard action(Long id, DomainDtos.QslActionRequest req, AuthUser user) {
+        QslCard card = cardMapper.selectById(id);
+        if (card == null) {
+            throw BizException.notFound("QSL 卡片");
+        }
+        accessService.requireWrite(card.getLogbookId(), user);
+        LocalDateTime now = Times.now();
+        String direction = "IN".equalsIgnoreCase(card.getDirection()) ? "IN" : "OUT";
+
+        if (req.status() != null && !req.status().isBlank()) {
+            String status = req.status().toUpperCase(Locale.ROOT);
+            assertTransition(direction, card.getStatus(), status);
+            card.setStatus(status);
+            switch (status) {
+                case "SENT" -> {
+                    if (card.getSentAt() == null) {
+                        card.setSentAt(now);
+                    }
+                }
+                case "RECEIVED" -> {
+                    // 来卡本人签收即完成，只需一个收到时间
+                    if (card.getReceivedAt() == null) {
+                        card.setReceivedAt(now);
+                    }
+                    card.setSignedAt(null);
+                    card.setSignedBy(null);
+                }
+                case "SIGNED" -> {
+                    // 只有寄出卡能走到这里：对方签收。签收必然已寄出，补一个寄出时间
+                    if (card.getSentAt() == null) {
+                        card.setSentAt(now);
+                    }
+                    if (card.getSignedAt() == null) {
+                        card.setSignedAt(now);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+        if (req.mailWay() != null || req.mailNo() != null || req.trackingNo() != null) {
+            applyMail(card,
+                    req.mailWay() != null ? req.mailWay() : card.getMailWay(),
+                    req.mailNo() != null ? req.mailNo() : card.getMailNo(),
+                    req.trackingNo() != null ? req.trackingNo() : card.getTrackingNo());
+        }
+        if (req.imageCode() != null) {
+            applyImage(card, req.imageCode(), req.imageUrl());
+        } else if (req.imageUrl() != null) {
+            card.setImageUrl(req.imageUrl());
+        }
+        if (req.qslVia() != null && !req.qslVia().isBlank()) {
+            card.setQslVia(normalizeVia(req.qslVia()));
+        }
+        if (req.note() != null) {
+            card.setNote(req.note());
+        }
+        // 签收人只对寄出卡有意义（记录对方是谁签收的）
+        if (req.signedBy() != null && "OUT".equals(direction)) {
+            card.setSignedBy(req.signedBy());
+        }
+        cardMapper.updateById(card);
+        syncQso(card);
+        syncExchange(card.getLogbookId(), card.getContactCallsign());
+        auditService.log("QSL_ACTION", "qsl_card", id, direction + " " + card.getStatus());
+        return card;
+    }
+
+    /**
+     * 各方向允许的状态流转。
+     *
+     * <p><b>来卡与寄出卡的语义不同，不能混用一套状态</b>：</p>
+     * <ul>
+     *   <li><b>来卡（IN）</b>是别人寄给我的卡，本人收到即<b>由本人签收</b>，
+     *       {@code RECEIVED} 就是终态，不存在再上一层"签收"；
+     *       所以 IN 方向没有 {@code SIGNED}。</li>
+     *   <li><b>寄出卡（OUT）</b>是我寄出去等对方收的卡，
+     *       只有 OUT 方向有 {@code SIGNED}，含义是"对方已签收"，
+     *       用来统计哪些寄出去的卡对方还没签收（SENT 且未 SIGNED）。</li>
+     * </ul>
+     */
+    private static void assertTransition(String direction, String from, String to) {
+        String cur = from == null ? ("IN".equals(direction) ? "EXPECTED" : "PENDING")
+                : from.toUpperCase(Locale.ROOT);
+        if (cur.equals(to)) {
+            return;
+        }
+        if ("IN".equals(direction) && "SIGNED".equals(to)) {
+            throw new BizException(400,
+                    "来卡由本人签收，收到时直接记 RECEIVED；SIGNED 只用于寄出卡统计对方是否签收");
+        }
+        Set<String> allowedFrom;
+        if ("IN".equals(direction)) {
+            allowedFrom = switch (to) {
+                case "REQUESTED" -> Set.of("EXPECTED");
+                case "RECEIVED" -> Set.of("EXPECTED", "REQUESTED");
+                case "CANCELLED" -> Set.of("EXPECTED", "REQUESTED");
+                default -> null;
+            };
+        } else {
+            allowedFrom = switch (to) {
+                case "QUEUED" -> Set.of("PENDING");
+                case "SENT" -> Set.of("PENDING", "QUEUED");
+                case "SIGNED" -> Set.of("SENT");
+                case "IGNORED" -> Set.of("PENDING");
+                case "CANCELLED" -> Set.of("PENDING", "QUEUED");
+                default -> null;
+            };
+        }
+        if (allowedFrom == null) {
+            throw new BizException(400, "不支持的状态：" + to);
+        }
+        if (!allowedFrom.contains(cur)) {
+            throw new BizException(400, "状态不能从 " + cur + " 变为 " + to);
+        }
+    }
+
+    private static String normalizeViaOrNull(String v) {
+        return v == null || v.isBlank() ? null : normalizeVia(v);
+    }
+
+    private static String normalizeVia(String v) {
+        String s = v.trim().toUpperCase(Locale.ROOT);
+        return switch (s) {
+            case "B", "BUREAU", "卡片局" -> "B";
+            case "D", "DIRECT", "直邮" -> "D";
+            case "E", "ELECTRONIC", "电子" -> "E";
+            case "M", "MANAGER", "管理员" -> "M";
+            default -> s.length() > 8 ? s.substring(0, 8) : s;
+        };
+    }
+
+    /**
+     * 批量操作：逐张走与单张相同的状态机与邮寄方式校验，单张失败不影响其余，
+     * 返回成功数与错误明细（老版本批量发卡/收卡窗口的等价实现）。
+     */
+    @Transactional
+    public Map<String, Object> bulk(DomainDtos.QslBulkRequest req, AuthUser user) {
+        if (req == null || req.ids() == null || req.ids().isEmpty()) {
+            throw new BizException(400, "请先选择要操作的卡片");
+        }
+        int updated = 0;
+        List<String> errors = new ArrayList<>();
+        for (Long id : req.ids()) {
+            try {
+                action(id, new DomainDtos.QslActionRequest(
+                        req.status(), req.mailWay(), req.mailNo(), null,
+                        req.imageCode(), null, null, null, null), user);
+                updated++;
+            } catch (BizException e) {
+                errors.add("卡片 " + id + "：" + e.getMessage());
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("updated", updated);
+        out.put("failed", errors.size());
+        out.put("errors", errors.stream().limit(10).toList());
+        return out;
+    }
+
+    @Transactional
+    public void delete(Long id, AuthUser user) {
+        QslCard card = cardMapper.selectById(id);
+        if (card == null) {
+            return;
+        }
+        accessService.requireWrite(card.getLogbookId(), user);
+        cardMapper.deleteById(id);
+        syncExchange(card.getLogbookId(), card.getContactCallsign());
+        auditService.log("QSL_DELETE", "qsl_card", id,
+                card.getContactCallsign() + " " + card.getQslNo());
+    }
+
+    public List<CardExchange> listExchange(Long logbookId, String keyword, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        var w = Wrappers.<CardExchange>lambdaQuery().eq(CardExchange::getLogbookId, logbookId);
+        if (keyword != null && !keyword.isBlank()) {
+            w.like(CardExchange::getCallsign, keyword.trim().toUpperCase(Locale.ROOT));
+        }
+        return exchangeMapper.selectList(w.orderByDesc(CardExchange::getUpdatedAt)
+                .orderByAsc(CardExchange::getCallsign));
+    }
+
+    // ---------------- 邮寄方式 / 卡片图片 / 往来账 ----------------
+
+    public static final String MAIL_ORDINARY = "CN_POST_ORDINARY";
+    public static final String MAIL_REGISTERED = "CN_POST_REGISTERED";
+    public static final String MAIL_BUREAU = "BUREAU";
+    public static final String MAIL_COURIER = "COURIER";
+    public static final String MAIL_DIRECT = "DIRECT";
+    public static final String MAIL_ELECTRONIC = "ELECTRONIC";
+    public static final String MAIL_HAND = "HAND";
+
+    /**
+     * 邮寄方式规范化：兼容老版本的 ADIF 单字母（B/D/E/M）、中文写法与新枚举。
+     *
+     * <p>老库的 {@code mail_way} 存的是「中国邮政平信」「中国邮政挂号信函」这类中文，
+     * 之前被错误折叠成 B/D，这里一律转成可读的业务枚举，前端再显示中文。</p>
+     */
+    public static String normalizeMailWay(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return MAIL_DIRECT;
+        }
+        String v = raw.trim().toUpperCase(Locale.ROOT);
+        String cn = raw.trim();
+        if (cn.contains("平信")) {
+            return MAIL_ORDINARY;
+        }
+        if (cn.contains("挂号")) {
+            return MAIL_REGISTERED;
+        }
+        if (cn.contains("快递") || v.contains("EMS") || v.contains("COURIER")) {
+            return MAIL_COURIER;
+        }
+        if (cn.contains("卡片局") || cn.contains("管理局") || cn.contains(" bureau")) {
+            return MAIL_BUREAU;
+        }
+        if (cn.contains("电子") || v.contains("EQSL")) {
+            return MAIL_ELECTRONIC;
+        }
+        if (cn.contains("面交") || v.equals("HAND")) {
+            return MAIL_HAND;
+        }
+        if (cn.contains("直邮") || v.equals("DIRECT") || v.equals("D")) {
+            return MAIL_DIRECT;
+        }
+        return switch (v) {
+            case "B", "BUREAU" -> MAIL_BUREAU;
+            case "E", "ELECTRONIC" -> MAIL_ELECTRONIC;
+            case "M", "MANAGER" -> MAIL_BUREAU;
+            case "CN_POST_ORDINARY", "ORDINARY" -> MAIL_ORDINARY;
+            case "CN_POST_REGISTERED", "REGISTERED" -> MAIL_REGISTERED;
+            case "COURIER", "EXPRESS" -> MAIL_COURIER;
+            case "HAND" -> MAIL_HAND;
+            default -> MAIL_DIRECT;
+        };
+    }
+
+    /**
+     * 写入邮寄方式并校验单号：
+     * 挂号信必须有邮件号；快递必须有运单号；平信/卡片局/电子/面交一律不填单号。
+     */
+    private void applyMail(QslCard card, String rawWay, String mailNo, String trackingNo) {
+        String way = normalizeMailWay(rawWay);
+        card.setMailWay(way);
+        switch (way) {
+            case MAIL_REGISTERED -> {
+                if (!Texts.hasText(mailNo)) {
+                    throw new BizException(400, "中国邮政挂号信必须填写邮件号（如 XA123456789CN）");
+                }
+                card.setMailNo(mailNo.trim());
+                card.setTrackingNo(null);
+            }
+            case MAIL_COURIER -> {
+                // 运单号与邮件号是同一个东西；统一存 mail_no，tracking_no 仅兼容旧数据
+                String no = Texts.hasText(mailNo) ? mailNo.trim() : (trackingNo == null ? null : trackingNo.trim());
+                if (!Texts.hasText(no)) {
+                    throw new BizException(400, "其他快递形式必须填写运单号");
+                }
+                card.setMailNo(no);
+                card.setTrackingNo(null);
+            }
+            default -> {
+                // 平信没有单号；卡片局/电子/面交也不需要
+                card.setMailNo(null);
+                card.setTrackingNo(null);
+            }
+        }
+    }
+
+    private void applyImage(QslCard card, String imageCode, String imageUrl) {
+        if (imageCode != null && imageCode.isBlank()) {
+            card.setImageCode(null);
+            card.setImageUrl(null);
+            return;
+        }
+        if (Texts.hasText(imageCode)) {
+            QslImage img = imageService.byCode(imageCode);
+            if (img == null) {
+                throw new BizException(400, "卡片图片编号 " + imageCode + " 不存在");
+            }
+            card.setImageCode(img.getCode());
+            card.setImageUrl(img.getImageUrl());
+            return;
+        }
+        if (imageUrl != null) {
+            card.setImageUrl(Texts.hasText(imageUrl) ? imageUrl.trim() : null);
+        }
+    }
+
+    /**
+     * 自动维护「收发往来账」：不再让用户手填，按该呼号下的卡片状态实时重算。
+     *
+     * <p>口径沿用老版本 card 表：receive=是否收到过来卡（有 RECEIVED 来卡），
+     * send=是否寄出过（有 SENT/SIGNED 寄出卡），cardCount=累计收到的来卡张数。</p>
+     */
+    private void syncExchange(Long logbookId, String callsign) {
+        if (logbookId == null || callsign == null || callsign.isBlank()) {
+            return;
+        }
+        String call = callsign.trim().toUpperCase(Locale.ROOT);
+        List<QslCard> cards = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId)
+                .eq(QslCard::getContactCallsign, call));
+        CardExchange row = exchangeMapper.selectOne(Wrappers.<CardExchange>lambdaQuery()
+                .eq(CardExchange::getLogbookId, logbookId)
+                .eq(CardExchange::getCallsign, call));
+        if (cards.isEmpty()) {
+            if (row != null) {
+                exchangeMapper.deleteById(row.getId());
+            }
+            return;
+        }
+        boolean received = false;
+        boolean sent = false;
+        int count = 0;
+        for (QslCard c : cards) {
+            boolean in = "IN".equalsIgnoreCase(c.getDirection());
+            String st = c.getStatus() == null ? "" : c.getStatus().toUpperCase(Locale.ROOT);
+            if (in && "RECEIVED".equals(st)) {
+                received = true;
+                count++;
+            }
+            if (!in && ("SENT".equals(st) || "SIGNED".equals(st))) {
+                sent = true;
+            }
+        }
+        if (row == null) {
+            row = new CardExchange();
+            row.setLogbookId(logbookId);
+            row.setCallsign(call);
+            row.setReceive(received ? "Y" : "N");
+            row.setSend(sent ? "Y" : "N");
+            row.setCardCount(count);
+            exchangeMapper.insert(row);
+        } else {
+            row.setReceive(received ? "Y" : "N");
+            row.setSend(sent ? "Y" : "N");
+            row.setCardCount(count);
+            exchangeMapper.updateById(row);
+        }
+    }
+
+    /**
+     * 把卡片状态回写到 QSO 的 ADIF 字段，保证「卡片视图」和「QSO 视图」不打架。
+     * ADIF QSL_SENT / QSL_RCVD 取值：Y 已发/已收, N 未, R 已请求, Q 已排队, I 忽略。
+     */
+    private void syncQso(QslCard card) {
+        if (card.getQsoId() == null) {
+            return;
+        }
+        Qso qso = qsoMapper.selectById(card.getQsoId());
+        if (qso == null) {
+            return;
+        }
+        String status = card.getStatus() == null ? "" : card.getStatus().toUpperCase(Locale.ROOT);
+        String via = card.getQslVia();
+        boolean inbound = "IN".equalsIgnoreCase(card.getDirection());
+
+        if (inbound) {
+            switch (status) {
+                // 来卡：本人签收即 RECEIVED，没有 SIGNED 这一层
+                case "RECEIVED" -> {
+                    qso.setQslRcvd("Y");
+                    if (qso.getQslRcvdDate() == null) {
+                        qso.setQslRcvdDate(LocalDate.now());
+                    }
+                    if (via != null) {
+                        qso.setQslRcvdVia(via);
+                    }
+                }
+                case "REQUESTED" -> qso.setQslRcvd("R");
+                case "CANCELLED" -> qso.setQslRcvd("N");
+                default -> {
+                }
+            }
+        } else {
+            switch (status) {
+                case "SENT", "SIGNED" -> {
+                    qso.setQslSent("Y");
+                    if (qso.getQslSentDate() == null) {
+                        qso.setQslSentDate(LocalDate.now());
+                    }
+                    if (via != null) {
+                        qso.setQslSentVia(via);
+                    }
+                }
+                case "QUEUED" -> qso.setQslSent("Q");
+                case "IGNORED" -> qso.setQslSent("I");
+                case "CANCELLED" -> qso.setQslSent("N");
+                default -> {
+                }
+            }
+            // 「对方已签收」只对寄出卡成立：这时才给 QSO 打签收时间，
+            // 全盘统计的 signed 就是这个口径（寄出卡的签收率）
+            if ("SIGNED".equals(status) && qso.getSignedAt() == null) {
+                qso.setSignedAt(card.getSignedAt() != null ? card.getSignedAt() : Times.now());
+            }
+        }
+        qsoMapper.updateById(qso);
+    }
+
+    private String generateNo() {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String no = "Q" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT)
+                    + String.format("%03d", RANDOM.nextInt(1000));
+            if (cardMapper.selectCount(Wrappers.<QslCard>lambdaQuery().eq(QslCard::getQslNo, no)) == 0) {
+                return no;
+            }
+        }
+        throw new BizException(500, "卡片编号生成失败，请重试");
+    }
+}

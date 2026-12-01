@@ -1,0 +1,762 @@
+package xyz.mlxkj.gbqlog.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import xyz.mlxkj.gbqlog.domain.entity.AppUser;
+import xyz.mlxkj.gbqlog.domain.entity.Logbook;
+import xyz.mlxkj.gbqlog.domain.entity.Qso;
+import xyz.mlxkj.gbqlog.domain.entity.QslCard;
+import xyz.mlxkj.gbqlog.domain.entity.Station;
+import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
+import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
+import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
+import xyz.mlxkj.gbqlog.mapper.StationMapper;
+import xyz.mlxkj.gbqlog.security.AuthUser;
+import xyz.mlxkj.gbqlog.util.Flags;
+import xyz.mlxkj.gbqlog.util.DxccNames;
+import xyz.mlxkj.gbqlog.util.Times;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class StatService {
+
+    private final QsoMapper qsoMapper;
+    private final QslCardMapper qslCardMapper;
+    private final AppUserMapper userMapper;
+    private final LogbookMapper logbookMapper;
+    private final StationMapper stationMapper;
+    private final CallsignMapper callsignMapper;
+    private final QsoService qsoService;
+    private final AccessService accessService;
+    private final xyz.mlxkj.gbqlog.config.AppProperties props;
+    private final DxccNames dxccNames;
+
+    public Map<String, Object> logbookStats(Long logbookId, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        LocalDateTime now = Times.now();
+        LocalDateTime thisMonth = now.withDayOfMonth(1).toLocalDate().atStartOfDay();
+        LocalDateTime lastMonth = thisMonth.minusMonths(1);
+        LocalDateTime thisYear = LocalDate.of(now.getYear(), 1, 1).atStartOfDay();
+        LocalDateTime lastYear = LocalDate.of(now.getYear() - 1, 1, 1).atStartOfDay();
+        LocalDateTime nextYear = LocalDate.of(now.getYear() + 1, 1, 1).atStartOfDay();
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("qsoTotal", qsoMapper.countByLogbook(logbookId));
+        m.put("qslSent", qsoMapper.countQslSent(logbookId));
+        m.put("qslRcvd", qsoMapper.countQslRcvd(logbookId));
+        m.put("dxccCount", qsoMapper.countDxcc(logbookId));
+        m.put("thisMonth", qsoMapper.countBetween(logbookId, thisMonth, thisMonth.plusMonths(1)));
+        m.put("lastMonth", qsoMapper.countBetween(logbookId, lastMonth, thisMonth));
+        m.put("thisYear", qsoMapper.countBetween(logbookId, thisYear, nextYear));
+        m.put("lastYear", qsoMapper.countBetween(logbookId, lastYear, thisYear));
+        m.put("byBand", pairs(qsoMapper.countByBand(logbookId)));
+        m.put("byMode", pairs(qsoMapper.countByMode(logbookId)));
+        m.put("byCountry", countryPairs(qsoMapper.countByCountry(logbookId)));
+        m.put("byMonth", monthly(qsoMapper.countByMonth(logbookId)));
+        m.put("byOperator", operatorCounts(qsoMapper.countByOperator(logbookId)));
+        m.put("byStation", pairs(qsoMapper.countByStationCallsign(logbookId)));
+        m.put("qslPending", qslCardMapper.selectCount(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId)
+                .eq(QslCard::getStatus, "PENDING")));
+        putCardStats(m, List.of(logbookId));
+        List<Qso> recent = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .orderByDesc(Qso::getQsoTimeUtc)
+                .last("LIMIT 8"));
+        m.put("recent", qsoService.toViews(recent));
+        return m;
+    }
+
+    public Map<String, Object> globalStats() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("users", userMapper.selectCount(null));
+        m.put("logbooks", logbookMapper.selectCount(null));
+        m.put("stations", stationMapper.selectCount(null));
+        m.put("qsoTotal", qsoMapper.selectCount(null));
+        m.put("qslCards", qslCardMapper.selectCount(null));
+        m.put("activeUsers", userMapper.selectCount(Wrappers.<AppUser>lambdaQuery().eq(AppUser::getStatus, "ACTIVE")));
+        // 呼号已改为系统管理员预先配置，不再有「待审核申请」这一项
+        m.put("callsigns", callsignMapper.selectCount(null));
+        m.put("recentUsers", userMapper.selectList(Wrappers.<AppUser>lambdaQuery()
+                        .orderByDesc(AppUser::getId).last("LIMIT 8"))
+                .stream().map(u -> Map.of("id", u.getId(), "username", u.getUsername(),
+                        "nickname", u.getNickname() == null ? "" : u.getNickname(),
+                        "role", u.getRole(), "createdAt", u.getCreatedAt()))
+                .toList());
+        m.put("recentQso", qsoService.toViews(qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
+                .orderByDesc(Qso::getQsoTimeUtc).last("LIMIT 8"))));
+        return m;
+    }
+
+    /** 首页展示：用户所有可读日志簿的合计。 */
+    public Map<String, Object> overview(AuthUser user) {
+        List<Map<String, Object>> logbooks = readableLogbooks(user).stream()
+                .map(l -> Map.<String, Object>of("id", l.getId(), "name", l.getName())).toList();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("logbookCount", logbooks.size());
+        m.put("logbooks", logbooks);
+        m.put("stationCount", stationMapper.selectCount(Wrappers.<Station>lambdaQuery()
+                .eq(!user.isAdmin(), Station::getOwnerUserId, user.id())));
+        m.put("version", props.getVersion());
+        return m;
+    }
+
+    /**
+     * 全盘统计：把该用户能读到的**所有**日志簿合在一起统计，
+     * 对应老版本管理员首页那种「跨日志簿」的口径。
+     *
+     * <p>与单本日志簿统计的区别只在于数据集范围，指标保持一致，
+     * 另外补充 QSL/LoTW 的完成度，便于判断「通联质量」而不只是数量。</p>
+     */
+    public Map<String, Object> allStats(AuthUser user) {
+        List<Long> ids = readableLogbooks(user).stream().map(Logbook::getId).toList();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("logbookCount", ids.size());
+        if (ids.isEmpty()) {
+            m.put("qsoTotal", 0);
+            m.put("byBand", List.of());
+            m.put("byMode", List.of());
+            m.put("byCountry", List.of());
+            m.put("byMonth", List.of());
+            m.put("byStation", List.of());
+            m.put("byOperator", List.of());
+            m.put("qslSent", 0);
+            m.put("qslRcvd", 0);
+            m.put("dxccCount", 0);
+            m.put("lotwSent", 0);
+            m.put("lotwRcvd", 0);
+            m.put("eqslSent", 0);
+            m.put("eqslRcvd", 0);
+            m.put("confirmed", 0);
+            m.put("signed", 0);
+            m.put("confirmRate", 0);
+            m.put("cardOutNotSigned", 0);
+            m.put("cardOutSigned", 0);
+            m.put("cardInReceived", 0);
+            m.put("cardInWaiting", 0);
+            m.put("recent", List.of());
+            return m;
+        }
+
+        long total = count(ids, null);
+        m.put("qsoTotal", total);
+        long qslSent = count(ids, w -> w.eq("qsl_sent", "Y"));
+        long qslRcvd = count(ids, w -> w.eq("qsl_rcvd", "Y"));
+        // 「已确认」不只靠 confirmed_at：纸质卡收到、LoTW/eQSL 确认任一成立就算确认，
+        // 与导入的 lotw_rcvd / qsl_rcvd 口径保持一致，否则老数据会显示成几乎没确认。
+        long confirmed = count(ids, w -> w.and(x -> x.isNotNull("confirmed_at")
+                .or().eq("qsl_rcvd", "Y")
+                .or().eq("lotw_rcvd", "Y")
+                .or().eq("eqsl_rcvd", "Y")));
+        m.put("qslSent", qslSent);
+        m.put("qslRcvd", qslRcvd);
+        m.put("confirmed", confirmed);
+        // 「对方已签收」只由寄出卡的 SIGNED 写入；来卡是本人签收，记在 qsl_rcvd，不进这个数
+        m.put("signed", count(ids, w -> w.isNotNull("signed_at")));
+        putCardStats(m, ids);
+        m.put("lotwSent", count(ids, w -> w.eq("lotw_sent", "Y")));
+        m.put("lotwRcvd", count(ids, w -> w.eq("lotw_rcvd", "Y")));
+        m.put("eqslSent", count(ids, w -> w.eq("eqsl_sent", "Y")));
+        m.put("eqslRcvd", count(ids, w -> w.eq("eqsl_rcvd", "Y")));
+
+        // DXCC 需要按实体去重，不能用 count(*)。
+        // 注意：qso.dxcc 这个数字列并没有被写入（实体解析只落到 country/cont/cqz/ituz），
+        // 所以这里必须按 country 去重，与单日志簿统计的 countDxcc 保持同一口径，
+        // 否则全盘统计的「DXCC 实体」会永远是 0。
+        List<Map<String, Object>> dxccRows = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                .select("COUNT(DISTINCT country) AS v")
+                .eq("deleted", false).in("logbook_id", ids)
+                .isNotNull("country")
+                .ne("country", "Unknown"));
+        m.put("dxccCount", dxccRows.isEmpty() ? 0 : number(dxccRows.get(0).get("v")).longValue());
+        // 完成度：已确认 / 总数，前端直接画进度条
+        m.put("confirmRate", total == 0 ? 0 : Math.round(confirmed * 1000.0 / total) / 10.0);
+
+        m.put("byBand", pairs(group(ids, "COALESCE(band,'UNKNOWN')")));
+        m.put("byMode", pairs(group(ids, "COALESCE(mode,'UNKNOWN')")));
+        m.put("byCountry", countryPairs(group(ids, "COALESCE(country,'UNKNOWN')")));
+        m.put("byStation", pairs(group(ids, "COALESCE(station_callsign,'UNKNOWN')")));
+        m.put("byOperator", operatorCounts(group(ids, "COALESCE(operator_user_id, 0)")));
+        m.put("byMonth", monthly(qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                .select("YEAR(qso_time_utc) AS y", "MONTH(qso_time_utc) AS m", "COUNT(*) AS v")
+                .eq("deleted", false).in("logbook_id", ids)
+                .groupBy("YEAR(qso_time_utc)", "MONTH(qso_time_utc)")
+                .orderByAsc("y").orderByAsc("m"))));
+
+        m.put("recent", qsoService.toViews(qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
+                .in(Qso::getLogbookId, ids)
+                .orderByDesc(Qso::getQsoTimeUtc).last("LIMIT 8"))));
+        return m;
+    }
+
+    /**
+     * 地图点位：按「呼号」聚合后返回带坐标的点，供地图图层渲染。
+     *
+     * <p>聚合在数据库里完成（GROUP BY + AVG 坐标），既避免把几万条明细拉进内存，
+     * 也保证同一呼号只落一个点。坐标本身就是 ADIF 里 GRIDSQUARE 反算出的
+     * 网格中心，精度约 5～10 km，不构成对个人精确位置的披露。</p>
+     *
+     * <p>另外附带按国家/地区、按网格的汇总，地图不可用（未配置地图密钥）时
+     * 前端仍能用列表与柱状图展示同样的地理分布。</p>
+     */
+    /**
+     * 二维通联地图：按呼号聚合气泡，坐标取 ADIF GRIDSQUARE 的网格中心（约 5–10 km 精度），
+     * 一条 QSO 没有 lat/lon 时用它的 grid 现算，保证「有网格就能上图」。
+     *
+     * <p>同时返回台站列表（本机呼号 / QTH / 网格 / 坐标），前端用它画台站标记，
+     * 并按台站筛选气泡 —— 同一执照呼号在多地设台时，地图上能分清是哪一本日志簿的数据。</p>
+     *
+     * @param stationId 只看某个台站；为空看全部
+     */
+    public Map<String, Object> geoPoints(AuthUser user, int limit, Long stationId) {
+        List<Logbook> books = readableLogbooks(user);
+        List<Long> ids = books.stream().map(Logbook::getId).toList();
+        Map<String, Object> m = new LinkedHashMap<>();
+        List<Map<String, Object>> stations = readableStations(user);
+        if (ids.isEmpty()) {
+            m.put("countries", List.of());
+            m.put("grids", List.of());
+            m.put("points", List.of());
+            m.put("stations", stations);
+            m.put("mapped", 0);
+            m.put("total", 0);
+            return m;
+        }
+        int cap = Math.min(Math.max(limit, 100), 5000);
+
+        m.put("countries", pairs(group(ids, "COALESCE(country,'UNKNOWN')")));
+        m.put("grids", pairs(group(ids, "COALESCE(grid,'UNKNOWN')")));
+        m.put("total", count(ids, null));
+
+        QueryWrapper<Qso> w = new QueryWrapper<Qso>()
+                .select("callsign", "country", "lat", "lon", "grid", "station_id")
+                .eq("deleted", false).in("logbook_id", ids);
+        if (stationId != null) {
+            w.eq("station_id", stationId);
+        }
+        w.last("LIMIT 50000");
+        List<Map<String, Object>> rows = qsoMapper.selectMaps(w);
+
+        Map<String, Map<String, Object>> byCall = new LinkedHashMap<>();
+        Map<Long, Long> countByStation = new HashMap<>();
+        int mapped = 0;
+        for (Map<String, Object> r : rows) {
+            Object sidObj = r.get("station_id");
+            Long sid = sidObj == null ? null : ((Number) sidObj).longValue();
+            if (sid != null) {
+                countByStation.merge(sid, 1L, Long::sum);
+            }
+            double[] ll = null;
+            if (r.get("lat") != null && r.get("lon") != null) {
+                ll = new double[]{number(r.get("lat")).doubleValue(), number(r.get("lon")).doubleValue()};
+            } else if (r.get("grid") != null) {
+                ll = xyz.mlxkj.gbqlog.util.GridUtil.toLatLon(String.valueOf(r.get("grid")));
+            }
+            if (ll == null) {
+                continue;
+            }
+            mapped++;
+            String call = String.valueOf(r.get("callsign"));
+            Map<String, Object> agg = byCall.computeIfAbsent(call, k -> {
+                Map<String, Object> a = new LinkedHashMap<>();
+                a.put("callsign", k);
+                a.put("sumLat", 0.0);
+                a.put("sumLon", 0.0);
+                a.put("count", 0L);
+                return a;
+            });
+            agg.put("sumLat", (double) agg.get("sumLat") + ll[0]);
+            agg.put("sumLon", (double) agg.get("sumLon") + ll[1]);
+            agg.put("count", (long) agg.get("count") + 1);
+            if (agg.get("country") == null && r.get("country") != null) {
+                agg.put("country", String.valueOf(r.get("country")));
+            }
+            if (sid != null) {
+                @SuppressWarnings("unchecked")
+                Set<Long> set = (Set<Long>) agg.computeIfAbsent("stationIds", k -> new java.util.LinkedHashSet<Long>());
+                set.add(sid);
+            }
+        }
+
+        List<Map<String, Object>> points = new ArrayList<>();
+        for (Map<String, Object> a : byCall.values()) {
+            long n = (long) a.get("count");
+            String country = a.get("country") == null ? "" : String.valueOf(a.get("country"));
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("callsign", a.get("callsign"));
+            p.put("country", country);
+            p.put("countryZh", dxccNames.zh(country));
+            p.put("countryEn", dxccNames.en(country));
+            p.put("flag", Flags.ofEntity(country));
+            String iso = Flags.iso2Of(country);
+            p.put("flagIso2", iso == null ? null : iso.toLowerCase(Locale.ROOT));
+            p.put("lat", ((double) a.get("sumLat")) / n);
+            p.put("lon", ((double) a.get("sumLon")) / n);
+            p.put("count", n);
+            p.put("stationIds", a.getOrDefault("stationIds", Set.of()));
+            points.add(p);
+        }
+        points.sort((x, y) -> Long.compare((long) y.get("count"), (long) x.get("count")));
+        if (points.size() > cap) {
+            points = new ArrayList<>(points.subList(0, cap));
+        }
+        for (Map<String, Object> s : stations) {
+            Long id = (Long) s.get("id");
+            s.put("qsoCount", countByStation.getOrDefault(id, 0L));
+        }
+        m.put("points", points);
+        m.put("stations", stations);
+        m.put("mapped", mapped);
+        return m;
+    }
+
+    /** 当前账号可见的台站（地图上的「本台」标记）。 */
+    private List<Map<String, Object>> readableStations(AuthUser user) {
+        List<Station> list = stationMapper.selectList(Wrappers.<Station>lambdaQuery()
+                .eq(!user.isAdmin(), Station::getOwnerUserId, user.id())
+                .orderByAsc(Station::getId));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Station s : list) {
+            double[] ll = null;
+            if (s.getLatitude() != null && s.getLongitude() != null) {
+                ll = new double[]{s.getLatitude().doubleValue(), s.getLongitude().doubleValue()};
+            } else if (s.getGrid() != null) {
+                ll = xyz.mlxkj.gbqlog.util.GridUtil.toLatLon(s.getGrid());
+            }
+            if (ll == null) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", s.getId());
+            row.put("name", s.getName());
+            row.put("callsign", s.getCallsign());
+            row.put("qth", s.getQth());
+            row.put("grid", s.getGrid());
+            row.put("lat", ll[0]);
+            row.put("lon", ll[1]);
+            row.put("country", s.getCountry());
+            row.put("countryZh", dxccNames.zh(s.getCountry()));
+            row.put("flag", Flags.ofEntity(s.getCountry()));
+            String iso = Flags.iso2Of(s.getCountry());
+            row.put("flagIso2", iso == null ? null : iso.toLowerCase(Locale.ROOT));
+            out.add(row);
+        }
+        return out;
+    }
+
+    /** 中国省级行政区（含港澳台）与黄岩岛：省份完成度统计的固定分母。 */
+    private static final List<String> CHINA_REGIONS = List.of(
+            "北京市", "天津市", "河北省", "山西省", "内蒙古自治区",
+            "辽宁省", "吉林省", "黑龙江省", "上海市", "江苏省",
+            "浙江省", "安徽省", "福建省", "江西省", "山东省",
+            "河南省", "湖北省", "湖南省", "广东省", "广西壮族自治区",
+            "海南省", "重庆市", "四川省", "贵州省", "云南省",
+            "西藏自治区", "陕西省", "甘肃省", "青海省", "宁夏回族自治区",
+            "新疆维吾尔自治区", "中国香港", "中国澳门", "中国台湾", "黄岩岛");
+
+    /**
+     * 网格地图：Maidenhead 4/6 位方格覆盖 + DXCC/中国省份完成度。
+     *
+     * <p>前端用 4/6 位方格画半透明色块（颜色深浅 = 通联次数），台站用红色钉子；
+     * 这里只做聚合，坐标由前端按网格字符串算，避免后端重复算一遍边界。</p>
+     */
+    public Map<String, Object> gridMap(AuthUser user) {
+        List<Logbook> books = readableLogbooks(user);
+        List<Long> ids = books.stream().map(Logbook::getId).toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("stations", readableStations(user));
+        out.put("total", 0);
+        out.put("mapped", 0);
+
+        Map<String, long[]> g4 = new HashMap<>();
+        Map<String, long[]> g6 = new HashMap<>();
+        Map<String, long[]> byCountry = new HashMap<>();
+        Map<String, long[]> byRegion = new HashMap<>();
+        int mapped = 0;
+        if (!ids.isEmpty()) {
+            List<Map<String, Object>> rows = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                    .select("country", "subdivision", "grid", "lat", "lon",
+                            "qsl_rcvd AS qslr", "lotw_rcvd AS lotwr", "eqsl_rcvd AS eqslr",
+                            "confirm_source AS csrc")
+                    .eq("deleted", false).in("logbook_id", ids));
+            out.put("total", rows.size());
+            for (Map<String, Object> r : rows) {
+                boolean confirmed = yes(r.get("qslr")) || yes(r.get("lotwr")) || yes(r.get("eqslr"))
+                        || (r.get("csrc") != null && !String.valueOf(r.get("csrc")).isBlank());
+                String country = r.get("country") == null ? "" : String.valueOf(r.get("country")).trim();
+                String grid = r.get("grid") == null ? "" : String.valueOf(r.get("grid")).trim().toUpperCase(Locale.ROOT);
+                // 只有 4 位网格（或没写网格）时，用坐标反算 6 位，6 位视图才不会突然空掉
+                if (grid.length() < 6 && r.get("lat") != null && r.get("lon") != null) {
+                    try {
+                        String derived = xyz.mlxkj.gbqlog.util.GridUtil.fromLatLon(
+                                new java.math.BigDecimal(String.valueOf(r.get("lat"))),
+                                new java.math.BigDecimal(String.valueOf(r.get("lon"))));
+                        if (derived != null && derived.length() >= 6) {
+                            grid = derived.toUpperCase(Locale.ROOT);
+                        }
+                    } catch (Exception ignore) {
+                        // 坐标异常就沿用原网格
+                    }
+                }
+                if (!country.isEmpty()) {
+                    bump(byCountry, country, confirmed);
+                }
+                String region = chinaRegion(country, r.get("subdivision") == null ? null
+                        : String.valueOf(r.get("subdivision")));
+                if (region != null) {
+                    bump(byRegion, region, confirmed);
+                }
+                if (grid.length() >= 4) {
+                    mapped++;
+                    bump(g4, grid.substring(0, 4), confirmed);
+                    if (grid.length() >= 6) {
+                        bump(g6, grid.substring(0, 6), confirmed);
+                    }
+                }
+            }
+        }
+        out.put("mapped", mapped);
+        out.put("grids4", gridRows(g4));
+        out.put("grids6", gridRows(g6));
+
+        // DXCC：分母用内置实体表（346），分子是实际通联过的实体
+        List<Map<String, Object>> dxcc = new ArrayList<>();
+        for (Map.Entry<String, long[]> e : byCountry.entrySet()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("country", e.getKey());
+            row.put("nameZh", dxccNames.zh(e.getKey()));
+            row.put("nameEn", dxccNames.en(e.getKey()));
+            row.put("flag", xyz.mlxkj.gbqlog.util.Flags.ofEntity(e.getKey()));
+            String iso = xyz.mlxkj.gbqlog.util.Flags.iso2Of(e.getKey());
+            row.put("flagIso2", iso == null ? null : iso.toLowerCase(Locale.ROOT));
+            row.put("count", e.getValue()[0]);
+            row.put("confirmed", e.getValue()[1]);
+            dxcc.add(row);
+        }
+        dxcc.sort((a, b) -> Long.compare((long) b.get("count"), (long) a.get("count")));
+        Map<String, Object> dxccBox = new LinkedHashMap<>();
+        dxccBox.put("worked", dxcc.size());
+        dxccBox.put("total", dxccNames.size());
+        dxccBox.put("rows", dxcc);
+        out.put("dxcc", dxccBox);
+
+        // 省份：分母固定 34 个省级行政区 + 黄岩岛，未通联也返回，前端才能画完成度
+        List<Map<String, Object>> provinces = new ArrayList<>();
+        int workedRegions = 0;
+        for (String name : CHINA_REGIONS) {
+            long[] v = byRegion.get(name);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", name);
+            row.put("count", v == null ? 0 : v[0]);
+            row.put("confirmed", v == null ? 0 : v[1]);
+            if (v != null) {
+                workedRegions++;
+            }
+            provinces.add(row);
+        }
+        Map<String, Object> provBox = new LinkedHashMap<>();
+        provBox.put("worked", workedRegions);
+        provBox.put("total", CHINA_REGIONS.size());
+        provBox.put("rows", provinces);
+        out.put("provinces", provBox);
+        return out;
+    }
+
+    private static boolean yes(Object v) {
+        return v != null && "Y".equalsIgnoreCase(String.valueOf(v));
+    }
+
+    private static void bump(Map<String, long[]> map, String key, boolean confirmed) {
+        long[] v = map.computeIfAbsent(key, k -> new long[2]);
+        v[0]++;
+        if (confirmed) {
+            v[1]++;
+        }
+    }
+
+    private List<Map<String, Object>> gridRows(Map<String, long[]> map) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map.Entry<String, long[]> e : map.entrySet()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("grid", e.getKey());
+            row.put("count", e.getValue()[0]);
+            row.put("confirmed", e.getValue()[1]);
+            rows.add(row);
+        }
+        rows.sort((a, b) -> Long.compare((long) b.get("count"), (long) a.get("count")));
+        return rows;
+    }
+
+    /** 把一条 QSO 归到中国省级行政区/港澳台/黄岩岛；非中国或判不出时返回 null。 */
+    private String chinaRegion(String country, String subdivision) {
+        String zh = dxccNames.zh(country);
+        if ("中国香港".equals(zh) || "中国澳门".equals(zh) || "中国台湾".equals(zh)) {
+            return zh;
+        }
+        if ("黄岩岛".equals(zh) || "Scarborough Reef".equalsIgnoreCase(country)) {
+            return "黄岩岛";
+        }
+        if (!"中国".equals(zh) && !"China".equalsIgnoreCase(country)) {
+            return null;
+        }
+        if (subdivision == null) {
+            return null;
+        }
+        String name = subdivision.trim();
+        return CHINA_REGIONS.contains(name) ? name : null;
+    }
+
+    /**
+     * 三维地球的数据源：**逐条 QSO**（不是按呼号聚合），每条带自己的坐标与状态。
+     *
+     * <p>与 {@link #geoPoints} 的区别：那个是给二维地图用的点聚合（同一呼号只落一个点），
+     * 而地球要画「一条 QSO 一道弧线」，聚合后就看不出通了多少次、也分不出波段与时间。</p>
+     *
+     * <p>数据量靠 {@code limit} 兜底（默认 3000，上限 20000），按时间倒序取最近的，
+     * 这样即使有十万条日志，地球上也只画最近的若干条，前端仍可显示「总计」。</p>
+     *
+     * <p>返回体刻意做窄：只给画图必需的字段。3000 条大约 400 KB，
+     * nginx 开 gzip 后 60 KB 以内。</p>
+     */
+    public Map<String, Object> globe(AuthUser user, int limit, Long stationId) {
+        List<Logbook> logbooks = readableLogbooks(user);
+        List<Long> ids = logbooks.stream().map(Logbook::getId).toList();
+        int cap = Math.min(Math.max(limit, 100), 20000);
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        // 台站是弧线的起点，坐标必须给全，否则前端只能把弧线画在地心
+        List<Station> stations = stationMapper.selectList(Wrappers.<Station>lambdaQuery()
+                .eq(!user.isAdmin(), Station::getOwnerUserId, user.id())
+                .orderByAsc(Station::getId));
+        List<Map<String, Object>> stationList = new ArrayList<>();
+        for (Station s : stations) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", s.getId());
+            row.put("callsign", s.getCallsign());
+            row.put("name", s.getName());
+            row.put("grid", s.getGrid());
+            // 导入数据的台站常常只有网格没有经纬度；弧线需要起点坐标，这里用网格中心兜底
+            Double lat = s.getLatitude() == null ? null : s.getLatitude().doubleValue();
+            Double lon = s.getLongitude() == null ? null : s.getLongitude().doubleValue();
+            if ((lat == null || lon == null) && s.getGrid() != null) {
+                double[] ll = xyz.mlxkj.gbqlog.util.GridUtil.toLatLon(s.getGrid());
+                if (ll != null) {
+                    lat = ll[0];
+                    lon = ll[1];
+                }
+            }
+            row.put("lat", lat);
+            row.put("lon", lon);
+            row.put("qth", s.getQth());
+            row.put("countryZh", dxccNames.zh(s.getCountry()));
+            stationList.add(row);
+        }
+        m.put("stations", stationList);
+
+        if (ids.isEmpty()) {
+            m.put("points", List.of());
+            m.put("total", 0);
+            m.put("mapped", 0);
+            m.put("uniqueCalls", 0);
+            m.put("bands", List.of());
+            m.put("modes", List.of());
+            return m;
+        }
+
+        QueryWrapper<Qso> w = new QueryWrapper<Qso>()
+                // 列名一律起单字别名：项目开了 map-underscore-to-camel-case，
+                // selectMaps 的 key 会被驼峰化，用别名读起来才不会踩 qso_time_utc / qsoTimeUtc 的坑
+                .select("id", "callsign", "country", "band", "mode", "lat", "lon",
+                        "qso_time_utc AS utc", "qsl_rcvd AS qslr", "lotw_rcvd AS lotwr",
+                        "eqsl_rcvd AS eqslr", "station_id AS sid")
+                .eq("deleted", false).in("logbook_id", ids);
+        if (stationId != null) {
+            w.eq("station_id", stationId);
+        }
+        QueryWrapper<Qso> countWrapper = new QueryWrapper<Qso>()
+                .eq("deleted", false).in("logbook_id", ids);
+        if (stationId != null) {
+            countWrapper.eq("station_id", stationId);
+        }
+        long total = qsoMapper.selectCount(countWrapper);
+        List<Map<String, Object>> rows = qsoMapper.selectMaps(w
+                .orderByDesc("qso_time_utc").last("LIMIT " + cap));
+
+        List<Map<String, Object>> points = new ArrayList<>();
+        java.util.Set<String> calls = new java.util.HashSet<>();
+        for (Map<String, Object> r : rows) {
+            Object lat = r.get("lat");
+            Object lon = r.get("lon");
+            if (lat == null || lon == null) {
+                continue;
+            }
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("id", number(r.get("id")).longValue());
+            p.put("call", String.valueOf(r.get("callsign")));
+            p.put("country", r.get("country") == null ? "" : String.valueOf(r.get("country")));
+            p.put("countryZh", dxccNames.zh(r.get("country") == null ? null : String.valueOf(r.get("country"))));
+            p.put("countryEn", dxccNames.en(r.get("country") == null ? null : String.valueOf(r.get("country"))));
+            p.put("flag", Flags.ofEntity(r.get("country") == null ? null : String.valueOf(r.get("country"))));
+            p.put("lat", number(lat).doubleValue());
+            p.put("lon", number(lon).doubleValue());
+            p.put("band", r.get("band") == null ? "" : String.valueOf(r.get("band")));
+            p.put("mode", r.get("mode") == null ? "" : String.valueOf(r.get("mode")));
+            p.put("utc", r.get("utc") == null ? null : String.valueOf(r.get("utc")));
+            p.put("stationId", r.get("sid") == null ? null : number(r.get("sid")).longValue());
+            // 任一渠道互认即算已确认，与页面「已确认」口径一致
+            p.put("confirmed", yes(r.get("qslr")) || yes(r.get("lotwr")) || yes(r.get("eqslr")));
+            points.add(p);
+            calls.add(String.valueOf(r.get("callsign")));
+        }
+
+        m.put("points", points);
+        m.put("total", total);
+        m.put("mapped", points.size());
+        m.put("uniqueCalls", calls.size());
+        m.put("bands", pairs(group(ids, "COALESCE(band,'UNKNOWN')")));
+        m.put("modes", pairs(group(ids, "COALESCE(mode,'UNKNOWN')")));
+        return m;
+    }
+
+    /** 在「该用户全部日志簿」范围内按条件计数；extra 为 null 表示不加额外条件。 */
+    private long count(List<Long> ids, java.util.function.Consumer<QueryWrapper<Qso>> extra) {
+        QueryWrapper<Qso> w = new QueryWrapper<Qso>().eq("deleted", false).in("logbook_id", ids);
+        if (extra != null) {
+            extra.accept(w);
+        }
+        return qsoMapper.selectCount(w);
+    }
+
+    /**
+     * 卡片状态统计。
+     *
+     * <p>口径按收发方向分开，因为两者的"签收"不是一回事：</p>
+     * <ul>
+     *   <li>{@code cardInReceived} 来卡已收（本人签收即完成，没有更细的状态）；</li>
+     *   <li>{@code cardInWaiting} 来卡还在等（EXPECTED / REQUESTED）；</li>
+     *   <li>{@code cardOutNotSigned} 寄出卡已寄出但<b>对方还没签收</b> —— 这就是"谁没签收"；</li>
+     *   <li>{@code cardOutSigned} 寄出卡对方已签收。</li>
+     * </ul>
+     */
+    private void putCardStats(Map<String, Object> m, List<Long> logbookIds) {
+        m.put("cardOutNotSigned", cardCount(logbookIds, "OUT", "SENT"));
+        m.put("cardOutSigned", cardCount(logbookIds, "OUT", "SIGNED"));
+        m.put("cardInReceived", cardCount(logbookIds, "IN", "RECEIVED"));
+        m.put("cardInWaiting", cardCount(logbookIds, "IN", "EXPECTED", "REQUESTED"));
+    }
+
+    private long cardCount(List<Long> logbookIds, String direction, String... statuses) {
+        if (logbookIds.isEmpty()) {
+            return 0;
+        }
+        return qslCardMapper.selectCount(new QueryWrapper<QslCard>()
+                .in("logbook_id", logbookIds)
+                .eq("direction", direction)
+                .in("status", (Object[]) statuses));
+    }
+
+    private List<Map<String, Object>> group(List<Long> ids, String expr) {
+        return qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                .select(expr + " AS k", "COUNT(*) AS v")
+                .eq("deleted", false).in("logbook_id", ids)
+                .groupBy(expr).orderByDesc("v"));
+    }
+
+    private List<Logbook> readableLogbooks(AuthUser user) {
+        return user.isAdmin()
+                ? logbookMapper.selectList(Wrappers.<Logbook>lambdaQuery())
+                : logbookMapper.selectList(Wrappers.<Logbook>lambdaQuery()
+                .inSql(Logbook::getId, "SELECT logbook_id FROM logbook_operator WHERE user_id = " + user.id()));
+    }
+
+    private List<Map<String, Object>> pairs(List<Map<String, Object>> raw) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : raw) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("name", String.valueOf(row.get("k")));
+            item.put("value", number(row.get("v")));
+            out.add(item);
+        }
+        return out;
+    }
+
+    /**
+     * 按国家统计，附带国旗。
+     *
+     * <p>国旗由后端的 {@link Flags} 统一换算（emoji，离线可用），前端只负责渲染，
+     * 避免把上百个 DXCC 实体→国家码的映射在前后端各维护一份。</p>
+     */
+    private List<Map<String, Object>> countryPairs(List<Map<String, Object>> raw) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : raw) {
+            String name = String.valueOf(row.get("k"));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("name", name);
+            item.put("nameZh", dxccNames.zh(name));
+            item.put("nameEn", dxccNames.en(name));
+            item.put("value", number(row.get("v")));
+            item.put("flag", Flags.ofEntity(name));
+            String iso = Flags.iso2Of(name);
+            item.put("flagIso2", iso == null ? null : iso.toLowerCase(Locale.ROOT));
+            out.add(item);
+        }
+        return out;
+    }
+
+    private List<Map<String, Object>> monthly(List<Map<String, Object>> raw) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : raw) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            int y = number(row.get("y")).intValue();
+            int m = number(row.get("m")).intValue();
+            item.put("month", String.format("%04d-%02d", y, m));
+            item.put("value", number(row.get("v")));
+            out.add(item);
+        }
+        return out;
+    }
+
+    private List<Map<String, Object>> operatorCounts(List<Map<String, Object>> raw) {
+        List<Long> ids = raw.stream().map(r -> number(r.get("k")).longValue()).toList();
+        Map<Long, AppUser> users = ids.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(ids).stream().collect(Collectors.toMap(AppUser::getId, Function.identity()));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : raw) {
+            Long id = number(row.get("k")).longValue();
+            AppUser u = users.get(id);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("name", u == null ? ("用户#" + id) : u.getNickname());
+            item.put("value", number(row.get("v")));
+            out.add(item);
+        }
+        return out;
+    }
+
+    private Number number(Object v) {
+        return v instanceof Number n ? n : 0;
+    }
+
+    public Map<String, Object> publicStats() {
+        Map<String, Object> m = new HashMap<>();
+        m.put("qsoTotal", qsoMapper.selectCount(null));
+        m.put("logbooks", logbookMapper.selectCount(null));
+        m.put("users", userMapper.selectCount(null));
+        return m;
+    }
+}

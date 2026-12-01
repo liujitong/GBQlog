@@ -1,0 +1,105 @@
+name: gbqlog
+
+# ============================================================
+# GBQlog 生产部署编排（文件位于 D:\gbqlog-deploy）
+# 三个容器：mysql / backend / frontend(nginx)
+# 启动：powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
+# ============================================================
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: gbqlog-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --max_connections=300
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - gbqlog
+
+  backend:
+    build:
+      context: ./src/backend
+      dockerfile: Dockerfile
+    image: gbqlog/server:${GBQLOG_VERSION}
+    container_name: gbqlog-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      GBQLOG_PUBLIC_URL: ${GBQLOG_PUBLIC_URL}
+      GBQLOG_JWT_SECRET: ${GBQLOG_JWT_SECRET}
+      GBQLOG_QSO_TOKEN_SECRET: ${GBQLOG_QSO_TOKEN_SECRET}
+      GBQLOG_RSA_ENABLED: ${GBQLOG_RSA_ENABLED}
+      GBQLOG_ALLOW_REGISTRATION: ${GBQLOG_ALLOW_REGISTRATION}
+      GBQLOG_EMAIL_VERIFICATION: ${GBQLOG_EMAIL_VERIFICATION}
+      GBQLOG_ADMIN_USER: ${GBQLOG_ADMIN_USER}
+      GBQLOG_ADMIN_PASSWORD: ${GBQLOG_ADMIN_PASSWORD}
+      GBQLOG_ADMIN_EMAIL: ${GBQLOG_ADMIN_EMAIL}
+      GBQLOG_ADMIN_RESET_PASSWORD: ${GBQLOG_ADMIN_RESET_PASSWORD:-false}
+      GBQLOG_CORS_ORIGINS: ${GBQLOG_CORS_ORIGINS}
+      # SMTP 邮件（可选）：也可登录后在「系统管理 → SMTP 邮件」里配置
+      GBQLOG_SMTP_HOST: ${GBQLOG_SMTP_HOST:-}
+      GBQLOG_SMTP_PORT: ${GBQLOG_SMTP_PORT:-}
+      GBQLOG_SMTP_USERNAME: ${GBQLOG_SMTP_USERNAME:-}
+      GBQLOG_SMTP_PASSWORD: ${GBQLOG_SMTP_PASSWORD:-}
+      GBQLOG_SMTP_FROM: ${GBQLOG_SMTP_FROM:-}
+      GBQLOG_SMTP_SSL: ${GBQLOG_SMTP_SSL:-}
+      TZ: Asia/Shanghai
+      JAVA_OPTS: ${JAVA_OPTS}
+    volumes:
+      - ./logs/backend:/app/logs
+    networks:
+      - gbqlog
+
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: Dockerfile
+    image: gbqlog/web:${GBQLOG_VERSION}
+    container_name: gbqlog-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${HTTP_PORT}:80"
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ./logs/nginx:/var/log/nginx
+    networks:
+      - gbqlog
+
+volumes:
+  mysql-data:
+    name: gbqlog-mysql-data
+
+networks:
+  gbqlog:
+    name: gbqlog-net
+    driver: bridge

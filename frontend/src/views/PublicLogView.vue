@@ -1,0 +1,349 @@
+<template>
+  <div class="pub-wrap">
+    <div class="pub-card panel">
+      <div class="pub-head">
+        <div class="brand-mark">G</div>
+        <div>
+          <h1>公开通联日志</h1>
+          <p class="muted">
+            无需登录即可查看台站公开的通联记录。这里只展示呼号、时间、波段、模式等通联要素，
+            不含邮箱、地址、备注等私人信息。
+          </p>
+        </div>
+      </div>
+
+      <div v-if="loadingBooks" class="pub-body center">
+        <el-skeleton :rows="4" animated />
+      </div>
+
+      <div v-else-if="!books.length" class="pub-body center">
+        <el-empty description="该台站暂未公开任何日志簿" />
+        <p class="muted center-text">如果这是你的台站，请到「日志簿」把可见性改为「公开」。</p>
+      </div>
+
+      <div v-else class="pub-body">
+        <div class="filters">
+          <el-select
+            v-if="books.length > 1"
+            v-model="currentId"
+            style="width: 220px"
+            @change="onBookChange"
+          >
+            <el-option v-for="b in books" :key="b.id" :label="b.name" :value="b.id" />
+          </el-select>
+          <el-input
+            v-model="filters.callsign"
+            placeholder="呼号前缀，如 JA"
+            clearable
+            style="width: 180px"
+            @keyup.enter="applyFilter"
+            @clear="applyFilter"
+          />
+          <el-select v-model="filters.band" placeholder="波段" clearable style="width: 130px" @change="applyFilter">
+            <el-option v-for="b in bandOptions" :key="b" :label="b" :value="b" />
+          </el-select>
+          <el-select v-model="filters.mode" placeholder="模式" clearable style="width: 130px" @change="applyFilter">
+            <el-option v-for="m in modeOptions" :key="m" :label="m" :value="m" />
+          </el-select>
+          <el-button :icon="Search" @click="applyFilter">查询</el-button>
+          <span class="spacer" />
+          <span class="muted total">共 {{ total }} 条</span>
+        </div>
+
+        <div class="book-meta">
+          <span class="mono call">{{ book?.stationCallsign || '—' }}</span>
+          <span class="muted">{{ book?.name }}</span>
+          <span v-if="book?.grid" class="muted mono">· {{ book.grid }}</span>
+          <span v-if="book?.description" class="muted">· {{ book.description }}</span>
+        </div>
+
+        <el-table :data="rows" v-loading="loadingRows" size="small" class="pub-table">
+          <el-table-column label="时间（本地）" width="160">
+            <template #default="{ row }">
+              <span class="mono">{{ utcToLocal(row.qsoTimeUtc, 'YYYY-MM-DD HH:mm') }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="呼号" width="130">
+            <template #default="{ row }">
+              <span class="mono strong">{{ row.callsign }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="DXCC 实体" min-width="150">
+          <template #default="{ row }"><CountryTag :item="row" /></template>
+        </el-table-column>
+          <el-table-column prop="band" label="波段" width="90" />
+          <el-table-column prop="mode" label="模式" width="90" />
+          <el-table-column label="RST" width="110">
+            <template #default="{ row }">
+              <span class="mono">{{ row.rstSent || '—' }} / {{ row.rstRecv || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="grid" label="网格" width="100" />
+          <el-table-column label="确认" width="90">
+            <template #default="{ row }">
+              <el-tag v-if="row.confirmed" type="success" size="small" effect="plain">已确认</el-tag>
+              <span v-else class="muted">—</span>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pager">
+          <el-pagination
+            background
+            layout="prev, pager, next"
+            :total="total"
+            :page-size="pageSize"
+            :current-page="page"
+            @current-change="onPageChange"
+          />
+        </div>
+      </div>
+
+      <div class="pub-foot muted">
+        <span>{{ stationLine }}</span>
+        <span v-if="version" class="mono">v{{ version }}</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Search } from '@element-plus/icons-vue'
+import api from '@/api'
+import { utcToLocal } from '@/utils/format'
+import CountryTag from '@/components/CountryTag.vue'
+
+const route = useRoute()
+const router = useRouter()
+
+const loadingBooks = ref(true)
+const loadingRows = ref(false)
+const books = ref([])
+const rows = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = 30
+const version = ref('')
+
+const filters = reactive({ callsign: '', band: '', mode: '' })
+
+const bandOptions = ['160m', '80m', '60m', '40m', '30m', '20m', '17m', '15m', '12m', '10m', '6m', '2m', '70cm']
+const modeOptions = ['CW', 'SSB', 'FM', 'AM', 'RTTY', 'FT8', 'FT4', 'PSK31', 'JS8', 'MFSK', 'SSTV']
+
+const currentId = ref(null)
+const book = computed(() => books.value.find((b) => b.id === currentId.value) || null)
+
+const stationLine = computed(() => {
+  const b = book.value
+  const credit = '© 2026 GBQlog contributors'
+  if (!b) return 'GBQlog · 业余无线电通联日志 · ' + credit
+  return (b.callsign || b.name || '') + ' · ' + credit
+})
+
+async function loadBooks() {
+  loadingBooks.value = true
+  try {
+    books.value = await api.get('/public/logbooks')
+    const fromRoute = Number(route.params.id)
+    const hit = books.value.find((b) => b.id === fromRoute)
+    currentId.value = hit ? hit.id : books.value[0]?.id || null
+    if (currentId.value) {
+      await loadRows()
+    }
+  } catch (e) {
+    books.value = []
+  } finally {
+    loadingBooks.value = false
+  }
+}
+
+async function loadRows() {
+  if (!currentId.value) return
+  loadingRows.value = true
+  try {
+    const data = await api.get(`/public/logbooks/${currentId.value}/qso`, {
+      params: {
+        callsign: filters.callsign || undefined,
+        band: filters.band || undefined,
+        mode: filters.mode || undefined,
+        page: page.value,
+        size: pageSize
+      }
+    })
+    rows.value = data.records || []
+    total.value = data.total || 0
+  } catch (e) {
+    rows.value = []
+    total.value = 0
+  } finally {
+    loadingRows.value = false
+  }
+}
+
+function applyFilter() {
+  page.value = 1
+  loadRows()
+}
+
+function onBookChange(id) {
+  page.value = 1
+  router.replace(`/public/log/${id}`)
+  loadRows()
+}
+
+function onPageChange(p) {
+  page.value = p
+  loadRows()
+}
+
+watch(() => route.params.id, (id) => {
+  const n = Number(id)
+  if (n && n !== currentId.value && books.value.some((b) => b.id === n)) {
+    currentId.value = n
+    page.value = 1
+    loadRows()
+  }
+})
+
+onMounted(async () => {
+  try {
+    const cfg = await api.get('/meta/config')
+    version.value = cfg.version || ''
+  } catch (e) {
+    /* 忽略 */
+  }
+  await loadBooks()
+})
+</script>
+
+<style scoped>
+.pub-wrap {
+  min-height: 100vh;
+  display: grid;
+  place-items: start center;
+  padding: 28px 16px;
+  background:
+    radial-gradient(1200px 420px at 12% -10%, #e8f1ff 0%, transparent 60%),
+    radial-gradient(900px 380px at 92% 4%, #e6f7f5 0%, transparent 55%),
+    var(--bg);
+}
+
+.pub-card {
+  width: 100%;
+  max-width: 1040px;
+  padding: 26px 28px 20px;
+}
+
+.pub-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  margin-bottom: 14px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.pub-head h1 {
+  font-size: 18px;
+  margin: 0 0 3px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.pub-head p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1f6feb, #0f9d94);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.total {
+  font-size: 13px;
+}
+
+.book-meta {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.book-meta .call {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.pub-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.center {
+  display: grid;
+  place-items: center;
+  padding: 40px 0;
+  gap: 8px;
+}
+
+.center-text {
+  text-align: center;
+  font-size: 13px;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .pub-card {
+    padding: 18px 14px 14px;
+  }
+  .spacer {
+    display: none;
+  }
+}
+</style>

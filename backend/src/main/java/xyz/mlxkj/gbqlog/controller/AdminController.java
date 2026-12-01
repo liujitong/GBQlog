@@ -1,0 +1,234 @@
+package xyz.mlxkj.gbqlog.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import xyz.mlxkj.gbqlog.common.ApiResponse;
+import xyz.mlxkj.gbqlog.common.PageResult;
+import xyz.mlxkj.gbqlog.domain.entity.AppUser;
+import xyz.mlxkj.gbqlog.domain.entity.AuditLog;
+import xyz.mlxkj.gbqlog.dto.DomainDtos;
+import xyz.mlxkj.gbqlog.security.SecurityUtils;
+import xyz.mlxkj.gbqlog.service.AdminService;
+import xyz.mlxkj.gbqlog.service.AppSettingService;
+import xyz.mlxkj.gbqlog.service.AuditService;
+import xyz.mlxkj.gbqlog.service.DxccUpdateService;
+import xyz.mlxkj.gbqlog.service.LogbookService;
+import xyz.mlxkj.gbqlog.service.MailService;
+import xyz.mlxkj.gbqlog.service.StatService;
+import xyz.mlxkj.gbqlog.service.SubdivisionService;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+@PreAuthorize("hasRole('SYSTEM_ADMIN')")
+public class AdminController {
+
+    private final AdminService adminService;
+    private final StatService statService;
+    private final DxccUpdateService dxccUpdateService;
+    private final MailService mailService;
+    private final AppSettingService settings;
+    private final AuditService auditService;
+    private final LogbookService logbookService;
+    private final SubdivisionService subdivisionService;
+    private final xyz.mlxkj.gbqlog.config.AppProperties props;
+
+    @GetMapping("/users")
+    public ApiResponse<PageResult<AppUser>> users(@RequestParam(required = false) String keyword,
+                                                  @RequestParam(defaultValue = "1") int page,
+                                                  @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(adminService.users(keyword, page, size));
+    }
+
+    @PutMapping("/users/{id}")
+    public ApiResponse<Void> updateUser(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        adminService.updateUser(id, body.get("role"), body.get("status"), SecurityUtils.userId());
+        return ApiResponse.ok();
+    }
+
+    /** 只读查看用户的 QSL 通信地址（寄卡时核对收件信息用；写入仍归本人） */
+    @GetMapping("/users/{id}/address")
+    public ApiResponse<Map<String, Object>> userAddress(@PathVariable Long id) {
+        return ApiResponse.ok(adminService.userAddress(id));
+    }
+
+    @PostMapping("/users/{id}/reset-password")    public ApiResponse<Void> resetPassword(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        adminService.resetPassword(id, body.get("password"));
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/users/{id}")
+    public ApiResponse<Void> deleteUser(@PathVariable Long id) {
+        adminService.deleteUser(id, SecurityUtils.requireUser());
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/audit")
+    public ApiResponse<PageResult<AuditLog>> audit(@RequestParam(required = false) String action,
+                                                   @RequestParam(defaultValue = "1") int page,
+                                                   @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(adminService.auditLogs(action, page, size));
+    }
+
+    @GetMapping("/stats")
+    public ApiResponse<Map<String, Object>> stats() {
+        return ApiResponse.ok(statService.globalStats());
+    }
+
+    // ------------------------------------------------------------------
+    // 孤儿日志簿（历史交付脚本直接插表，成员表一行都没写）
+    // ------------------------------------------------------------------
+
+    /**
+     * 成员表为空、但确实存着通联记录的日志簿。
+     *
+     * <p>这类簿只有系统管理员看得见，普通用户连列表里都选不到 ——
+     * 交付数据「导进去了却谁都看不见」就是这个形态。</p>
+     */
+    @GetMapping("/logbooks/orphans")
+    public ApiResponse<List<Map<String, Object>>> orphanLogbooks() {
+        return ApiResponse.ok(logbookService.listOrphans());
+    }
+
+    /** 把孤儿日志簿绑定给一个账号（写成 OWNER），绑定后该账号即可正常读写。 */
+    @PostMapping("/logbooks/{id}/owner")
+    public ApiResponse<Map<String, Object>> bindLogbookOwner(@PathVariable Long id,
+                                                             @Valid @RequestBody DomainDtos.LogbookOwnerRequest req) {
+        return ApiResponse.ok(logbookService.bindOwner(id, req.userId()));
+    }
+
+    // ------------------------------------------------------------------
+    // DXCC 前缀库
+    // ------------------------------------------------------------------
+
+    /** DXCC 前缀库当前状态：数据源地址、最后检查/更新时间、实体与前缀条数。 */
+    @GetMapping("/dxcc")
+    public ApiResponse<Map<String, Object>> dxcc() {
+        return ApiResponse.ok(dxccUpdateService.status());
+    }
+
+    /**
+     * 手动检查并更新 DXCC 前缀库。
+     *
+     * @param force true 时忽略 ETag / If-Modified-Since 强制重新下载
+     */
+    @PostMapping("/dxcc/update")
+    public ApiResponse<Map<String, Object>> updateDxcc(
+            @RequestParam(defaultValue = "false") boolean force) {
+        return ApiResponse.ok(dxccUpdateService.update(force));
+    }
+
+    // ------------------------------------------------------------------
+    // QSO「地区」（DXCC 下一级）
+    // ------------------------------------------------------------------
+
+    /**
+     * 按呼号重算 QSO 的地区列。
+     *
+     * <p>用途：DXCC 前缀库在线更新后、或本版规则文件修订后，让存量数据跟上。
+     * 默认只补 {@code subdivision IS NULL} 的行（幂等，第二次 updated=0）；
+     * {@code force=true} 时连非空行也重算。单行解析失败只计入 skipped，不中断整批。</p>
+     *
+     * @param body 可选 {"maxRows":n,"force":true}
+     * @return {scanned, updated, skipped, elapsedMs}
+     */
+    @PostMapping("/subdivision/backfill")
+    public ApiResponse<Map<String, Object>> backfillSubdivision(
+            @RequestBody(required = false) Map<String, Object> body) {
+        int maxRows = props.getSubdivision().getBackfill().getMaxRows();
+        boolean force = false;
+        if (body != null) {
+            Object n = body.get("maxRows");
+            if (n != null) {
+                try {
+                    maxRows = Integer.parseInt(String.valueOf(n));
+                } catch (NumberFormatException e) {
+                    throw new xyz.mlxkj.gbqlog.common.BizException(400, "maxRows 必须是整数");
+                }
+            }
+            force = Boolean.parseBoolean(String.valueOf(body.get("force")));
+        }
+        SubdivisionService.BackfillResult r = subdivisionService.backfill(maxRows, force);
+        auditService.log("QSO_SUBDIVISION_BACKFILL", "qso", null,
+                "地区回填：scanned=" + r.scanned() + " updated=" + r.updated()
+                        + " skipped=" + r.skipped() + (force ? "（force）" : ""));
+        return ApiResponse.ok(Map.of(
+                "scanned", r.scanned(),
+                "updated", r.updated(),
+                "skipped", r.skipped(),
+                "elapsedMs", r.elapsedMs()));
+    }
+
+    // ------------------------------------------------------------------
+    // SMTP 邮件（公开页索取地址、发送确认/签收链接都用它）
+    // ------------------------------------------------------------------
+
+    /** 当前生效的 SMTP 配置。密码只回显是否已设置，不回明文。 */
+    @GetMapping("/mail-settings")
+    public ApiResponse<Map<String, Object>> mailSettings() {
+        return ApiResponse.ok(mailService.status());
+    }
+
+    /**
+     * 保存 SMTP 配置（存 app_setting，立即生效）。host/port/username/from/ssl
+     * 传空串表示清除该键回落到环境变量；password 传空串表示保持原值不变。
+     */
+    @PutMapping("/mail-settings")
+    public ApiResponse<Map<String, Object>> saveMailSettings(@RequestBody Map<String, String> body) {
+        String host = trimToNull(body.get("host"));
+        settings.put(MailService.KEY_HOST, host);
+        if (body.containsKey("port")) {
+            String port = trimToNull(body.get("port"));
+            if (port != null && !port.matches("\\d{1,5}")) {
+                throw new xyz.mlxkj.gbqlog.common.BizException(400, "端口必须是数字");
+            }
+            settings.put(MailService.KEY_PORT, port);
+        }
+        if (body.containsKey("username")) {
+            settings.put(MailService.KEY_USERNAME, trimToNull(body.get("username")));
+        }
+        // 密码：填了才覆盖，空串=保持不变；显式传 "-" 表示清除
+        String pwd = body.get("password");
+        if (pwd != null) {
+            if ("-".equals(pwd)) {
+                settings.remove(MailService.KEY_PASSWORD);
+            } else if (!pwd.isBlank()) {
+                settings.put(MailService.KEY_PASSWORD, pwd);
+            }
+        }
+        if (body.containsKey("from")) {
+            settings.put(MailService.KEY_FROM, trimToNull(body.get("from")));
+        }
+        if (body.containsKey("ssl")) {
+            settings.put(MailService.KEY_SSL,
+                    Boolean.parseBoolean(String.valueOf(body.get("ssl"))) ? "true" : "false");
+        }
+        auditService.log("MAIL_SETTINGS_SAVE", "app_setting", null,
+                "SMTP 配置已更新（host=" + (host == null ? "未配置" : host) + "）");
+        return ApiResponse.ok(mailService.status());
+    }
+
+    /** 用当前配置发一封测试邮件，验证 SMTP 是否真的可用。 */
+    @PostMapping("/mail-settings/test")
+    public ApiResponse<Void> testMail(@RequestBody Map<String, String> body) {
+        String to = body.getOrDefault("email", "").trim();
+        if (to.isEmpty()) {
+            throw new xyz.mlxkj.gbqlog.common.BizException(400, "请填写测试收件邮箱");
+        }
+        mailService.testSend(to, SecurityUtils.requireUser());
+        return ApiResponse.ok();
+    }
+
+    private static String trimToNull(String s) {
+        if (s == null) {
+            return null;
+        }
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
+    }
+}
