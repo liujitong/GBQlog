@@ -220,6 +220,23 @@ public class AdifService {
                 q.setConfirmNote(r.get("APP_GBQLOG_CONFIRM_NOTE"));
                 q.setConfirmedAt(time(r.get("APP_GBQLOG_CONFIRM_AT")));
                 q.setSignedAt(time(r.get("APP_GBQLOG_SIGNED_AT")));
+                // 导入时用 ADIF 的 QSL/LoTW 状态补确认：
+                // LoTW 已确认必然上传过；纸质 QSL 已收也算确认，避免导入后显示“未确认”。
+                if (q.getConfirmedAt() == null) {
+                    if ("Y".equalsIgnoreCase(q.getLotwRcvd())) {
+                        LocalDate d = firstDate(r.get("LOTW_QSLRDATE"), r.get("QSLRDATE"));
+                        q.setConfirmedAt(d == null ? q.getQsoTimeUtc() : d.atStartOfDay());
+                        if (!hasText(q.getConfirmSource())) {
+                            q.setConfirmSource("LOTW");
+                        }
+                    } else if ("Y".equalsIgnoreCase(q.getQslRcvd())) {
+                        LocalDate d = date(r.get("QSLRDATE"));
+                        q.setConfirmedAt(d == null ? q.getQsoTimeUtc() : d.atStartOfDay());
+                        if (!hasText(q.getConfirmSource())) {
+                            q.setConfirmSource("IMPORT");
+                        }
+                    }
+                }
                 // 地区以自动判定为准；只有判定为空时才用文件里的值兜底（见 insertBatchItem 之后）
                 String fileSubdivision = r.get("APP_GBQLOG_SUBDIVISION");
                 // 本台呼号与网格是「这条 QSO 当时实际怎么发的」，必须原样保留：
@@ -575,6 +592,16 @@ public class AdifService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static LocalDate firstDate(String... values) {
+        for (String v : values) {
+            LocalDate d = date(v);
+            if (d != null) {
+                return d;
+            }
+        }
+        return null;
     }
 
     private static LocalDate date(String v) {
