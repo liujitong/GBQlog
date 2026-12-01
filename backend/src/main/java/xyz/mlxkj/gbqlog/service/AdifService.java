@@ -193,6 +193,10 @@ public class AdifService {
                 q.setQslRcvdDate(date(r.get("QSLRDATE")));
                 q.setLotwSent(one(r.get("LOTW_QSL_SENT"), "N"));
                 q.setLotwRcvd(one(r.get("LOTW_QSL_RCVD"), "N"));
+                // 已拿到 LoTW 确认的记录必然上传过；导入时直接标为已上传，避免再次上传
+                if ("Y".equalsIgnoreCase(q.getLotwRcvd())) {
+                    q.setLotwSent("Y");
+                }
                 q.setEqslSent(one(r.get("EQSL_QSL_SENT"), "N"));
                 q.setEqslRcvd(one(r.get("EQSL_QSL_RCVD"), "N"));
                 q.setContestId(r.get("CONTEST_ID"));

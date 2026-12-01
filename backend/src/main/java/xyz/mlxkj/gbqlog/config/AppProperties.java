@@ -101,6 +101,10 @@ public class AppProperties {
     public static class Lotw {
         /** 加密 LoTW 私钥与网站密码用的口令，换掉后旧密文将无法解密 */
         private String secret = "GBQlog-Change-This-Lotw-Secret-0123456789";
+        /** 是否允许定时自动上传（各账号可在 LoTW 页面开启） */
+        private boolean autoUploadEnabled = true;
+        /** 自动上传检查间隔（毫秒），默认 5 分钟 */
+        private long autoUploadCheckMs = 300000;
         private String uploadUrl = "https://lotw.arrl.org/lotw/upload";
         private String downloadUrl = "https://lotw.arrl.org/lotwuser/lotwreport.adi";
         /** 单次上传最多条数，避免一次签太多导致请求过大 */

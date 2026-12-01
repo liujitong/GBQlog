@@ -28,6 +28,12 @@ public class LotwAccount {
     private LocalDateTime lastDownload;
     private String lastDownloadStatus;
 
+    /** 定时自动上传：只上传「待上传」的 QSO，失败不影响下一次 */
+    private Boolean autoUploadEnabled;
+    private Integer autoUploadIntervalHours;
+    private LocalDateTime lastAutoUploadAt;
+    private String lastAutoUploadStatus;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 

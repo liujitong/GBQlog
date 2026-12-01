@@ -29,7 +29,7 @@
         <div v-if="loading" class="map-loading">正在加载地图数据…</div>
         <div v-else-if="mapError" class="map-loading">{{ mapError }}</div>
 
-        <div v-if="mode === 'grid'" class="map-legend">
+        <div class="map-legend">
           <span class="legend-title">通联次数</span>
           <i v-for="(c, i) in legend" :key="i" :style="{ background: c.color }" />
           <span class="legend-range">{{ legend[0].label }} → {{ legend[legend.length - 1].label }}</span>
@@ -237,13 +237,14 @@ function worldRows() {
   return (data.value.dxcc?.rows || [])
     .map((r) => {
       const name = WORLD_ALIAS[r.country] || WORLD_ALIAS[r.nameEn] || r.nameEn || r.country
-      return { name, value: r.count, raw: r }
+      return { name, value: r.count, raw: r, itemStyle: { areaColor: r.count > 0 ? levelColor(r.count) : '#eef2f7' } }
     })
     .filter((r) => r.name)
 }
 function chinaRows() {
   return (data.value.provinces?.rows || [])
-    .map((r) => ({ name: CHINA_ALIAS[r.name] || r.name, value: r.count, raw: r }))
+    .map((r) => ({ name: CHINA_ALIAS[r.name] || r.name, value: r.count, raw: r,
+      itemStyle: { areaColor: r.count > 0 ? levelColor(r.count) : '#eef2f7' } }))
     .filter((r) => r.name && r.name !== '黄岩岛')
 }
 
@@ -259,23 +260,6 @@ function visualOption(mapName, rows, maxValue, isChina) {
         const flag = iso ? `<span class="flag-icon flag-icon-${iso}"></span> ` : (raw.flag ? raw.flag + ' ' : '')
         return `${flag}${raw.nameZh || raw.name || p.name}<br/>通联 ${raw.count} 次 · 确认 ${raw.confirmed} 条`
       }
-    },
-    visualMap: {
-      type: 'piecewise',
-      left: 18,
-      bottom: 18,
-      orient: 'vertical',
-      itemWidth: 14,
-      itemHeight: 10,
-      textStyle: { color: '#475569', fontSize: 11 },
-      pieces: [
-        { min: 20, label: '20+', color: PAINT[5] },
-        { min: 10, max: 19, label: '10–19', color: PAINT[4] },
-        { min: 5, max: 9, label: '5–9', color: PAINT[3] },
-        { min: 3, max: 4, label: '3–4', color: PAINT[2] },
-        { min: 2, max: 2, label: '2', color: PAINT[1] },
-        { min: 1, max: 1, label: '1', color: PAINT[0] }
-      ]
     },
     series: [{
       type: 'map',

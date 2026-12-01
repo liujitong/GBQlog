@@ -66,6 +66,8 @@ gbqlog:
   lotw:
     # 加密保存 LoTW 私钥与网站密码；更换后旧密文需重新录入
     secret: ${GBQLOG_LOTW_SECRET:GBQlog-Change-This-Lotw-Secret-0123456789}
+    auto-upload-enabled: ${GBQLOG_LOTW_AUTO_UPLOAD_ENABLED:true}
+    auto-upload-check-ms: ${GBQLOG_LOTW_AUTO_UPLOAD_CHECK_MS:300000}
     upload-url: ${GBQLOG_LOTW_UPLOAD_URL:https://lotw.arrl.org/lotw/upload}
     download-url: ${GBQLOG_LOTW_DOWNLOAD_URL:https://lotw.arrl.org/lotwuser/lotwreport.adi}
     batch-size: 500

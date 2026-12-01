@@ -4,8 +4,7 @@
       <div>
         <h2 class="page-title">{{ t('nav.lotw') }}</h2>
         <p class="page-sub">
-          LoTW 按账号全局同步，按每条通联的台站呼号自动选择证书 ·
-          本地签名直传 ARRL LoTW，无需安装 TQSL
+          LoTW 上传与确认结果下载
         </p>
       </div>
       <div class="toolbar">
@@ -44,17 +43,6 @@
       <!-- ============ 上传 ============ -->
       <el-tab-pane label="上传到 LoTW" name="upload">
         <div class="panel panel-pad">
-          <div class="notice">
-            <strong>LoTW 按账号全局同步。</strong>
-            一次上传会把你账号下所有日志簿中尚未同步的通联一起处理；
-            每条通联按它自己的「台站呼号」自动选择对应证书，
-            没有证书的呼号会单独报错，不影响其它呼号已成功的部分。
-          </div>
-          <div class="notice" style="margin-top: 10px">
-            <strong>上传不需要 LoTW 账号密码。</strong>
-            服务端用你导入的证书私钥在本地完成签名（SHA1withRSA），把签名后的 tQ8
-            直接提交给 ARRL —— 与 TQSL 桌面程序做的事完全一样，所以本机不需要安装 TQSL。
-          </div>
           <div class="toolbar" style="margin-top: 16px">
             <el-button type="primary" :icon="Upload" :loading="uploading"
                        :disabled="!canWrite || !status.pending" @click="doUpload">
@@ -96,6 +84,29 @@
               </el-table-column>
             </el-table>
           </div>
+        </div>
+
+        <div class="panel panel-pad" style="margin-top: 16px">
+          <h3 class="section-title">自动上传</h3>
+          <div class="toolbar">
+            <el-switch v-model="account.autoUploadEnabled" active-text="启用" />
+            <span class="muted">间隔</span>
+            <el-select v-model="account.autoUploadIntervalHours" style="width: 110px">
+              <el-option :value="6" label="6 小时" />
+              <el-option :value="12" label="12 小时" />
+              <el-option :value="24" label="24 小时" />
+              <el-option :value="48" label="48 小时" />
+              <el-option :value="72" label="72 小时" />
+            </el-select>
+            <el-button type="primary" :loading="savingAuto" @click="saveAutoUpload">保存</el-button>
+            <span class="muted" v-if="account.lastAutoUploadAt">
+              上次：{{ utcToLocal(account.lastAutoUploadAt) }}
+              <span v-if="account.lastAutoUploadStatus"> · {{ account.lastAutoUploadStatus }}</span>
+            </span>
+          </div>
+          <p class="muted" style="margin: 8px 0 0">
+            只上传尚未同步、且未获得 LoTW 确认的通联；已确认的记录会在导入时直接视为已上传，不会重复。
+          </p>
         </div>
 
         <div class="panel panel-pad" style="margin-top: 16px">
@@ -158,13 +169,6 @@
       <!-- ============ 下载 ============ -->
       <el-tab-pane label="下载确认结果" name="download">
         <div class="panel panel-pad">
-          <div class="notice">
-            下载走 ARRL 的 <span class="mono">lotwreport.adi</span> 接口，需要你的
-            <strong>LoTW 网站账号</strong>（不是证书密码）。密码以 AES-GCM 加密保存，可随时清除。
-            下载后按「呼号 + 波段 + 模式 + UTC 时间」匹配本地 QSO，
-            只回写 LoTW 确认（<span class="mono">lotw_rcvd</span> + 确认时间），
-            不会改变「纸质 QSL 收到」状态。
-          </div>
 
           <el-form label-width="120px" style="max-width: 520px; margin-top: 18px">
             <el-form-item label="LoTW 用户名">
@@ -198,30 +202,6 @@
         </div>
       </el-tab-pane>
 
-      <!-- ============ 说明 ============ -->
-      <el-tab-pane label="工作原理" name="about">
-        <div class="panel panel-pad">
-          <h3 class="section-title">为什么不用装 TQSL</h3>
-          <p class="muted">
-            ARRL 的 TQSL 桌面程序本质上只做三件事：把通联记录拼成固定顺序的「签名串」、
-            用证书私钥做 <span class="mono">SHA1withRSA</span> 签名、把结果 gzip 成
-            <span class="mono">.tq8</span>。这些 JDK 原生能力都具备，wavelog 等开源日志软件
-            也是这么实现的。因此本系统把这段算法实现在服务端：
-          </p>
-          <ol class="steps">
-            <li>导入 <span class="mono">.p12</span> → 解出证书与私钥，私钥 AES-GCM 加密入库；</li>
-            <li>挑选未上传的 QSO → 按 TQSL 约定拼接签名串（字段顺序不能变）；</li>
-            <li>私钥签名 → Base64 每 64 字符断行 → 连同 <span class="mono">SIGNDATA</span> 写入 tCONTACT 记录；</li>
-            <li>整体 gzip → 以 multipart 字段 <span class="mono">upfile</span> POST 到
-              <span class="mono">lotw.arrl.org/lotw/upload</span>；</li>
-            <li>返回内容含 <span class="mono">&lt;!-- .UPL. accepted --&gt;</span> 即视为接收成功，回写
-              <span class="mono">lotw_sent=Y</span>。</li>
-          </ol>
-          <p class="muted">
-            没有外部依赖，Docker 镜像无需安装任何 ARRL 组件；换机器也不用重新配置 TQSL 的证书路径。
-          </p>
-        </div>
-      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -244,7 +224,9 @@ const canWrite = computed(() => app.logbooks.some((l) => l.role === 'OWNER' || l
 
 const status = reactive({ pending: null, sent: null, confirmed: null })
 const certs = ref([])
-const account = reactive({ configured: false, login: '', password: '', lastDownload: null, lastDownloadStatus: '' })
+const account = reactive({ configured: false, login: '', password: '', lastDownload: null, lastDownloadStatus: '',
+  autoUploadEnabled: false, autoUploadIntervalHours: 24, lastAutoUploadAt: null, lastAutoUploadStatus: '' })
+const savingAuto = ref(false)
 const sinceDays = ref(30)
 
 const certFile = ref(null)
@@ -289,6 +271,24 @@ async function loadAccount() {
   account.login = data.login || ''
   account.lastDownload = data.lastDownload || null
   account.lastDownloadStatus = data.lastDownloadStatus || ''
+  account.autoUploadEnabled = !!data.autoUploadEnabled
+  account.autoUploadIntervalHours = data.autoUploadIntervalHours || 24
+  account.lastAutoUploadAt = data.lastAutoUploadAt || null
+  account.lastAutoUploadStatus = data.lastAutoUploadStatus || ''
+}
+
+async function saveAutoUpload() {
+  savingAuto.value = true
+  try {
+    await api.post('/lotw/account/auto', {
+      enabled: account.autoUploadEnabled,
+      intervalHours: account.autoUploadIntervalHours
+    })
+    ElMessage.success('自动上传设置已保存')
+    await loadAccount()
+  } finally {
+    savingAuto.value = false
+  }
 }
 
 function onPickCert(file) {

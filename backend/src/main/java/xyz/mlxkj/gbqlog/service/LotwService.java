@@ -248,9 +248,13 @@ public class LotwService {
             throw new BizException(400, "当前账号还没有可写入的日志簿，无法上传 LoTW");
         }
 
+        // 已拿到 LoTW 确认的记录视为「已上传」——它必然在别处/此前上传过，
+        // 再传一次只会重复。confirm_source=LOTW 同理。
         List<Qso> pending = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
                 .in(Qso::getLogbookId, logbookIds)
                 .and(w -> w.isNull(Qso::getLotwSent).or().eq(Qso::getLotwSent, "N"))
+                .and(w -> w.isNull(Qso::getLotwRcvd).or().ne(Qso::getLotwRcvd, "Y"))
+                .and(w -> w.isNull(Qso::getConfirmSource).or().ne(Qso::getConfirmSource, "LOTW"))
                 .orderByAsc(Qso::getQsoTimeUtc)
                 .last("LIMIT " + props.getLotw().getBatchSize()));
         if (pending.isEmpty()) {
@@ -382,6 +386,7 @@ public class LotwService {
      * 数据库连接；回写只用 {@link TransactionTemplate} 开一个短事务。</p>
      */
     public Map<String, Object> upload(AuthUser user) {
+        log.info("LoTW 上传开始：user={}，批量上限={}", user.id(), props.getLotw().getBatchSize());
         List<UploadGroup> groups = prepareGroups(user);
 
         List<Map<String, Object>> groupViews = new ArrayList<>();
@@ -446,6 +451,7 @@ public class LotwService {
             message = message + "；有 " + failed.size() + " 组未成功：" + String.join("、", failed);
         }
         result.put("message", message);
+        log.info("LoTW 上传完成：user={}，分组={}，结果={}", user.id(), groups.size(), message);
         auditService.log("LOTW_UPLOAD", "lotw", null, message);
         return result;
     }
@@ -524,7 +530,33 @@ public class LotwService {
         m.put("login", acc.getLotwLogin());
         m.put("lastDownload", acc.getLastDownload());
         m.put("lastDownloadStatus", acc.getLastDownloadStatus());
+        m.put("autoUploadEnabled", Boolean.TRUE.equals(acc.getAutoUploadEnabled()));
+        m.put("autoUploadIntervalHours", acc.getAutoUploadIntervalHours() == null ? 24 : acc.getAutoUploadIntervalHours());
+        m.put("lastAutoUploadAt", acc.getLastAutoUploadAt());
+        m.put("lastAutoUploadStatus", acc.getLastAutoUploadStatus());
         return m;
+    }
+
+    /** 保存自动上传配置；没有账号记录时同时建一条，便于先开自动上传再补登录信息。 */
+    @Transactional
+    public void saveAutoUpload(Boolean enabled, Integer intervalHours, AuthUser user) {
+        LotwAccount acc = accountMapper.selectOne(Wrappers.<LotwAccount>lambdaQuery()
+                .eq(LotwAccount::getUserId, user.id()));
+        boolean created = false;
+        if (acc == null) {
+            acc = new LotwAccount();
+            acc.setUserId(user.id());
+            created = true;
+        }
+        acc.setAutoUploadEnabled(Boolean.TRUE.equals(enabled));
+        acc.setAutoUploadIntervalHours(intervalHours == null ? 24 : Math.min(Math.max(intervalHours, 1), 24 * 30));
+        if (created) {
+            accountMapper.insert(acc);
+        } else {
+            accountMapper.updateById(acc);
+        }
+        auditService.log("LOTW_AUTO_UPLOAD_SAVE", "lotw_account", acc.getId(),
+                "enabled=" + acc.getAutoUploadEnabled() + " interval=" + acc.getAutoUploadIntervalHours() + "h");
     }
 
     @Transactional
@@ -660,7 +692,9 @@ public class LotwService {
         if (!logbookIds.isEmpty()) {
             pending = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
                     .in(Qso::getLogbookId, logbookIds)
-                    .and(w -> w.isNull(Qso::getLotwSent).or().eq(Qso::getLotwSent, "N")));
+                    .and(w -> w.isNull(Qso::getLotwSent).or().eq(Qso::getLotwSent, "N"))
+                    .and(w -> w.isNull(Qso::getLotwRcvd).or().ne(Qso::getLotwRcvd, "Y"))
+                    .and(w -> w.isNull(Qso::getConfirmSource).or().ne(Qso::getConfirmSource, "LOTW")));
             sent = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
                     .in(Qso::getLogbookId, logbookIds).eq(Qso::getLotwSent, "Y"));
             rcvd = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()

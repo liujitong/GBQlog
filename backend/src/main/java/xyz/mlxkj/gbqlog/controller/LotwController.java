@@ -49,9 +49,18 @@ public class LotwController {
     public record AccountRequest(String login, String password) {
     }
 
+    public record AutoUploadRequest(Boolean enabled, Integer intervalHours) {
+    }
+
     @PostMapping("/account")
     public ApiResponse<Void> saveAccount(@RequestBody AccountRequest req) {
         lotwService.saveAccount(req.login(), req.password(), SecurityUtils.requireUser());
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/account/auto")
+    public ApiResponse<Void> saveAutoUpload(@RequestBody AutoUploadRequest req) {
+        lotwService.saveAutoUpload(req.enabled(), req.intervalHours(), SecurityUtils.requireUser());
         return ApiResponse.ok();
     }
 
