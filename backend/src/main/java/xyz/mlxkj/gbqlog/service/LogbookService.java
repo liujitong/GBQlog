@@ -89,9 +89,7 @@ public class LogbookService {
             m.put("description", lb.getDescription());
             m.put("visibility", lb.getVisibility());
             m.put("stationId", lb.getStationId());
-            m.put("stationName", st == null ? null : st.getName());
             m.put("stationCallsign", st == null ? null : st.getCallsign());
-            m.put("stationGrid", st == null ? null : st.getGrid());
             m.put("stationCount", stationCounts.getOrDefault(lb.getCallsign(), 0L));
             m.put("qsoCount", lb.getQsoCount());
             // 公开链接必须由后端按 gbqlog.public-base-url 拼好：前端不再用 location.origin 兜底
