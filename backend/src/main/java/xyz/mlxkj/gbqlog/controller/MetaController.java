@@ -10,10 +10,12 @@ import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.service.RefDataService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.SiteSettingsService;
+import xyz.mlxkj.gbqlog.service.SpotService;
 import xyz.mlxkj.gbqlog.service.StatService;
 import xyz.mlxkj.gbqlog.service.RefDataService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.SiteSettingsService;
+import xyz.mlxkj.gbqlog.service.SpotService;
 import xyz.mlxkj.gbqlog.service.UpdateService;
 
 import java.util.LinkedHashMap;
@@ -32,6 +34,7 @@ public class MetaController {
     private final RefDataService refDataService;
     private final SatelliteDataService satelliteDataService;
     private final SiteSettingsService siteSettingsService;
+    private final SpotService spotService;
     private final UpdateService updateService;
     private final StatService statService;
 
@@ -52,6 +55,12 @@ public class MetaController {
     @GetMapping("/update")
     public ApiResponse<Map<String, Object>> update(@RequestParam(required = false) Boolean force) {
         return ApiResponse.ok(updateService.check(Boolean.TRUE.equals(force)));
+    }
+
+    /** 呼号 Spot（公开页只读）。 */
+    @GetMapping("/spots")
+    public ApiResponse<List<Map<String, Object>>> spots(@RequestParam(defaultValue = "50") int limit) {
+        return ApiResponse.ok(spotService.latest(limit));
     }
 
     /** 卫星名称参考库（QSO 表单下拉），空库时前端仍可用 allow-create。 */

@@ -58,9 +58,14 @@
                 </el-upload>
               </div>
             </el-form-item>
-            <el-form-item label="自定义 Markdown"><el-input v-model="siteForm.markdown" type="textarea" :rows="5" placeholder="可写 QQ 群、团队介绍、活动信息等" /></el-form-item>
+            <el-form-item label="自定义内容"><MarkdownEditor v-model="siteForm.markdown" /></el-form-item>
             <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/BG2GBQ" /></el-form-item>
             <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 BG2GBQ" /></el-form-item>
+            <el-form-item label="Spot 数据源">
+              <el-checkbox v-model="spotPota">POTA</el-checkbox>
+              <el-checkbox v-model="spotPsk">PSK Reporter</el-checkbox>
+              <el-button size="small" :loading="spotRefreshing" @click="refreshSpots">立即刷新 Spot</el-button>
+            </el-form-item>
             <el-form-item label="显示选项">
               <el-checkbox v-model="siteForm.showPublicLogs">公开日志簿</el-checkbox>
               <el-checkbox v-model="siteForm.showStats">统计</el-checkbox>
@@ -336,6 +341,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
+import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import api from '@/api'
 import { utcToLocal } from '@/utils/format'
 
@@ -344,6 +350,19 @@ const { t } = useI18n()
 const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
 const siteSaving = ref(false)
 const siteUploading = ref('')
+const spotPota = ref(true)
+const spotPsk = ref(true)
+const spotRefreshing = ref(false)
+
+async function refreshSpots() {
+  spotRefreshing.value = true
+  try {
+    const r = await api.post('/admin/spots/refresh')
+    ElMessage.success(`Spot 已刷新：POTA ${r.pota || 0}，PSK ${r.pskreporter || 0}`)
+  } finally {
+    spotRefreshing.value = false
+  }
+}
 
 async function uploadSiteAsset(field, file) {
   const raw = file?.raw || file
@@ -364,11 +383,15 @@ async function uploadSiteAsset(field, file) {
 
 async function loadSite() {
   siteForm.value = { ...siteForm.value, ...(await api.get('/admin/site-settings').catch(() => ({}))) }
+  const src = String(siteForm.value.spotSources || 'pota,pskreporter').toLowerCase()
+  spotPota.value = src.includes('pota')
+  spotPsk.value = src.includes('pskreporter')
 }
 
 async function saveSite() {
   siteSaving.value = true
   try {
+    siteForm.value.spotSources = [spotPota.value ? 'pota' : '', spotPsk.value ? 'pskreporter' : ''].filter(Boolean).join(',')
     await api.put('/admin/site-settings', siteForm.value)
     ElMessage.success('站点设置已保存')
   } finally {

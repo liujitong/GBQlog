@@ -83,15 +83,31 @@
         <div class="markdown-body" v-html="renderedMarkdown"></div>
       </section>
 
-      <section v-if="site.showSpots && spotList.length" class="home-custom panel panel-pad">
-        <h2>呼号 Spot</h2>
-        <div class="spot-list">
+      <section v-if="site.showSpots" class="home-custom panel panel-pad">
+        <div class="section-head">
+          <h2>呼号 Spot</h2>
+          <span class="muted">来自公开 Spot 网络的聚合，按呼号过滤</span>
+        </div>
+        <div v-if="spots.length" class="spot-table">
+          <div v-for="s in spots" :key="s.id" class="spot-row">
+            <el-tag size="small" effect="plain">{{ s.source }}</el-tag>
+            <span class="mono strong">{{ s.call }}</span>
+            <span class="mono">{{ s.mhz ? s.mhz + ' MHz' : '—' }}</span>
+            <span>{{ s.mode || '—' }}</span>
+            <span class="muted">by {{ s.spotter || '—' }}</span>
+            <span class="muted">{{ formatSpotTime(s.spottedAt) }}</span>
+            <span v-if="s.reference" class="mono muted">{{ s.reference }}</span>
+            <span v-if="s.comment" class="muted spot-comment">{{ s.comment }}</span>
+          </div>
+        </div>
+        <div v-else class="spot-list">
           <a v-for="c in spotList" :key="c" class="spot-item"
              :href="`https://hamalert.org/spot?callsign=${encodeURIComponent(c)}`"
              target="_blank" rel="noopener">
             <span class="mono">{{ c }}</span>
-            <span class="muted">HamAlert Spot 查询 →</span>
+            <span class="muted">暂无聚合数据，去 HamAlert 查询 →</span>
           </a>
+          <span v-if="!spotList.length" class="muted">在系统管理 → 站点设置中填写 Spot 呼号并刷新。</span>
         </div>
       </section>
 
@@ -104,7 +120,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { useRouter } from 'vue-router'
 import api from '@/api'
 import { useAuthStore } from '@/store/auth'
@@ -118,6 +136,9 @@ const loggedIn = ref(false)
 const books = ref([])
 const stats = ref({})
 const version = ref('')
+const spots = ref([])
+let spotTimer = null
+onBeforeUnmount(() => { if (spotTimer) clearInterval(spotTimer) })
 const site = ref({ name: 'GBQlog', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
 const loading = ref(true)
 
@@ -134,7 +155,9 @@ onMounted(async () => {
     stats.value = st || {}
     version.value = cfg?.version || ''
     site.value = { ...site.value, ...(siteCfg || {}) }
-    if (site.value.name) document.title = `${site.value.name} · ${site.value.title || ''}` 
+    if (site.value.name) document.title = `${site.value.name} · ${site.value.title || ''}`
+    await loadSpots()
+    spotTimer = setInterval(loadSpots, 60000) 
   } finally {
     loading.value = false
   }
@@ -143,17 +166,7 @@ onMounted(async () => {
 const spotList = computed(() => String(site.value.spotCallsigns || '')
   .split(/[,，\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))
 
-const renderedMarkdown = computed(() => {
-  let html = String(site.value.markdown || '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h2>$1</h2>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[(.+?)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/\n/g, '<br/>')
-  return html
-})
+const renderedMarkdown = computed(() => DOMPurify.sanitize(marked.parse(site.value.markdown || '')))
 
 function openQrz() {
   window.open(site.value.qrzUrl, '_blank', 'noopener')
@@ -364,4 +377,8 @@ function openBook(b) {
 .spot-list { display: flex; flex-wrap: wrap; gap: 10px; }
 .spot-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; text-decoration: none; color: inherit; }
 .spot-item:hover { border-color: #93c5fd; color: #2563eb; }
+
+.spot-table { display: flex; flex-direction: column; gap: 6px; }
+.spot-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+.spot-comment { flex: 1 1 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
