@@ -1,0 +1,319 @@
+<template>
+  <div class="home-page pub-wrap">
+    <div class="home-wrap">
+      <PublicLangBar />
+
+      <header class="home-nav">
+        <div class="brand">
+          <span class="brand-mark">G</span>
+          <div>
+            <b>GBQlog</b>
+            <span>Amateur Radio Logbook</span>
+          </div>
+        </div>
+        <div class="nav-actions">
+          <el-button link @click="$router.push('/public/log')">公开日志</el-button>
+          <el-button v-if="loggedIn" type="primary" @click="$router.push('/dashboard')">进入控制台</el-button>
+          <el-button v-else type="primary" @click="$router.push('/login')">登录</el-button>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <h1>业余无线电通联日志</h1>
+          <p>
+            记录每一通 QSO、管理 QSL 卡片与 LoTW 确认，支持 ADIF 导入导出、地图与统计分析。
+          </p>
+          <div class="hero-actions">
+            <el-button v-if="!loggedIn" type="primary" size="large" @click="$router.push('/login')">
+              登录 / 注册
+            </el-button>
+            <el-button v-else type="primary" size="large" @click="$router.push('/dashboard')">
+              进入控制台
+            </el-button>
+            <el-button size="large" @click="$router.push('/public/log')">浏览公开日志</el-button>
+          </div>
+        </div>
+        <div class="hero-mark">
+          <span class="mark-ring"></span>
+          <span class="mark-core">G</span>
+          <span class="mark-caption">QSO · QSL · LoTW</span>
+        </div>
+      </section>
+
+      <section class="home-stats">
+        <div class="stat">
+          <b>{{ stats.qsoTotal ?? '—' }}</b>
+          <span>通联记录</span>
+        </div>
+        <div class="stat">
+          <b>{{ stats.logbooks ?? books.length }}</b>
+          <span>日志簿</span>
+        </div>
+        <div class="stat">
+          <b>{{ stats.users ?? '—' }}</b>
+          <span>注册用户</span>
+        </div>
+        <div class="stat">
+          <b>{{ version || '—' }}</b>
+          <span>当前版本</span>
+        </div>
+      </section>
+
+      <section class="logbooks">
+        <div class="section-head">
+          <h2>公开日志簿</h2>
+          <span class="muted">无需登录即可浏览</span>
+        </div>
+
+        <el-skeleton v-if="loading" :rows="3" animated />
+        <el-empty v-else-if="!books.length" description="还没有公开的日志簿" />
+        <div v-else class="book-grid">
+          <div v-for="b in books" :key="b.id" class="book-card" @click="openBook(b)">
+            <div class="book-title">{{ b.name }}</div>
+            <div class="book-count">{{ b.qsoCount || 0 }} 条通联</div>
+            <div class="book-link">查看公开日志 →</div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="home-foot">
+        <span>GBQlog · 业余无线电通联日志管理系统</span>
+        <span class="mono">v{{ version || '—' }}</span>
+      </footer>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import api from '@/api'
+import { useAuthStore } from '@/store/auth'
+import PublicLangBar from '@/components/PublicLangBar.vue'
+import { usePublicLang } from '@/composables/usePublicLang'
+
+usePublicLang()
+const router = useRouter()
+const auth = useAuthStore()
+const loggedIn = ref(false)
+const books = ref([])
+const stats = ref({})
+const version = ref('')
+const loading = ref(true)
+
+onMounted(async () => {
+  loggedIn.value = auth.isLoggedIn
+  try {
+    const [list, st, cfg] = await Promise.all([
+      api.get('/public/logbooks').catch(() => []),
+      api.get('/meta/stats').catch(() => ({})),
+      api.get('/meta/config').catch(() => ({}))
+    ])
+    books.value = Array.isArray(list) ? list : []
+    stats.value = st || {}
+    version.value = cfg?.version || ''
+  } finally {
+    loading.value = false
+  }
+})
+
+function openBook(b) {
+  router.push(`/public/log/${b.id}`)
+}
+</script>
+
+<style scoped>
+.home-page {
+  min-height: 100vh;
+  background: radial-gradient(1200px 600px at 50% -10%, #dbeafe 0%, #f8fafc 55%, #f1f5f9 100%);
+  color: #0f172a;
+}
+.home-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 18px 24px 40px;
+}
+.home-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0 24px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 20px;
+  background: linear-gradient(145deg, #2563eb, #0ea5e9);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+}
+.brand b {
+  display: block;
+  font-size: 18px;
+}
+.brand span {
+  font-size: 11px;
+  color: #64748b;
+}
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 30px;
+  align-items: center;
+  padding: 46px 34px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0e7490 100%);
+  color: #fff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+}
+.hero-copy h1 {
+  margin: 0 0 12px;
+  font-size: 36px;
+  letter-spacing: 1px;
+}
+.hero-copy p {
+  margin: 0 0 20px;
+  color: #cbd5e1;
+  line-height: 1.7;
+  max-width: 560px;
+}
+.hero-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hero-mark {
+  position: relative;
+  height: 220px;
+  display: grid;
+  place-items: center;
+}
+.mark-ring {
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  animation: spin 24s linear infinite;
+}
+.mark-core {
+  width: 110px;
+  height: 110px;
+  border-radius: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 52px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+}
+.mark-caption {
+  position: absolute;
+  bottom: 0;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #93c5fd;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 26px;
+}
+.stat {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+.stat b {
+  font-size: 22px;
+  color: #1e3a8a;
+}
+.stat span {
+  font-size: 12px;
+  color: #64748b;
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.section-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.book-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.book-card:hover {
+  transform: translateY(-2px);
+  border-color: #93c5fd;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+}
+.book-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  word-break: break-all;
+}
+.book-count {
+  color: #64748b;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.book-link {
+  color: #2563eb;
+  font-size: 12px;
+}
+.home-foot {
+  display: flex;
+  justify-content: space-between;
+  color: #94a3b8;
+  font-size: 12px;
+  margin-top: 34px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+}
+@media (max-width: 760px) {
+  .hero { grid-template-columns: 1fr; padding: 34px 22px; }
+  .hero-mark { display: none; }
+  .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-wrap { padding: 12px 14px 30px; }
+}
+</style>

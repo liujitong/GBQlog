@@ -4,6 +4,12 @@ import api from '@/api'
 
 const routes = [
   {
+    path: '/',
+    name: 'home',
+    component: () => import('@/views/HomeView.vue'),
+    meta: { public: true, title: '主页' }
+  },
+  {
     path: '/setup',
     name: 'setup',
     component: () => import('@/views/SetupView.vue'),
@@ -45,7 +51,6 @@ const routes = [
     path: '/',
     component: () => import('@/layouts/AppLayout.vue'),
     children: [
-      { path: '', redirect: '/dashboard' },
       {
         path: 'dashboard',
         name: 'dashboard',

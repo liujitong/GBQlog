@@ -7,8 +7,7 @@
         <div>
           <h1>公开通联日志</h1>
           <p class="muted">
-            无需登录即可查看台站公开的通联记录。这里只展示呼号、时间、波段、模式等通联要素，
-            不含邮箱、地址、备注等私人信息。
+            无需登录即可查看日志簿公开的通联记录，只展示通联要素与 QSL 卡收发状态。
           </p>
         </div>
       </div>
@@ -18,8 +17,8 @@
       </div>
 
       <div v-else-if="!books.length" class="pub-body center">
-        <el-empty description="该台站暂未公开任何日志簿" />
-        <p class="muted center-text">如果这是你的台站，请到「日志簿」把可见性改为「公开」。</p>
+        <el-empty description="暂无公开日志簿" />
+        <p class="muted center-text">如果这是你的日志簿，请到「日志簿」把可见性改为「公开」。</p>
       </div>
 
       <div v-else class="pub-body">
@@ -52,10 +51,7 @@
         </div>
 
         <div class="book-meta">
-          <span class="mono call">{{ book?.stationCallsign || '—' }}</span>
-          <span class="muted">{{ book?.name }}</span>
-          <span v-if="book?.grid" class="muted mono">· {{ book.grid }}</span>
-          <span v-if="book?.description" class="muted">· {{ book.description }}</span>
+          <span class="book-name">{{ book?.name || '—' }}</span>
         </div>
 
         <el-table :data="rows" v-loading="loadingRows" size="small" class="pub-table">
@@ -80,6 +76,15 @@
             </template>
           </el-table-column>
           <el-table-column prop="grid" label="网格" width="100" />
+          <el-table-column label="发卡" width="86">
+            <template #default="{ row }">{{ qslSentText(row.qslSent) }}</template>
+          </el-table-column>
+          <el-table-column label="收卡" width="86">
+            <template #default="{ row }">{{ qslRcvdText(row.qslRcvd) }}</template>
+          </el-table-column>
+          <el-table-column label="签收" width="80">
+            <template #default="{ row }">{{ row.signed ? '已签收' : '—' }}</template>
+          </el-table-column>
           <el-table-column label="确认" width="90">
             <template #default="{ row }">
               <el-tag v-if="row.confirmed" type="success" size="small" effect="plain">已确认</el-tag>
@@ -139,11 +144,16 @@ const modeOptions = ['CW', 'SSB', 'FM', 'AM', 'RTTY', 'FT8', 'FT4', 'PSK31', 'JS
 const currentId = ref(null)
 const book = computed(() => books.value.find((b) => b.id === currentId.value) || null)
 
+const QSL_SENT = { Y: '已寄出', N: '未寄出', R: '已请求', Q: '已排队', I: '无需寄出' }
+const QSL_RCVD = { Y: '已收到', N: '未收到', R: '已索卡' }
+const qslSentText = (v) => QSL_SENT[v] || (v ? v : '—')
+const qslRcvdText = (v) => QSL_RCVD[v] || (v ? v : '—')
+
 const stationLine = computed(() => {
   const b = book.value
   const credit = '© 2026 GBQlog contributors'
   if (!b) return 'GBQlog · 业余无线电通联日志 · ' + credit
-  return (b.callsign || b.name || '') + ' · ' + credit
+  return (b.name || '') + ' · ' + credit
 })
 
 async function loadBooks() {

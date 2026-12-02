@@ -50,7 +50,8 @@ public class PublicLogService {
     private static final String[] SAFE_COLUMNS = {
             "id", "callsign", "country", "band", "mode", "submode",
             "qso_time_utc", "rst_sent", "rst_recv", "grid",
-            "qsl_rcvd", "lotw_rcvd", "eqsl_rcvd", "confirmed_at", "station_callsign"
+            "qsl_sent", "qsl_sent_via", "qsl_rcvd", "qsl_rcvd_via",
+            "lotw_rcvd", "eqsl_rcvd", "confirmed_at", "signed_at", "station_callsign"
     };
 
     private static final Pattern EMAIL = Pattern.compile("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$");
@@ -138,6 +139,12 @@ public class PublicLogService {
             m.put("grid", nvl(r.get("grid")));
             m.put("stationCallsign", nvl(r.get("station_callsign")));
             m.put("confirmed", published != null || byCard || byLotw || byEqsl);
+            // 公开页的纸质卡收发/签收状态（不含地址、备注等私人信息）
+            m.put("qslSent", nvl(r.get("qsl_sent")));
+            m.put("qslRcvd", nvl(r.get("qsl_rcvd")));
+            m.put("qslSentVia", nvl(r.get("qsl_sent_via")));
+            m.put("qslRcvdVia", nvl(r.get("qsl_rcvd_via")));
+            m.put("signed", r.get("signed_at") != null);
             rows.add(m);
         }
 

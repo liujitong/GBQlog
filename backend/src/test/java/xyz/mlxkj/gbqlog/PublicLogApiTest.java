@@ -50,7 +50,8 @@ class PublicLogApiTest {
     /** 公开列表允许出现的字段，多一个都算泄露 */
     private static final Set<String> SAFE_KEYS = Set.of(
             "id", "callsign", "country", "countryZh", "countryEn", "flag", "flagIso2", "band", "mode", "submode",
-            "qsoTimeUtc", "rstSent", "rstRecv", "grid", "stationCallsign", "confirmed");
+            "qsoTimeUtc", "rstSent", "rstRecv", "grid", "stationCallsign", "confirmed",
+            "qslSent", "qslRcvd", "qslSentVia", "qslRcvdVia", "signed");
 
     @Autowired
     private TestRestTemplate rest;

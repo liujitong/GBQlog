@@ -1,8 +1,9 @@
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { PUBLIC_LANGUAGES, PUBLIC_MESSAGES } from '@/i18n/publicDict'
+import i18n from '@/i18n'
 
 const STORAGE_KEY = 'gbq_public_locale'
-const lang = { value: localStorage.getItem(STORAGE_KEY) || 'zh-CN' }
+const lang = ref(localStorage.getItem(STORAGE_KEY) || 'zh-CN')
 
 const NORMALIZED = {}
 for (const [code, dict] of Object.entries(PUBLIC_MESSAGES)) {
@@ -64,6 +65,9 @@ function translateNode(root) {
 function apply() {
   for (const el of document.querySelectorAll('.pub-wrap')) translateNode(el)
   document.documentElement.lang = lang.value
+  // 让 CountryTag 等组件也切换语言：非中文统一用英文实体名
+  const global = lang.value === 'zh-CN' || lang.value === 'zh-TW' ? 'zh-CN' : 'en'
+  if (i18n.global.locale.value !== global) i18n.global.locale.value = global
 }
 
 export function usePublicLang() {
