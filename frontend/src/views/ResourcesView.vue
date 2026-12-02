@@ -202,7 +202,7 @@
         </el-form-item>
         <div class="grid-2">
           <el-form-item label="省 / 州">
-            <el-input v-model="stationForm.state" placeholder="如 江西（参与 LoTW 签名）" />
+            <el-input v-model="stationForm.state" placeholder="如 江西" />
           </el-form-item>
           <el-form-item label="IOTA">
             <el-input v-model="stationForm.iota" class="mono" placeholder="如 AS-131（可选）" />

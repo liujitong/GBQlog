@@ -100,10 +100,7 @@
 
           <el-tab-pane label="接口令牌" name="token">
             <p class="muted hint">
-              一把密钥同时可用于本系统的原生接口和 <strong>Wavelog 兼容接口</strong>：
-              WLGate、WSJT-X / JTDX 的 Wavelog 上传插件、N1MM 等第三方工具不必改代码，
-              把「服务器地址 + API 密钥」换成下面这两个地址即可导入导出。
-              密钥只在创建时显示一次。
+              用于 Wavelog 兼容接口及外部工具连接；密钥只在创建时显示一次。
             </p>
 
             <div class="endpoint-box">

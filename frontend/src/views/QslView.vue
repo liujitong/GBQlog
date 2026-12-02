@@ -10,6 +10,7 @@
       </div>
       <div class="toolbar">
         <el-button :icon="Refresh" @click="load">刷新</el-button>
+        <el-button :icon="Picture" @click="openImageManager">卡片图片</el-button>
         <el-button type="primary" :icon="Plus" :disabled="!canWrite" @click="openCreate">新建卡片</el-button>
       </div>
     </div>
@@ -313,8 +314,17 @@
         <el-form-item label="名称">
           <el-input v-model="imageForm.name" placeholder="缺省同编号" />
         </el-form-item>
+        <el-form-item label="本地图片">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                       :on-change="onPickImageFile">
+              <el-button :loading="uploadingImage">选择本地图片</el-button>
+            </el-upload>
+            <span class="muted small">{{ uploadingImage ? '上传中…' : '上传后自动填入下方地址' }}</span>
+          </div>
+        </el-form-item>
         <el-form-item label="图片地址" required>
-          <el-input v-model="imageForm.imageUrl" placeholder="https://..." />
+          <el-input v-model="imageForm.imageUrl" placeholder="上传后自动填入，也可直接填 URL" />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="imageForm.note" type="textarea" :rows="2" />
@@ -430,6 +440,7 @@ const imageKeyword = ref('')
 const imageManagerVisible = ref(false)
 const imageFormVisible = ref(false)
 const savingImage = ref(false)
+const uploadingImage = ref(false)
 const imageForm = reactive({ id: null, code: '', name: '', imageUrl: '', note: '' })
 const selectedImageUrl = computed(() => {
   const img = qslImages.value.find((i) => i.code === form.imageCode)

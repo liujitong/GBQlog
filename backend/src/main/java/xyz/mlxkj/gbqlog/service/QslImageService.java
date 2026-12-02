@@ -2,14 +2,21 @@ package xyz.mlxkj.gbqlog.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.domain.entity.QslImage;
 import xyz.mlxkj.gbqlog.mapper.QslImageMapper;
 import xyz.mlxkj.gbqlog.util.Texts;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
+import java.util.UUID;
 import java.util.Locale;
 
 /** QSL 卡片图片库：按编号管理卡面图，寄卡时选编号即可复用。 */
@@ -18,6 +25,10 @@ import java.util.Locale;
 public class QslImageService {
 
     private final QslImageMapper mapper;
+
+    /** 本地上传目录：容器内默认 /app/uploads，可通过 GBQLOG_UPLOAD_DIR 覆盖 */
+    @Value("${gbqlog.upload-dir:/app/uploads}")
+    private String uploadDir;
 
     public List<QslImage> list(String keyword) {
         var w = Wrappers.<QslImage>lambdaQuery();
@@ -36,6 +47,36 @@ public class QslImageService {
         }
         return mapper.selectOne(Wrappers.<QslImage>lambdaQuery()
                 .eq(QslImage::getCode, code.trim()).last("LIMIT 1"));
+    }
+
+    /** 保存本地图片，返回可访问的 URL（文件名随机，仅本系统使用）。 */
+    public String saveUpload(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException(400, "请选择要上传的图片");
+        }
+        String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
+        if (!contentType.startsWith("image/")) {
+            throw new BizException(400, "只允许上传图片文件");
+        }
+        if (file.getSize() > 5 * 1024 * 1024) {
+            throw new BizException(400, "图片不能超过 5MB");
+        }
+        String ext = switch (contentType) {
+            case "image/png" -> ".png";
+            case "image/jpeg", "image/jpg" -> ".jpg";
+            case "image/webp" -> ".webp";
+            case "image/gif" -> ".gif";
+            default -> ".img";
+        };
+        String name = UUID.randomUUID().toString().replace("-", "") + ext;
+        try {
+            Path dir = Paths.get(uploadDir, "qsl");
+            Files.createDirectories(dir);
+            file.transferTo(dir.resolve(name).toFile());
+        } catch (IOException e) {
+            throw new BizException(500, "图片保存失败：" + e.getMessage());
+        }
+        return "/api/public/qsl-image/" + name;
     }
 
     @Transactional

@@ -77,7 +77,7 @@
           </el-tab-pane>
         </el-tabs>
 
-        <p class="hint">忘记密码请联系系统管理员重置。首次部署默认管理员 admin / admin123，请立即修改。</p>
+        <p class="hint">忘记密码请联系系统管理员重置。</p>
       </div>
     </section>
   </div>

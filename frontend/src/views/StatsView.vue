@@ -57,7 +57,7 @@
       <div class="stat-card accent">
         <div class="stat-label">DXCC 实体</div>
         <div class="stat-value">{{ stats.dxccCount ?? 0 }}</div>
-        <div class="stat-hint">按 DXCC 实体去重（中国大陆统一 China 318）</div>
+        <div class="stat-hint">按 DXCC 实体去重</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">已确认</div>

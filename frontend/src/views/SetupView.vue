@@ -107,9 +107,7 @@
       <!-- 第四步：数据 -->
       <section v-else-if="step === 3" class="step-body">
         <el-alert type="info" :closable="false" show-icon class="hint">
-          <p>要不要把历史通联搬进来？支持两种文件：</p>
-          <p>· <b>GBQlog 交付数据包</b>（<code>gbqlog-&lt;版本&gt;-data-*.sql</code>，仅数据脚本）——直接导入；</p>
-          <p>· <b>老版本完整 mysqldump</b>——自动只取业务表数据，跳过建表与旧账号。</p>
+          <p>要不要把历史通联搬进来？支持 GBQlog 数据包或老版本数据库备份文件。</p>
           <p class="hint-sub">导入会覆盖日志簿、通联、台站等业务数据；管理员与操作员账户不受影响。</p>
         </el-alert>
         <el-radio-group v-model="dataMode" class="mode-group">

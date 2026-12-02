@@ -14,9 +14,7 @@
       <el-button size="small" @click="coordToGrid">坐标 → 网格</el-button>
       <el-button v-if="showLocate" size="small" :loading="locating" @click="useCurrent">使用当前位置</el-button>
     </div>
-    <p class="geo-hint muted small">
-      网格与经纬度可互相换算；网格取方格中心，6 位精度约 5–10 km。
-    </p>
+    <p class="geo-hint muted small">网格与经纬度可互相换算。</p>
   </div>
 </template>
 

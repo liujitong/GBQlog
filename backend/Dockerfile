@@ -45,7 +45,7 @@ COPY --from=build /build/app.jar /app/app.jar
 
 # 非 root 运行
 RUN addgroup -S gbqlog && adduser -S -G gbqlog gbqlog && \
-    mkdir -p /app/logs && chown -R gbqlog:gbqlog /app
+    mkdir -p /app/logs /app/uploads && chown -R gbqlog:gbqlog /app
 USER gbqlog
 
 EXPOSE 8080

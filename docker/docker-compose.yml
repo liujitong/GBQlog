@@ -38,7 +38,7 @@ services:
       args:
         # 国内/内网可设 MAVEN_MIRROR=https://maven.aliyun.com/repository/public
         MAVEN_MIRROR: ${MAVEN_MIRROR:-}
-    image: gbqlog/server:${GBQLOG_VERSION:-1.27.1}
+    image: gbqlog/server:${GBQLOG_VERSION:-1.28.0}
     # 只在内网暴露 8080，不映射到宿主机；外部只能经 frontend(nginx) 访问
     expose:
       - "8080"
@@ -72,6 +72,7 @@ services:
       GBQLOG_ADMIN_EMAIL: ${GBQLOG_ADMIN_EMAIL:-admin@gbqlog.local}
       GBQLOG_ADMIN_RESET_PASSWORD: ${GBQLOG_ADMIN_RESET_PASSWORD:-false}
       GBQLOG_CORS_ORIGINS: ${GBQLOG_CORS_ORIGINS:-http://localhost:8088,http://localhost:5173}
+      GBQLOG_UPLOAD_DIR: /app/uploads
       # LoTW 私钥/密码加密口令（更换后需重新导入证书）
       GBQLOG_LOTW_SECRET: ${GBQLOG_LOTW_SECRET:-GBQlog-Change-This-Lotw-Secret-0123456789}
       # 腾讯位置服务浏览器端密钥（可选）。留空则统计页只展示矢量分布表，不加载任何底图。
@@ -88,6 +89,7 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - backend-logs:/app/logs
+      - backend-uploads:/app/uploads
     networks:
       - gbqlog
 
@@ -98,7 +100,7 @@ services:
       args:
         # 国内/内网可设 NPM_REGISTRY=https://registry.npmmirror.com
         NPM_REGISTRY: ${NPM_REGISTRY:-}
-    image: gbqlog/web:${GBQLOG_VERSION:-1.27.1}
+    image: gbqlog/web:${GBQLOG_VERSION:-1.28.0}
     container_name: gbqlog-web
     restart: unless-stopped
     depends_on:
@@ -115,6 +117,8 @@ volumes:
     name: gbqlog-mysql-data
   backend-logs:
     name: gbqlog-backend-logs
+  backend-uploads:
+    name: gbqlog-backend-uploads
 
 networks:
   gbqlog:

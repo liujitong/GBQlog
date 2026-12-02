@@ -22,12 +22,12 @@
       <div class="stat-card">
         <div class="stat-label">已上传</div>
         <div class="stat-value">{{ status.sent ?? '—' }}</div>
-        <div class="stat-hint">已成功提交，等待对方确认</div>
+        <div class="stat-hint">等待对方确认</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">已确认</div>
         <div class="stat-value">{{ status.confirmed ?? '—' }}</div>
-        <div class="stat-hint">对方已在 LoTW 确认（LoTW QSL）</div>
+        <div class="stat-hint">对方已确认</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">证书</div>

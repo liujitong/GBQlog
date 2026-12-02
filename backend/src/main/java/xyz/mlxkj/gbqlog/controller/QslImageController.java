@@ -2,7 +2,9 @@ package xyz.mlxkj.gbqlog.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.domain.entity.QslImage;
 import xyz.mlxkj.gbqlog.service.QslImageService;
@@ -26,6 +28,13 @@ public class QslImageController {
     @GetMapping("/by-code/{code}")
     public ApiResponse<QslImage> byCode(@PathVariable String code) {
         return ApiResponse.ok(service.byCode(code));
+    }
+
+    /** 上传本地图片，返回可访问 URL；再由前端保存为图片记录。 */
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('SYSTEM_ADMIN')")
+    public ApiResponse<String> upload(@RequestParam("file") MultipartFile file) {
+        return ApiResponse.ok(service.saveUpload(file));
     }
 
     @PostMapping
