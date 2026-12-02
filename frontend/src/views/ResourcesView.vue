@@ -21,9 +21,6 @@
             <el-table-column label="使用呼号" width="160">
               <template #default="{ row }">
                 <span class="mono strong">{{ row.callsign }}</span>
-                <el-tag v-if="row.callsignPrefix || row.callsignSuffix" size="small" effect="plain" class="affix-tag">
-                  本体 {{ row.baseCallsign || row.callsign }}
-                </el-tag>
               </template>
             </el-table-column>
             <el-table-column prop="name" label="台站名称" min-width="160" show-overflow-tooltip />

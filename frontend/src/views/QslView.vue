@@ -223,17 +223,21 @@
           <el-input v-model="form.contactCallsign" class="mono" placeholder="未关联 QSO 时手工填写" />
         </el-form-item>
         <div class="grid-2">
-          <el-form-item label="邮寄方式">
+          <el-form-item :label="form.direction === 'IN' ? '收卡方式' : '寄卡方式'">
+            <el-select v-model="form.qslVia" clearable placeholder="请选择" style="width: 100%"
+                       @change="onViaChange">
+              <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="isDirect" label="邮寄方式" required>
             <el-select v-model="form.mailWay" filterable style="width: 100%">
               <el-option v-for="w in MAIL_WAYS" :key="w.value" :label="w.label" :value="w.value" />
             </el-select>
           </el-form-item>
-          <el-form-item :label="form.direction === 'IN' ? '收卡方式' : '寄卡方式'">
-            <el-select v-model="form.qslVia" clearable placeholder="请选择" style="width: 100%">
-              <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
-            </el-select>
-          </el-form-item>
         </div>
+        <p v-if="!isDirect && form.qslVia" class="muted small" style="margin: -6px 0 8px">
+          只有「直邮」需要选择邮寄方式。
+        </p>
 
         <el-form-item v-if="isRegistered || isCourier" :label="isCourier ? '运单号' : '邮件号'" required>
           <el-input v-model="form.mailNo" class="mono"
@@ -473,12 +477,12 @@ const IN_STATUS = [
 const MAIL_WAYS = [
   { label: '中国邮政平信', value: 'CN_POST_ORDINARY' },
   { label: '中国邮政挂号信', value: 'CN_POST_REGISTERED' },
-  { label: '其他快递', value: 'COURIER' }
+  { label: '其他快递', value: 'COURIER' },
+  { label: '面交', value: 'HAND' }
 ]
 const QSL_VIAS = [
   { label: '卡片局', value: 'B' },
   { label: '直邮', value: 'D' },
-  { label: '面交', value: 'H' },
   { label: '电子', value: 'E' },
   { label: '管理员', value: 'M' }
 ]
@@ -492,9 +496,18 @@ const MAIL_WAY_TYPE = {
 }
 const mailWayText = (v) => (v ? (MAIL_WAY_TEXT[MAIL_ALIAS[v] || v] || MAIL_LEGACY_TEXT[MAIL_ALIAS[v] || v] || v) : '—')
 const mailWayType = (v) => MAIL_WAY_TYPE[MAIL_ALIAS[v] || v] || 'info'
-const isRegistered = computed(() => (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'CN_POST_REGISTERED')
-const isCourier = computed(() => (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'COURIER')
-const isHand = computed(() => form.qslVia === 'H')
+const isRegistered = computed(() => isDirect.value && (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'CN_POST_REGISTERED')
+const isCourier = computed(() => isDirect.value && (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'COURIER')
+const isDirect = computed(() => form.qslVia === 'D')
+const isHand = computed(() => form.mailWay === 'HAND')
+function onViaChange(v) {
+  if (v !== 'D') {
+    form.mailWay = null
+    form.mailNo = ''
+  } else if (!form.mailWay) {
+    form.mailWay = 'CN_POST_ORDINARY'
+  }
+}
 
 const statusOptions = computed(() => (filters.direction === 'IN' ? IN_STATUS : OUT_STATUS))
 const formStatusOptions = computed(() => (form.direction === 'IN' ? IN_STATUS : OUT_STATUS))
@@ -540,7 +553,7 @@ function blankForm() {
   return {
     id: null, qsoId: null, direction: 'OUT', status: 'PENDING', contactCallsign: '',
     mailWay: 'CN_POST_ORDINARY', mailNo: '', trackingNo: '', imageCode: '', imageUrl: '', note: '',
-    qslVia: ''
+    qslVia: 'D'
   }
 }
 
@@ -747,11 +760,14 @@ async function openEdit(row) {
   })
   // 兼容历史：旧「卡片局 / 面交」曾被写在 mailWay 里
   if (row.mailWay === 'BUREAU') {
-    form.mailWay = 'CN_POST_ORDINARY'
-    form.qslVia = form.qslVia || 'B'
+    form.qslVia = 'B'
+    form.mailWay = null
   } else if (row.mailWay === 'HAND') {
+    form.qslVia = 'D'
+    form.mailWay = 'HAND'
+  } else if (row.mailWay === 'DIRECT') {
+    form.qslVia = 'D'
     form.mailWay = 'CN_POST_ORDINARY'
-    form.qslVia = 'H'
   }
   qsoOptions.value = []
   if (row.qsoId) {

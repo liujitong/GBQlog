@@ -361,6 +361,13 @@ public class QslService {
      * 挂号信必须有邮件号；快递必须有运单号；平信/卡片局/电子/面交一律不填单号。
      */
     private void applyMail(QslCard card, String rawWay, String mailNo, String trackingNo) {
+        // 只有直邮才需要邮寄方式；卡片局/电子/管理员/面交（走直邮）之外的场景允许为空
+        if (rawWay == null || rawWay.isBlank()) {
+            card.setMailWay(null);
+            card.setMailNo(null);
+            card.setTrackingNo(null);
+            return;
+        }
         String way = normalizeMailWay(rawWay);
         card.setMailWay(way);
         switch (way) {
