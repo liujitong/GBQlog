@@ -50,6 +50,11 @@ public class Station {
     private String state;
     /** IOTA 编号（如 AS-131） */
     private String iota;
+    /** POTA 激活编号，如 CN-0954；使用该台站的 QSO 自动继承 */
+    private String potaRef;
+
+    public String getPotaRef() { return potaRef; }
+    public void setPotaRef(String potaRef) { this.potaRef = potaRef; }
     private String note;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;

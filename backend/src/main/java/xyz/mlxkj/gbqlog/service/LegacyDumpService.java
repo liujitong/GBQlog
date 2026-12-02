@@ -72,6 +72,9 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class LegacyDumpService {
 
+    @org.springframework.beans.factory.annotation.Value("${gbqlog.legacy-import.enforce-guard:true}")
+    private boolean enforceLegacyGuard;
+
     private static final long MAX_BYTES = 64L * 1024 * 1024;
 
     private static final Pattern INSERT = Pattern.compile(
@@ -144,6 +147,10 @@ public class LegacyDumpService {
             throw new BizException(403, "呼号 " + base + " 不属于当前账号");
         }
 
+        // 老版本整库导入只在初始化空库阶段允许；已有日志簿后只能走新版本数据脚本 / ADIF
+        if (enforceLegacyGuard && qsoMapper.selectCount(null) > 0) {
+            throw new BizException(400, "老版本整库导入仅限初始化空库；已有通联数据请使用新版本数据脚本或 ADIF 导入");
+        }
         Map<String, List<String[]>> tables = parseTables(text);
         List<String[]> stations = rows(tables, "station");
         List<String[]> logs = rows(tables, "log");
@@ -196,6 +203,9 @@ public class LegacyDumpService {
             }
             st.setQth(st.getName());
             st.setNote(note);
+            // 老库把 POTA 编号写在台站备注里（如 CN-0954）；识别后作为台站 POTA 属性
+            String potaRef = findPotaRef(note);
+            st.setPotaRef(potaRef);
             st.setState(null);
             // 台站也要回填 DXCC/CQ/ITU：地图台站标记与资源页的旗帜都靠它
             DxccService.DxccInfo info = dxccService.resolve(full);
@@ -228,19 +238,6 @@ public class LegacyDumpService {
         }
 
         // ---- 设备 / 频率预设 ----
-        for (String[] r : rows(tables, "device")) {
-            if (r.length < 2) {
-                continue;
-            }
-            Device d = new Device();
-            d.setOwnerUserId(bound.getUserId());
-            d.setDno(clean(r[0]));
-            d.setName(clean(r[1]));
-            d.setSerialNo(clean(r.length > 2 ? r[2] : null));
-            d.setCreatedAt(Times.now());
-            d.setUpdatedAt(Times.now());
-            deviceMapper.insert(d);
-        }
         Map<String, BigDecimal[]> presets = new HashMap<>();
         for (String[] r : rows(tables, "freq")) {
             if (r.length < 2) {
@@ -278,10 +275,18 @@ public class LegacyDumpService {
         // ---- 通联 ----
         Map<String, Long> qsoIdByOldLog = new HashMap<>();
         int imported = 0;
-        Map<String, String> deviceByDno = new HashMap<>();
+        Map<String, Device> deviceByDno = new HashMap<>();
         for (String[] r : rows(tables, "device")) {
             if (r.length >= 2) {
-                deviceByDno.put(clean(r[0]), clean(r[1]));
+                Device dev = new Device();
+            dev.setOwnerUserId(bound.getUserId());
+            dev.setDno(clean(r[0]));
+            dev.setName(clean(r[1]));
+            dev.setSerialNo(clean(r.length > 2 ? r[2] : null));
+            dev.setCreatedAt(Times.now());
+            dev.setUpdatedAt(Times.now());
+            deviceMapper.insert(dev);
+            deviceByDno.put(clean(r[0]), dev);
             }
         }
         for (String[] r : logs) {
@@ -391,13 +396,17 @@ public class LegacyDumpService {
                 q.setRemark(remark);
             }
             String dno = clean(r[4]);
-            String rig = deviceByDno.get(dno);
-            if (rig != null) {
-                q.setRig(rig);
+            Device dev = deviceByDno.get(dno);
+            if (dev != null) {
+                q.setDeviceId(dev.getId());
+                q.setRig(dev.getName());
             }
             q.setAntenna(clean(r[5]));
             q.setStationCallsign(st.getCallsign());
             q.setStationId(st.getId());
+            if (st.getPotaRef() != null) {
+                q.setPotaRef(st.getPotaRef());
+            }
             q.setLogbookId(lb.getId());
             q.setOperatorUserId(bound.getUserId());
             q.setOperatorCallsign(st.getCallsign());
@@ -673,6 +682,17 @@ public class LegacyDumpService {
     }
 
     /** "5W" / "5" / "100W" → 5 / 5 / 100；"N/A" 等返回 null。 */
+    private static final java.util.regex.Pattern POTA_REF =
+            java.util.regex.Pattern.compile("([A-Z]{2}-\\d{3,5})");
+
+    private static String findPotaRef(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        java.util.regex.Matcher m = POTA_REF.matcher(text.toUpperCase(java.util.Locale.ROOT));
+        return m.find() ? m.group(1) : null;
+    }
+
     private static BigDecimal parsePower(String s) {
         if (s == null) {
             return null;

@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "gbqlog.admin.username=admin",
                 "gbqlog.admin.password=admin123",
                 "gbqlog.admin.email=admin@gbqlog.test",
+                "gbqlog.legacy-import.enforce-guard=false",
                 "logging.level.xyz.mlxkj.gbqlog=WARN"
         }
 )

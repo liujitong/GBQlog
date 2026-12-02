@@ -34,6 +34,30 @@
     </div>
 
     <el-tabs v-model="tab" class="admin-tabs">
+      <el-tab-pane label="站点设置" name="site">
+        <div class="panel panel-pad">
+          <el-form :model="siteForm" label-width="110px" style="max-width: 760px">
+            <el-form-item label="站点名称"><el-input v-model="siteForm.name" placeholder="GBQlog" /></el-form-item>
+            <el-form-item label="首页标题"><el-input v-model="siteForm.title" /></el-form-item>
+            <el-form-item label="首页标语"><el-input v-model="siteForm.subtitle" type="textarea" :rows="2" /></el-form-item>
+            <el-form-item label="站点图标 URL"><el-input v-model="siteForm.icon" placeholder="https://.../icon.png" /></el-form-item>
+            <el-form-item label="首页背景图"><el-input v-model="siteForm.background" placeholder="https://.../bg.jpg" /></el-form-item>
+            <el-form-item label="自定义 Markdown"><el-input v-model="siteForm.markdown" type="textarea" :rows="5" placeholder="可写 QQ 群、团队介绍、活动信息等" /></el-form-item>
+            <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/BG2GBQ" /></el-form-item>
+            <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 BG2GBQ" /></el-form-item>
+            <el-form-item label="显示选项">
+              <el-checkbox v-model="siteForm.showPublicLogs">公开日志簿</el-checkbox>
+              <el-checkbox v-model="siteForm.showStats">统计</el-checkbox>
+              <el-checkbox v-model="siteForm.showQrz">QRZ</el-checkbox>
+              <el-checkbox v-model="siteForm.showSpots">Spot</el-checkbox>
+              <el-checkbox v-model="siteForm.showMarkdown">自定义内容</el-checkbox>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="siteSaving" @click="saveSite">保存站点设置</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </el-tab-pane>
       <el-tab-pane label="数据更新" name="refdata">
         <div class="panel panel-pad">
           <h3 class="section-title">DXCC 实体</h3>
@@ -188,52 +212,6 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="DXCC 数据" name="dxcc">
-        <div class="panel panel-pad">
-          <div class="dxcc-grid">
-            <div class="dxcc-item">
-              <div class="stat-label">DXCC 实体</div>
-              <div class="stat-value">{{ dxcc.entityCount ?? '—' }}</div>
-            </div>
-            <div class="dxcc-item">
-              <div class="stat-label">前缀条目</div>
-              <div class="stat-value">{{ dxcc.prefixCount ?? '—' }}</div>
-            </div>
-            <div class="dxcc-item">
-              <div class="stat-label">上次检查</div>
-              <div class="stat-value small-value">{{ dxcc.checked_at ? utcToLocal(dxcc.checked_at) : '尚未检查' }}</div>
-            </div>
-            <div class="dxcc-item">
-              <div class="stat-label">上次更新</div>
-              <div class="stat-value small-value">{{ dxcc.updated_at ? utcToLocal(dxcc.updated_at) : '从未自动更新' }}</div>
-            </div>
-          </div>
-
-          <el-descriptions :column="1" border size="small" style="margin-bottom: 14px">
-            <el-descriptions-item label="数据源">
-              <span class="mono small-value">{{ dxcc.sourceUrl || '—' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="自动更新">
-              <el-tag :type="dxcc.autoUpdate ? 'success' : 'info'" size="small" effect="plain">
-                {{ dxcc.autoUpdate ? '已开启（每周一 04:30 UTC）' : '已关闭' }}
-              </el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="最近结果">
-              <el-tag :type="dxccTagType" size="small" effect="plain">{{ dxcc.status || '尚未检查' }}</el-tag>
-              <span class="muted" style="margin-left: 8px">{{ dxcc.message || '' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="缓存标识">
-              <span class="muted mono small-value">{{ dxcc.etag || '无' }}</span>
-            </el-descriptions-item>
-          </el-descriptions>
-
-          <div class="toolbar">
-            <el-button :icon="Refresh" :loading="dxccChecking" @click="checkDxcc(false)">检查更新</el-button>
-            <el-button type="primary" :loading="dxccChecking" @click="checkDxcc(true)">强制重新下载</el-button>
-          </div>
-        </div>
-      </el-tab-pane>
-
       <el-tab-pane label="数据迁移" name="migrate">
         <div class="panel panel-pad">
           <el-alert type="warning" :closable="false" show-icon
@@ -252,29 +230,6 @@
           <div class="toolbar">
             <el-button type="primary" :loading="migrating" :disabled="!newSqlFile" @click="importNewSql">
               导入数据脚本
-            </el-button>
-          </div>
-
-          <el-divider />
-
-          <h4 class="migrate-title">老版本 logbook 整库（mysqldump）</h4>
-          <p class="muted hint">
-            老系统表结构（<code class="mono">log / station / card / mail / confirm / device / freq / addr</code>）。
-            老库没有「本台呼号」列，必须指定一个已登记在当前管理员名下的呼号；
-            老系统里 <code class="mono">/5</code> 操作的台站 id 默认是 1、16，可在下面改。
-          </p>
-          <div class="migrate-form">
-            <el-input v-model="legacyCallsign" placeholder="本台呼号，如 N0CALL" class="mono" />
-            <el-input v-model="legacySuffix" placeholder="记成 /5 的老台站 id，逗号分隔（留空 = 1,16）" />
-          </div>
-          <el-upload :auto-upload="false" :limit="1" accept=".sql"
-                     :on-change="(f) => (legacyFile = f.raw)" :on-remove="() => (legacyFile = null)">
-            <el-button>选择老版本 .sql 文件</el-button>
-            <template #tip><span class="muted">{{ legacyFile ? legacyFile.name : '未选择文件' }}</span></template>
-          </el-upload>
-          <div class="toolbar">
-            <el-button type="primary" :loading="migrating" :disabled="!legacyFile" @click="importLegacy">
-              导入老版本数据
             </el-button>
           </div>
 
@@ -370,6 +325,23 @@ import { utcToLocal } from '@/utils/format'
 
 const { t } = useI18n()
 
+const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
+const siteSaving = ref(false)
+
+async function loadSite() {
+  siteForm.value = { ...siteForm.value, ...(await api.get('/admin/site-settings').catch(() => ({}))) }
+}
+
+async function saveSite() {
+  siteSaving.value = true
+  try {
+    await api.put('/admin/site-settings', siteForm.value)
+    ElMessage.success('站点设置已保存')
+  } finally {
+    siteSaving.value = false
+  }
+}
+
 const updateInfo = ref(null)
 const updateLoading = ref(false)
 
@@ -461,7 +433,7 @@ const actions = [
 onMounted(reloadAll)
 
 async function reloadAll() {
-  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadRefdata()])
+  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadRefdata(), loadSite()])
 }
 
 const dxcc = ref({})

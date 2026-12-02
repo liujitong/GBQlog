@@ -204,6 +204,9 @@
           <el-form-item label="IOTA">
             <el-input v-model="stationForm.iota" class="mono" placeholder="如 AS-131（可选）" />
           </el-form-item>
+          <el-form-item label="POTA">
+            <el-input v-model="stationForm.potaRef" class="mono" placeholder="如 CN-0954（可选）" />
+          </el-form-item>
         </div>
         <el-divider>呼号前后缀（异地操作时用）</el-divider>
         <div class="grid-2">
@@ -356,7 +359,7 @@ const stationFullCallsign = computed(() => {
 function blankStation() {
   return {
     id: null, callsign: '', baseCallsign: '', callsignPrefix: '', callsignSuffix: '',
-    name: '', grid: '', latitude: '', longitude: '', qth: '', address: '', note: '', state: '', iota: ''
+    name: '', grid: '', latitude: '', longitude: '', qth: '', address: '', note: '', state: '', iota: '', potaRef: ''
   }
 }
 function blankDevice() {

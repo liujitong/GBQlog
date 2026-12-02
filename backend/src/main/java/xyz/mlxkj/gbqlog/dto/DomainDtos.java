@@ -36,7 +36,9 @@ public final class DomainDtos {
             /** 省/州：中国填省份，美国填州缩写等；参与 LoTW 签名 */
             String state,
             /** IOTA 编号，如 AS-131 */
-            String iota
+            String iota,
+            /** POTA 激活编号，如 CN-0954 */
+            String potaRef
     ) {
     }
 

@@ -139,9 +139,6 @@
               <el-option v-for="s in satellites" :key="s.name" :label="s.name" :value="s.name" />
             </el-select>
           </el-form-item>
-          <el-form-item label="卫星模式">
-            <el-input v-model="form.satMode" placeholder="FM / SSB / CW" />
-          </el-form-item>
           <el-form-item label="功率 (W)" prop="txPower" required>
             <el-input v-model="form.txPower" placeholder="100" />
           </el-form-item>
@@ -639,7 +636,6 @@ async function save() {
       potaRef: form.potaRef || null,
       propMode: form.propMode || null,
       satName: form.satName || null,
-      satMode: form.satMode || null,
       qslSent: form.qslSent,
       qslRcvd: form.qslRcvd,
       lotwSent: form.lotwSent,

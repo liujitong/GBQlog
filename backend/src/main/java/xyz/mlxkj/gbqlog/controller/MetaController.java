@@ -9,9 +9,11 @@ import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.service.RefDataService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
+import xyz.mlxkj.gbqlog.service.SiteSettingsService;
 import xyz.mlxkj.gbqlog.service.StatService;
 import xyz.mlxkj.gbqlog.service.RefDataService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
+import xyz.mlxkj.gbqlog.service.SiteSettingsService;
 import xyz.mlxkj.gbqlog.service.UpdateService;
 
 import java.util.LinkedHashMap;
@@ -29,6 +31,7 @@ public class MetaController {
     private final AppProperties props;
     private final RefDataService refDataService;
     private final SatelliteDataService satelliteDataService;
+    private final SiteSettingsService siteSettingsService;
     private final UpdateService updateService;
     private final StatService statService;
 
@@ -52,6 +55,12 @@ public class MetaController {
     }
 
     /** 卫星名称参考库（QSO 表单下拉），空库时前端仍可用 allow-create。 */
+    /** 站点名称/标题/首页内容（公开页读取） */
+    @GetMapping("/site")
+    public ApiResponse<Map<String, Object>> site() {
+        return ApiResponse.ok(siteSettingsService.publicView());
+    }
+
     @GetMapping("/satellites")
     public ApiResponse<List<Map<String, Object>>> satellites() {
         return ApiResponse.ok(satelliteDataService.satellites());

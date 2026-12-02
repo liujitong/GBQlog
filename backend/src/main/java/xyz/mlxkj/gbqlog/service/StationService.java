@@ -179,6 +179,7 @@ public class StationService {
         // 省/州与 IOTA 会参与 LoTW 的签名串，必须能录入
         station.setState(req.state());
         station.setIota(req.iota());
+        station.setPotaRef(req.potaRef() == null || req.potaRef().isBlank() ? null : req.potaRef().trim().toUpperCase(java.util.Locale.ROOT));
         // 用完整呼号解析：带 /5 这类后缀时，省级行政区要按后缀所在分区判定
         DxccService.DxccInfo info = dxccService.resolve(affix.full());
         station.setCountry(info.entity());

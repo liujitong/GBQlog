@@ -181,6 +181,9 @@ public class QsoService {
         applyRequest(qso, req);
         qso.setLogbookId(logbook.getId());
         qso.setStationId(station.getId());
+        if (qso.getPotaRef() == null && station.getPotaRef() != null) {
+            qso.setPotaRef(station.getPotaRef());
+        }
         qso.setOperatorUserId(user.id());
         qso.setStationCallsign(station.getCallsign());
         qso.setOperatorCallsign(primaryCallsign(user.id(), station.getCallsign()));

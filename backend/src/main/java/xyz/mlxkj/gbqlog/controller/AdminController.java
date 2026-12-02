@@ -17,6 +17,7 @@ import xyz.mlxkj.gbqlog.service.DxccUpdateService;
 import xyz.mlxkj.gbqlog.service.LogbookService;
 import xyz.mlxkj.gbqlog.service.MailService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
+import xyz.mlxkj.gbqlog.service.SiteSettingsService;
 import xyz.mlxkj.gbqlog.service.StatService;
 import xyz.mlxkj.gbqlog.service.SubdivisionService;
 
@@ -38,6 +39,7 @@ public class AdminController {
     private final LogbookService logbookService;
     private final SubdivisionService subdivisionService;
     private final SatelliteDataService satelliteDataService;
+    private final SiteSettingsService siteSettingsService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
 
     @GetMapping("/users")
@@ -105,6 +107,17 @@ public class AdminController {
     }
 
     // ------------------------------------------------------------------
+    @GetMapping("/site-settings")
+    public ApiResponse<Map<String, Object>> siteSettings() {
+        return ApiResponse.ok(siteSettingsService.publicView());
+    }
+
+    @PutMapping("/site-settings")
+    public ApiResponse<Void> saveSiteSettings(@RequestBody Map<String, String> body) {
+        siteSettingsService.save(body);
+        return ApiResponse.ok();
+    }
+
     // 参考数据（卫星 / POTA）
     @GetMapping("/refdata")
     public ApiResponse<Map<String, Object>> refdata() {

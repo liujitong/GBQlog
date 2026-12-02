@@ -1,13 +1,16 @@
 <template>
-  <div class="home-page pub-wrap">
+  <div class="home-page pub-wrap" :style="site.background ? { backgroundImage: `linear-gradient(rgba(248,250,252,.86), rgba(248,250,252,.94)), url(${site.background})`, backgroundSize: 'cover' } : null">
     <div class="home-wrap">
       <PublicLangBar />
 
       <header class="home-nav">
         <div class="brand">
-          <span class="brand-mark">G</span>
+          <span class="brand-mark">
+            <img v-if="site.icon" :src="site.icon" alt="" />
+            <template v-else>G</template>
+          </span>
           <div>
-            <b>GBQlog</b>
+            <b>{{ site.name }}</b>
             <span>Amateur Radio Logbook</span>
           </div>
         </div>
@@ -20,10 +23,8 @@
 
       <section class="hero">
         <div class="hero-copy">
-          <h1>业余无线电通联日志</h1>
-          <p>
-            记录每一通 QSO、管理 QSL 卡片与 LoTW 确认，支持 ADIF 导入导出、地图与统计分析。
-          </p>
+          <h1>{{ site.title }}</h1>
+          <p>{{ site.subtitle }}</p>
           <div class="hero-actions">
             <el-button v-if="!loggedIn" type="primary" size="large" @click="$router.push('/login')">
               登录 / 注册
@@ -32,6 +33,7 @@
               进入控制台
             </el-button>
             <el-button size="large" @click="$router.push('/public/log')">浏览公开日志</el-button>
+            <el-button v-if="site.showQrz && site.qrzUrl" size="large" @click="openQrz">QRZ</el-button>
           </div>
         </div>
         <div class="hero-mark">
@@ -41,7 +43,7 @@
         </div>
       </section>
 
-      <section class="home-stats">
+      <section v-if="site.showStats" class="home-stats">
         <div class="stat">
           <b>{{ stats.qsoTotal ?? '—' }}</b>
           <span>通联记录</span>
@@ -60,7 +62,7 @@
         </div>
       </section>
 
-      <section class="logbooks">
+      <section v-if="site.showPublicLogs" class="logbooks">
         <div class="section-head">
           <h2>公开日志簿</h2>
           <span class="muted">无需登录即可浏览</span>
@@ -77,8 +79,24 @@
         </div>
       </section>
 
+      <section v-if="site.showMarkdown && site.markdown" class="home-custom panel panel-pad">
+        <div class="markdown-body" v-html="renderedMarkdown"></div>
+      </section>
+
+      <section v-if="site.showSpots && spotList.length" class="home-custom panel panel-pad">
+        <h2>呼号 Spot</h2>
+        <div class="spot-list">
+          <a v-for="c in spotList" :key="c" class="spot-item"
+             :href="`https://hamalert.org/spot?callsign=${encodeURIComponent(c)}`"
+             target="_blank" rel="noopener">
+            <span class="mono">{{ c }}</span>
+            <span class="muted">HamAlert Spot 查询 →</span>
+          </a>
+        </div>
+      </section>
+
       <footer class="home-foot">
-        <span>GBQlog · 业余无线电通联日志管理系统</span>
+        <span>{{ site.name }} · 业余无线电通联日志管理系统</span>
         <span class="mono">v{{ version || '—' }}</span>
       </footer>
     </div>
@@ -86,7 +104,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/api'
 import { useAuthStore } from '@/store/auth'
@@ -100,6 +118,7 @@ const loggedIn = ref(false)
 const books = ref([])
 const stats = ref({})
 const version = ref('')
+const site = ref({ name: 'GBQlog', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
 const loading = ref(true)
 
 onMounted(async () => {
@@ -117,6 +136,25 @@ onMounted(async () => {
     loading.value = false
   }
 })
+
+const spotList = computed(() => String(site.value.spotCallsigns || '')
+  .split(/[,，\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))
+
+const renderedMarkdown = computed(() => {
+  let html = String(site.value.markdown || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>')
+    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+    .replace(/^# (.+)$/gm, '<h2>$1</h2>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[(.+?)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\n/g, '<br/>')
+  return html
+})
+
+function openQrz() {
+  window.open(site.value.qrzUrl, '_blank', 'noopener')
+}
 
 function openBook(b) {
   router.push(`/public/log/${b.id}`)
@@ -316,4 +354,11 @@ function openBook(b) {
   .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-wrap { padding: 12px 14px 30px; }
 }
+
+.brand-mark img { width: 100%; height: 100%; object-fit: cover; border-radius: 11px; }
+.home-custom { margin-top: 18px; }
+.markdown-body { line-height: 1.8; color: #334155; }
+.spot-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.spot-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; text-decoration: none; color: inherit; }
+.spot-item:hover { border-color: #93c5fd; color: #2563eb; }
 </style>
