@@ -168,6 +168,15 @@ const spotList = computed(() => String(site.value.spotCallsigns || '')
 
 const renderedMarkdown = computed(() => DOMPurify.sanitize(marked.parse(site.value.markdown || '')))
 
+async function loadSpots() {
+  if (!site.value.showSpots) return
+  spots.value = await api.get('/meta/spots', { params: { limit: 30 } }).catch(() => [])
+}
+
+function formatSpotTime(v) {
+  return v ? String(v).replace('T', ' ').slice(0, 16) : '—'
+}
+
 function openQrz() {
   window.open(site.value.qrzUrl, '_blank', 'noopener')
 }
