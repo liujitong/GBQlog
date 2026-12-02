@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.mlxkj.gbqlog.common.BizException;
+import xyz.mlxkj.gbqlog.common.PageResult;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.LotwAccount;
@@ -928,12 +929,15 @@ public class LotwService {
         }
     }
 
-    /** 最近的 LoTW 上传/下载运行记录。 */
-    public List<Map<String, Object>> runs(AuthUser user, int limit) {
-        int n = Math.min(Math.max(limit, 1), 100);
+    /** LoTW 上传/下载运行记录（分页）。 */
+    public PageResult<Map<String, Object>> runs(AuthUser user, int page, int size) {
+        int p = Math.max(page, 1);
+        int s = Math.min(Math.max(size, 1), 100);
+        long total = runLogMapper.selectCount(Wrappers.<LotwRunLog>lambdaQuery()
+                .eq(!user.isAdmin(), LotwRunLog::getUserId, user.id()));
         List<LotwRunLog> rows = runLogMapper.selectList(Wrappers.<LotwRunLog>lambdaQuery()
                 .eq(!user.isAdmin(), LotwRunLog::getUserId, user.id())
-                .orderByDesc(LotwRunLog::getId).last("LIMIT " + n));
+                .orderByDesc(LotwRunLog::getId).last("LIMIT " + s + " OFFSET " + ((p - 1) * s)));
         List<Map<String, Object>> out = new ArrayList<>();
         for (LotwRunLog r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -945,7 +949,7 @@ public class LotwService {
             m.put("finishedAt", r.getFinishedAt());
             out.add(m);
         }
-        return out;
+        return PageResult.of(out, total, p, s);
     }
 
     private LotwCert pickCertificate(String stationCallsign, AuthUser user) {

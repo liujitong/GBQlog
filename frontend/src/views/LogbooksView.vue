@@ -27,7 +27,6 @@
             <div class="lb-sub">
               <span class="muted">台站</span>
               <span class="lb-station">{{ lb.stationCount ?? 0 }} 个台站</span>
-              <span class="muted" v-if="lb.stationName">· {{ lb.stationName }}</span>
               <span class="muted">·</span>
               <span class="mono lb-call">{{ lb.callsign || lb.stationCallsign || '—' }}</span>
             </div>

@@ -117,9 +117,10 @@ public class LotwController {
 
     /** 同步状态：待上传 / 已上传 / 已确认（全账号）+ 证书 + 账号 */
     @GetMapping("/runs")
-    public ApiResponse<java.util.List<java.util.Map<String, Object>>> runs(
-            @RequestParam(defaultValue = "20") int limit) {
-        return ApiResponse.ok(lotwService.runs(SecurityUtils.requireUser(), limit));
+    public ApiResponse<xyz.mlxkj.gbqlog.common.PageResult<java.util.Map<String, Object>>> runs(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(lotwService.runs(SecurityUtils.requireUser(), page, size));
     }
 
     /** LoTW 报告与本地台站呼号不一致的待处理确认。 */
