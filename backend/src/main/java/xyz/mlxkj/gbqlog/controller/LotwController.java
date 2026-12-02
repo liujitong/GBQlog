@@ -49,6 +49,9 @@ public class LotwController {
     public record AccountRequest(String login, String password) {
     }
 
+    public record MismatchFixRequest(java.util.List<Long> ids, Long stationId) {
+    }
+
     public record AutoUploadRequest(Boolean enabled, Integer intervalHours,
                                     Boolean downloadEnabled, Integer downloadIntervalHours) {
     }
@@ -113,6 +116,19 @@ public class LotwController {
     }
 
     /** 同步状态：待上传 / 已上传 / 已确认（全账号）+ 证书 + 账号 */
+    /** LoTW 报告与本地台站呼号不一致的待处理确认。 */
+    @GetMapping("/mismatches")
+    public ApiResponse<java.util.List<java.util.Map<String, Object>>> mismatches() {
+        return ApiResponse.ok(lotwService.mismatches(SecurityUtils.requireUser()));
+    }
+
+    /** 批量/单条更换台站并回写 LoTW 确认。 */
+    @PostMapping("/mismatches/fix")
+    public ApiResponse<java.util.Map<String, Object>> fixMismatches(@RequestBody MismatchFixRequest req) {
+        return ApiResponse.ok(lotwService.fixMismatches(req.ids(), req.stationId(),
+                SecurityUtils.requireUser()));
+    }
+
     @GetMapping("/status")
     public ApiResponse<Map<String, Object>> status(@RequestParam(required = false) Long logbookId) {
         return ApiResponse.ok(lotwService.status(SecurityUtils.requireUser()));

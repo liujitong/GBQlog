@@ -16,11 +16,13 @@ import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.LotwAccount;
 import xyz.mlxkj.gbqlog.domain.entity.LotwCert;
+import xyz.mlxkj.gbqlog.domain.entity.LotwStationMismatch;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.LotwAccountMapper;
 import xyz.mlxkj.gbqlog.mapper.LotwCertMapper;
+import xyz.mlxkj.gbqlog.mapper.LotwStationMismatchMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
@@ -77,6 +79,7 @@ public class LotwService {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HHmmss");
 
     private final LotwCertMapper certMapper;
+    private final LotwStationMismatchMapper mismatchMapper;
     private final LotwAccountMapper accountMapper;
     private final QsoMapper qsoMapper;
     private final StationMapper stationMapper;
@@ -644,6 +647,12 @@ public class LotwService {
                 scanned++;
                 Qso q = matchQso(r, user);
                 if (q == null) {
+                    // 可能只是报告里的我方呼号带 /5、本地台站没写后缀：
+                    // 忽略 STATION_CALLSIGN 再找一次，找到就挂起供用户更换台站
+                    Qso fallback = matchQsoWithoutStation(r, user);
+                    if (fallback != null) {
+                        saveMismatch(fallback, r, user);
+                    }
                     continue;
                 }
                 boolean changed = false;
@@ -776,6 +785,126 @@ public class LotwService {
         }
         List<Qso> hits = qsoMapper.selectList(w.last("LIMIT 1"));
         return hits.isEmpty() ? null : hits.get(0);
+    }
+
+    /** 不比较我方呼号，仅按对方呼号/波段/模式/时间定位，用于识别台站后缀不一致。 */
+    private Qso matchQsoWithoutStation(Map<String, String> r, AuthUser user) {
+        String call = upper(r.get("CALL"));
+        String band = r.get("BAND") == null ? null : r.get("BAND").trim().toLowerCase(Locale.ROOT);
+        String mode = upper(r.get("MODE"));
+        String date = r.get("QSO_DATE");
+        String time = r.get("TIME_ON");
+        if (call == null || date == null || time == null) {
+            return null;
+        }
+        LocalDateTime at;
+        try {
+            at = LocalDateTime.parse(date + pad(time), DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+        var w = Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getCallsign, call)
+                .eq(Qso::getQsoTimeUtc, at);
+        if (band != null && !band.isBlank()) w.eq(Qso::getBand, band);
+        if (mode != null && !mode.isBlank()) w.eq(Qso::getMode, mode);
+        if (!user.isAdmin()) {
+            w.inSql(Qso::getLogbookId,
+                    "SELECT logbook_id FROM logbook_operator WHERE user_id = " + user.id());
+            w.and(x -> x.eq(Qso::getOperatorUserId, user.id()).or().isNull(Qso::getOperatorUserId));
+        }
+        List<Qso> hits = qsoMapper.selectList(w.last("LIMIT 1"));
+        return hits.isEmpty() ? null : hits.get(0);
+    }
+
+    private void saveMismatch(Qso q, Map<String, String> r, AuthUser user) {
+        String reportCall = upper(r.get("STATION_CALLSIGN"));
+        LotwStationMismatch old = mismatchMapper.selectOne(Wrappers.<LotwStationMismatch>lambdaQuery()
+                .eq(LotwStationMismatch::getQsoId, q.getId())
+                .eq(LotwStationMismatch::getReportStationCall, reportCall)
+                .last("LIMIT 1"));
+        if (old != null) {
+            return;
+        }
+        LotwStationMismatch m = new LotwStationMismatch();
+        m.setUserId(user.id());
+        m.setQsoId(q.getId());
+        m.setReportStationCall(reportCall);
+        m.setCurrentStationCall(q.getStationCallsign());
+        m.setReportCall(q.getCallsign());
+        m.setBand(q.getBand());
+        m.setMode(q.getMode());
+        m.setQsoTimeUtc(q.getQsoTimeUtc());
+        m.setQslDate(parseQslDate(r.get("QSLRDATE"), null));
+        m.setGrid(upper(r.get("GRIDSQUARE")));
+        m.setCreatedAt(Times.now());
+        try {
+            mismatchMapper.insert(m);
+        } catch (Exception ignore) {
+            // 并发下载重复插入时忽略
+        }
+    }
+
+    /** 待处理：LoTW 报告的我方呼号与本地台站不一致。 */
+    public List<Map<String, Object>> mismatches(AuthUser user) {
+        List<LotwStationMismatch> rows = mismatchMapper.selectList(
+                Wrappers.<LotwStationMismatch>lambdaQuery()
+                        .eq(!user.isAdmin(), LotwStationMismatch::getUserId, user.id())
+                        .orderByDesc(LotwStationMismatch::getId));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (LotwStationMismatch m : rows) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", m.getId());
+            row.put("qsoId", m.getQsoId());
+            row.put("reportStationCall", m.getReportStationCall());
+            row.put("currentStationCall", m.getCurrentStationCall());
+            row.put("reportCall", m.getReportCall());
+            row.put("band", m.getBand());
+            row.put("mode", m.getMode());
+            row.put("qsoTimeUtc", m.getQsoTimeUtc());
+            row.put("grid", m.getGrid());
+            out.add(row);
+        }
+        return out;
+    }
+
+    /** 批量把 QSO 换到指定台站，并回写 LoTW 确认。 */
+    @Transactional
+    public Map<String, Object> fixMismatches(List<Long> ids, Long stationId, AuthUser user) {
+        Station st = stationMapper.selectById(stationId);
+        if (st == null) {
+            throw BizException.notFound("台站");
+        }
+        int fixed = 0;
+        for (Long id : ids) {
+            LotwStationMismatch m = mismatchMapper.selectById(id);
+            if (m == null) continue;
+            if (!user.isAdmin() && !user.id().equals(m.getUserId())) continue;
+            Qso q = qsoMapper.selectById(m.getQsoId());
+            if (q == null) {
+                mismatchMapper.deleteById(id);
+                continue;
+            }
+            Logbook lb = logbookMapper.selectById(q.getLogbookId());
+            if (lb != null && st.getBaseCallsign() != null && !st.getBaseCallsign().equalsIgnoreCase(lb.getCallsign())) {
+                throw new BizException(400, "台站 " + st.getName() + " 不属于呼号 " + lb.getCallsign());
+            }
+            q.setStationId(st.getId());
+            q.setStationCallsign(st.getCallsign());
+            q.setLotwRcvd("Y");
+            q.setConfirmSource("LOTW");
+            if (q.getConfirmedAt() == null) {
+                q.setConfirmedAt(m.getQslDate() == null ? Times.now() : m.getQslDate().atStartOfDay());
+            }
+            if ((q.getGrid() == null || q.getGrid().isBlank()) && m.getGrid() != null) {
+                q.setGrid(m.getGrid());
+            }
+            qsoMapper.updateById(q);
+            mismatchMapper.deleteById(id);
+            fixed++;
+        }
+        auditService.log("LOTW_STATION_FIX", "lotw", null, "更换台站 " + fixed + " 条");
+        return Map.of("fixed", fixed);
     }
 
     private LotwCert pickCertificate(String stationCallsign, AuthUser user) {

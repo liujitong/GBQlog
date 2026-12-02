@@ -216,6 +216,45 @@
       </el-tab-pane>
 
     </el-tabs>
+
+    <el-dialog v-model="mismatchVisible" title="LoTW 报告与本地台站不符" width="820px">
+      <el-alert type="info" :closable="false" show-icon style="margin-bottom: 10px"
+                title="这些确认记录里的本台呼号与本地 QSO 的台站呼号不一致（例如报告是 /5、本地无后缀）。选择目标台站后会把 QSO 换到该台站并回写确认。" />
+      <p class="muted" style="margin: -4px 0 10px">
+        需要新的 /5 台站？可先到
+        <el-link type="primary" href="/resources" target="_blank">台站与资源</el-link>
+        新建或修改台站呼号，再回来处理。
+      </p>
+      <el-table :data="mismatches" size="small" @selection-change="onMismatchSelect" style="width: 100%">
+        <el-table-column type="selection" width="46" />
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">{{ utcToLocal(row.qsoTimeUtc) || '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="reportCall" label="对方呼号" width="110" />
+        <el-table-column prop="currentStationCall" label="当前台站呼号" width="140" />
+        <el-table-column prop="reportStationCall" label="LoTW 报告呼号" width="150">
+          <template #default="{ row }"><span class="mono">{{ row.reportStationCall }}</span></template>
+        </el-table-column>
+        <el-table-column prop="band" label="波段" width="80" />
+        <el-table-column prop="mode" label="模式" width="80" />
+      </el-table>
+      <template #footer>
+        <div class="toolbar" style="justify-content: space-between; width: 100%">
+          <el-select v-model="targetStationId" filterable placeholder="选择目标台站" style="width: 300px">
+            <el-option v-for="st in mismatchStations" :key="st.id"
+                       :label="`${st.name} · ${st.callsign}`" :value="st.id" />
+          </el-select>
+          <div>
+            <el-button @click="mismatchVisible = false">稍后处理</el-button>
+            <el-button type="primary" :loading="fixingMismatch"
+                       :disabled="!selectedMismatches.length || !targetStationId"
+                       @click="fixSelectedMismatches">
+              处理选中（{{ selectedMismatches.length }}）
+            </el-button>
+          </div>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -251,6 +290,12 @@ const uploading = ref(false)
 const downloading = ref(false)
 const uploadResult = ref(null)
 const downloadResult = ref(null)
+const mismatchVisible = ref(false)
+const mismatches = ref([])
+const selectedMismatches = ref([])
+const mismatchStations = ref([])
+const targetStationId = ref(null)
+const fixingMismatch = ref(false)
 
 /** 后端按呼号分组返回 groups；老版本后端没有该字段时按空数组处理 */
 const uploadGroups = computed(() => (Array.isArray(uploadResult.value?.groups) ? uploadResult.value.groups : []))
@@ -261,6 +306,7 @@ const uploadHasFailure = computed(() => uploadGroups.value.some(groupFailed))
 
 async function loadAll() {
   await Promise.all([loadStatus(), loadCerts(), loadAccount()])
+  await loadMismatches()
 }
 
 async function loadStatus() {
@@ -372,6 +418,35 @@ async function exportTq8() {
   ElMessage.success('已导出 tQ8，可交给 TQSL 验证或手动上传')
 }
 
+async function loadMismatches() {
+  mismatches.value = await api.get('/lotw/mismatches').catch(() => [])
+  if (mismatches.value.length) {
+    mismatchStations.value = await api.get('/stations').catch(() => [])
+    mismatchVisible.value = true
+  }
+}
+
+function onMismatchSelect(rows) {
+  selectedMismatches.value = rows
+}
+
+async function fixSelectedMismatches() {
+  if (!selectedMismatches.value.length || !targetStationId.value) return
+  fixingMismatch.value = true
+  try {
+    const r = await api.post('/lotw/mismatches/fix', {
+      ids: selectedMismatches.value.map((x) => x.id),
+      stationId: targetStationId.value
+    })
+    ElMessage.success(`已处理 ${r.fixed || 0} 条`)
+    await loadMismatches()
+    await loadStatus()
+    if (!mismatches.value.length) mismatchVisible.value = false
+  } finally {
+    fixingMismatch.value = false
+  }
+}
+
 async function doDownload() {  downloading.value = true
   downloadResult.value = null
   try {
@@ -381,6 +456,7 @@ async function doDownload() {  downloading.value = true
       timeout: 600000
     })
     ElMessage.success(downloadResult.value.message)
+    await loadMismatches()
     account.password = ''
     await loadAccount()
     await loadStatus()
