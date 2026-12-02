@@ -80,11 +80,8 @@ public class PublicLogService {
             Station st = lb.getStationId() == null ? null : stationMapper.selectById(lb.getStationId());
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", lb.getId());
+            // 公开列表只给日志簿名称与数量，不暴露台站名称/QTH/描述等无关信息
             m.put("name", lb.getName());
-            m.put("description", lb.getDescription() == null ? "" : lb.getDescription());
-            m.put("stationCallsign", st == null ? "" : st.getCallsign());
-            m.put("stationName", st == null ? "" : st.getName());
-            m.put("grid", st == null || st.getGrid() == null ? "" : st.getGrid());
             m.put("qsoCount", lb.getQsoCount() == null ? 0 : lb.getQsoCount());
             out.add(m);
         }
