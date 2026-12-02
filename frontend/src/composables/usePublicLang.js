@@ -7,7 +7,8 @@ function detectLanguage() {
   const list = navigator.languages || [navigator.language || 'zh-CN']
   for (const raw of list) {
     const l = String(raw).toLowerCase()
-    if (l.includes('zh-hant') || l.includes('-tw') || l.includes('-hk') || l.includes('-mo')) return 'zh-TW'
+    if (l.includes('-mo')) return 'zh-MO'
+    if (l.includes('zh-hant') || l.includes('-tw') || l.includes('-hk')) return 'zh-HK'
     if (l.startsWith('zh')) return 'zh-CN'
     if (l.startsWith('ja')) return 'ja'
     if (l.startsWith('es')) return 'es'
@@ -79,7 +80,7 @@ function apply() {
   for (const el of document.querySelectorAll('.pub-wrap')) translateNode(el)
   document.documentElement.lang = lang.value
   // 让 CountryTag 等组件也切换语言：非中文统一用英文实体名
-  const global = lang.value === 'zh-CN' || lang.value === 'zh-TW' ? 'zh-CN' : 'en'
+  const global = ['zh-CN', 'zh-HK', 'zh-MO'].includes(lang.value) ? 'zh-CN' : 'en'
   if (i18n.global.locale.value !== global) i18n.global.locale.value = global
 }
 
