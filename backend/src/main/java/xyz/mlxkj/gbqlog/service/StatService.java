@@ -848,9 +848,31 @@ public class StatService {
 
     public Map<String, Object> publicStats() {
         Map<String, Object> m = new HashMap<>();
-        m.put("qsoTotal", qsoMapper.selectCount(null));
-        m.put("logbooks", logbookMapper.selectCount(null));
+        List<Logbook> books = logbookMapper.selectList(Wrappers.<Logbook>lambdaQuery()
+                .eq(Logbook::getVisibility, "PUBLIC"));
+        List<Long> ids = books.stream().map(Logbook::getId).toList();
+        m.put("logbooks", (long) books.size());
         m.put("users", userMapper.selectCount(null));
+        if (ids.isEmpty()) {
+            m.put("qsoTotal", 0L);
+            m.put("dxcc", 0L);
+            m.put("vucc", 0L);
+            return m;
+        }
+        m.put("qsoTotal", qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getDeleted, false).in(Qso::getLogbookId, ids)));
+        List<Map<String, Object>> dxcc = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                .select("COUNT(DISTINCT country) AS v")
+                .eq("deleted", false).in("logbook_id", ids)
+                .isNotNull("country").ne("country", "Unknown").ne("country", ""));
+        m.put("dxcc", dxcc.isEmpty() ? 0L : number(dxcc.get(0).get("v")).longValue());
+        // VUCC：6m 及以上波段的 4 位 Maidenhead 网格去重
+        List<Map<String, Object>> vucc = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                .select("COUNT(DISTINCT LEFT(grid,4)) AS v")
+                .eq("deleted", false).in("logbook_id", ids)
+                .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 4")
+                .in("band", List.of("6m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "1.25m", "33cm")));
+        m.put("vucc", vucc.isEmpty() ? 0L : number(vucc.get(0).get("v")).longValue());
         return m;
     }
 }

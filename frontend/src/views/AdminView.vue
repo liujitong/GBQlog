@@ -58,6 +58,21 @@
                 </el-upload>
               </div>
             </el-form-item>
+            <el-form-item label="开站时间">
+              <el-date-picker v-model="siteForm.openTime" type="datetime"
+                              value-format="YYYY-MM-DDTHH:mm:ss" placeholder="用于首页稳定运行时间" />
+            </el-form-item>
+            <el-form-item label="备案号"><el-input v-model="siteForm.filingNo" placeholder="如 京ICP备xxxxxxx号" /></el-form-item>
+            <el-form-item label="首页指标">
+              <el-checkbox-group v-model="homeStatKeys">
+                <el-checkbox value="uptime">稳定运行时间</el-checkbox>
+                <el-checkbox value="qso">通联记录</el-checkbox>
+                <el-checkbox value="dxcc">DXCC 实体</el-checkbox>
+                <el-checkbox value="vucc">VUCC 网格</el-checkbox>
+                <el-checkbox value="logbooks">公开日志簿</el-checkbox>
+                <el-checkbox value="users">注册用户</el-checkbox>
+              </el-checkbox-group>
+            </el-form-item>
             <el-form-item label="自定义内容"><MarkdownEditor v-model="siteForm.markdown" /></el-form-item>
             <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/BG2GBQ" /></el-form-item>
             <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 BG2GBQ" /></el-form-item>
@@ -347,7 +362,8 @@ import { utcToLocal } from '@/utils/format'
 
 const { t } = useI18n()
 
-const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
+const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
+const homeStatKeys = ref(['uptime','qso','dxcc','vucc'])
 const siteSaving = ref(false)
 const siteUploading = ref('')
 const spotPota = ref(true)
@@ -383,6 +399,7 @@ async function uploadSiteAsset(field, file) {
 
 async function loadSite() {
   siteForm.value = { ...siteForm.value, ...(await api.get('/admin/site-settings').catch(() => ({}))) }
+  homeStatKeys.value = String(siteForm.value.homeStats || 'uptime,qso,dxcc,vucc').split(',').filter(Boolean)
   const src = String(siteForm.value.spotSources || 'pota,pskreporter').toLowerCase()
   spotPota.value = src.includes('pota')
   spotPsk.value = src.includes('pskreporter')
@@ -392,6 +409,7 @@ async function saveSite() {
   siteSaving.value = true
   try {
     siteForm.value.spotSources = [spotPota.value ? 'pota' : '', spotPsk.value ? 'pskreporter' : ''].filter(Boolean).join(',')
+    siteForm.value.homeStats = homeStatKeys.value.join(',')
     await api.put('/admin/site-settings', siteForm.value)
     ElMessage.success('站点设置已保存')
   } finally {

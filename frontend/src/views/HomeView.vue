@@ -43,23 +43,15 @@
         </div>
       </section>
 
-      <section v-if="site.showStats" class="home-stats">
-        <div class="stat">
-          <b>{{ stats.qsoTotal ?? '—' }}</b>
-          <span>通联记录</span>
+      <section v-if="site.showStats && homeMetrics.length" class="home-stats">
+        <div v-for="m in homeMetrics" :key="m.key" class="stat">
+          <b>{{ m.value }}</b>
+          <span>{{ m.label }}</span>
         </div>
-        <div class="stat">
-          <b>{{ stats.logbooks ?? books.length }}</b>
-          <span>日志簿</span>
-        </div>
-        <div class="stat">
-          <b>{{ stats.users ?? '—' }}</b>
-          <span>注册用户</span>
-        </div>
-        <div class="stat">
-          <b>{{ version || '—' }}</b>
-          <span>当前版本</span>
-        </div>
+      </section>
+
+      <section v-if="site.showMarkdown && site.markdown" class="home-custom panel panel-pad">
+        <div class="markdown-body" v-html="renderedMarkdown"></div>
       </section>
 
       <section v-if="site.showPublicLogs" class="logbooks">
@@ -79,14 +71,11 @@
         </div>
       </section>
 
-      <section v-if="site.showMarkdown && site.markdown" class="home-custom panel panel-pad">
-        <div class="markdown-body" v-html="renderedMarkdown"></div>
-      </section>
-
       <section v-if="site.showSpots" class="home-custom panel panel-pad">
         <div class="section-head">
           <h2>呼号 Spot</h2>
-          <span class="muted">来自公开 Spot 网络的聚合，按呼号过滤</span>
+          <span v-if="onAir" class="on-air">● 目前 ON AIR · {{ lastSpotText }}</span>
+          <span v-else class="muted">最近没有新的聚合 Spot</span>
         </div>
         <div v-if="spots.length" class="spot-table">
           <div v-for="s in spots" :key="s.id" class="spot-row">
@@ -113,7 +102,10 @@
 
       <footer class="home-foot">
         <span>{{ site.name }} · 业余无线电通联日志管理系统</span>
-        <span class="mono">v{{ version || '—' }}</span>
+        <span class="foot-right">
+          <a v-if="site.filingNo" class="filing" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">{{ site.filingNo }}</a>
+          <span class="mono">v{{ version || '—' }}</span>
+        </span>
       </footer>
     </div>
   </div>
@@ -126,6 +118,7 @@ import DOMPurify from 'dompurify'
 import { useRouter } from 'vue-router'
 import api from '@/api'
 import { useAuthStore } from '@/store/auth'
+import { utcToLocal } from '@/utils/format'
 import PublicLangBar from '@/components/PublicLangBar.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
 
@@ -139,7 +132,7 @@ const version = ref('')
 const spots = ref([])
 let spotTimer = null
 onBeforeUnmount(() => { if (spotTimer) clearInterval(spotTimer) })
-const site = ref({ name: 'GBQlog', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
+const site = ref({ name: 'GBQlog', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,vucc', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
 const loading = ref(true)
 
 onMounted(async () => {
@@ -166,6 +159,41 @@ onMounted(async () => {
 const spotList = computed(() => String(site.value.spotCallsigns || '')
   .split(/[,，\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))
 
+const homeMetrics = computed(() => {
+  const keys = String(site.value.homeStats || 'uptime,qso,dxcc,vucc').split(',').map(s => s.trim()).filter(Boolean)
+  const defs = {
+    uptime: { label: '稳定运行', value: uptimeText() },
+    qso: { label: '通联记录', value: stats.value.qsoTotal ?? '—' },
+    dxcc: { label: 'DXCC 实体', value: stats.value.dxcc ?? '—' },
+    vucc: { label: 'VUCC 网格', value: stats.value.vucc ?? '—' },
+    logbooks: { label: '公开日志簿', value: stats.value.logbooks ?? books.value.length },
+    users: { label: '注册用户', value: stats.value.users ?? '—' }
+  }
+  return keys.filter(k => defs[k]).map(k => ({ key: k, ...defs[k] }))
+})
+
+function uptimeText() {
+  if (!site.value.openTime) return '—'
+  const start = new Date(site.value.openTime).getTime()
+  if (!start) return '—'
+  const diff = Math.max(0, Date.now() - start)
+  const days = Math.floor(diff / 86400000)
+  const hours = Math.floor((diff % 86400000) / 3600000)
+  return days > 0 ? `${days} 天 ${hours} 小时` : `${hours} 小时`
+}
+
+const latestSpot = computed(() => spots.value[0] || null)
+const onAir = computed(() => {
+  if (!latestSpot.value?.spottedAt) return false
+  const t = new Date(String(latestSpot.value.spottedAt).replace(' ', 'T') + (String(latestSpot.value.spottedAt).endsWith('Z') ? '' : 'Z')).getTime()
+  return t > 0 && Date.now() - t < 30 * 60 * 1000
+})
+const lastSpotText = computed(() => {
+  const s0 = latestSpot.value
+  if (!s0) return ''
+  return `${formatSpotTime(s0.spottedAt)} · ${s0.spotter || ''}`
+})
+
 const renderedMarkdown = computed(() => DOMPurify.sanitize(marked.parse(site.value.markdown || '')))
 
 async function loadSpots() {
@@ -174,7 +202,12 @@ async function loadSpots() {
 }
 
 function formatSpotTime(v) {
-  return v ? String(v).replace('T', ' ').slice(0, 16) : '—'
+  if (!v) return '—'
+  const s = String(v)
+  const iso = s.endsWith('Z') ? s : s.replace(' ', 'T') + 'Z'
+  const d = new Date(iso)
+  return isNaN(d.getTime()) ? s.replace('T', ' ').slice(0, 16)
+    : utcToLocal(iso, 'YYYY-MM-DD HH:mm')
 }
 
 function openQrz() {
@@ -390,4 +423,9 @@ function openBook(b) {
 .spot-table { display: flex; flex-direction: column; gap: 6px; }
 .spot-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
 .spot-comment { flex: 1 1 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.on-air { color: #16a34a; font-weight: 600; font-size: 13px; }
+.foot-right { display: inline-flex; align-items: center; gap: 14px; }
+.filing { color: #94a3b8; font-size: 12px; text-decoration: none; }
+.filing:hover { color: #2563eb; }
 </style>
