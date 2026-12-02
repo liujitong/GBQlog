@@ -243,6 +243,7 @@ public class QslService {
         return switch (s) {
             case "B", "BUREAU", "卡片局" -> "B";
             case "D", "DIRECT", "直邮" -> "D";
+            case "H", "HAND", "面交" -> "H";
             case "E", "ELECTRONIC", "电子" -> "E";
             case "M", "MANAGER", "管理员" -> "M";
             default -> s.length() > 8 ? s.substring(0, 8) : s;
@@ -473,7 +474,8 @@ public class QslService {
             return;
         }
         String status = card.getStatus() == null ? "" : card.getStatus().toUpperCase(Locale.ROOT);
-        String via = card.getQslVia();
+        // 面交在 ADIF 没有独立值，QSO 侧按 Direct(D) 记录；QSL 卡本身仍保留 H
+        String via = "H".equalsIgnoreCase(card.getQslVia()) ? "D" : card.getQslVia();
         boolean inbound = "IN".equalsIgnoreCase(card.getDirection());
 
         if (inbound) {

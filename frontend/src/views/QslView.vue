@@ -62,9 +62,14 @@
                 <el-tag size="small" :type="statusType(row.status)" effect="plain">{{ statusText(row.status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="邮寄方式" width="150">
+            <el-table-column label="邮寄方式" width="140">
               <template #default="{ row }">
                 <el-tag size="small" effect="plain" :type="mailWayType(row.mailWay)">{{ mailWayText(row.mailWay) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="寄卡方式" width="100">
+              <template #default="{ row }">
+                <span :class="{ muted: !row.qslVia }">{{ viaText(row.qslVia) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="邮件号 / 运单号" width="180">
@@ -76,9 +81,9 @@
             </el-table-column>
             <el-table-column label="图片" width="74" align="center">
               <template #default="{ row }">
-                <el-image v-if="row.imageUrl" :src="row.imageUrl" fit="cover"
+                <el-image v-if="cardImageUrl(row)" :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
                           style="width: 44px; height: 30px; border-radius: 4px"
-                          :preview-src-list="[row.imageUrl]" preview-teleported>
+                          :preview-src-list="[cardImageUrl(row)]" preview-teleported>
                   <template #error><span class="muted small">无图</span></template>
                 </el-image>
                 <span v-else class="muted">—</span>
@@ -224,28 +229,18 @@
             </el-select>
           </el-form-item>
           <el-form-item :label="form.direction === 'IN' ? '收卡方式' : '寄卡方式'">
-            <el-select v-model="form.qslVia" clearable placeholder="ADIF QSL_VIA" style="width: 100%">
-              <el-option label="卡片局 (Bureau)" value="B" />
-              <el-option label="直邮 (Direct)" value="D" />
-              <el-option label="电子 (Electronic)" value="E" />
-              <el-option label="管理员 (Manager)" value="M" />
+            <el-select v-model="form.qslVia" clearable placeholder="请选择" style="width: 100%">
+              <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
             </el-select>
           </el-form-item>
         </div>
 
-        <div class="grid-2">
-          <el-form-item v-if="isRegistered || isCourier" :label="isCourier ? '运单号' : '邮件号'" required>
-            <el-input v-model="form.mailNo" class="mono"
-                      :placeholder="isCourier ? '快递运单号' : '挂号信编号，如 XA123456789CN'" />
-          </el-form-item>
-          <el-form-item label="签收人">
-            <el-input v-model="form.signedBy" class="mono"
-                      :disabled="form.direction !== 'OUT' || form.status !== 'SIGNED'"
-                      placeholder="对方签收人（仅寄出卡）" />
-          </el-form-item>
-        </div>
+        <el-form-item v-if="isRegistered || isCourier" :label="isCourier ? '运单号' : '邮件号'" required>
+          <el-input v-model="form.mailNo" class="mono"
+                    :placeholder="isCourier ? '快递运单号' : '挂号信编号，如 XA123456789CN'" />
+        </el-form-item>
         <p v-if="!isRegistered && !isCourier" class="muted small" style="margin: -6px 0 8px">
-          平信 / 卡片局 / 电子 / 面交不需要邮件号或运单号。
+          平信、卡片局、电子、面交不需要邮件号或运单号。
         </p>
 
         <el-form-item label="卡片图片">
@@ -259,7 +254,7 @@
             <el-button :icon="Picture" :disabled="!form.imageCode" @click="editSelectedImage">编辑图片</el-button>
             <el-button :icon="Picture" @click="openImageManager">管理图片</el-button>
           </div>
-          <el-image v-if="selectedImageUrl" :src="selectedImageUrl" fit="contain"
+          <el-image v-if="selectedImageUrl" :src="selectedImageUrl" fit="contain" referrerpolicy="no-referrer"
                     style="max-height: 120px; margin-top: 8px; border-radius: 6px"
                     :preview-src-list="[selectedImageUrl]" preview-teleported />
         </el-form-item>
@@ -288,7 +283,7 @@
         <el-table-column label="预览" width="120" align="center">
           <template #default="{ row }">
             <el-image :src="row.imageUrl" fit="cover" style="width: 72px; height: 46px; border-radius: 4px"
-                      :preview-src-list="[row.imageUrl]" preview-teleported>
+                      :preview-src-list="[cardImageUrl(row)]" preview-teleported>
               <template #error><span class="muted small">无图</span></template>
             </el-image>
           </template>
@@ -315,12 +310,15 @@
           <el-input v-model="imageForm.name" placeholder="缺省同编号" />
         </el-form-item>
         <el-form-item label="本地图片">
-          <div style="display: flex; align-items: center; gap: 8px">
-            <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
-                       :on-change="onPickImageFile">
-              <el-button :loading="uploadingImage">选择本地图片</el-button>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <el-upload drag :auto-upload="false" :show-file-list="false" accept="image/*"
+                       :on-change="onPickImageFile" style="width: 220px">
+              <div class="upload-box">
+                <el-icon><UploadFilled /></el-icon>
+                <span>{{ uploadingImage ? '上传中…' : '点击或拖拽图片，≤5MB' }}</span>
+              </div>
             </el-upload>
-            <span class="muted small">{{ uploadingImage ? '上传中…' : '上传后自动填入下方地址' }}</span>
+            <span class="muted small">上传成功后会自动填入地址；外部图床 URL 可直接粘贴到下方。</span>
           </div>
         </el-form-item>
         <el-form-item label="图片地址" required>
@@ -331,7 +329,8 @@
         </el-form-item>
       </el-form>
       <el-image v-if="imageForm.imageUrl" :src="imageForm.imageUrl" fit="contain"
-                style="max-height: 140px; margin-left: 92px" />
+                style="max-width: 120px; max-height: 80px; margin-left: 92px; border: 1px solid #e2e8f0; border-radius: 6px"
+                :preview-src-list="[imageForm.imageUrl]" preview-teleported />
       <template #footer>
         <el-button @click="imageFormVisible = false">取消</el-button>
         <el-button type="primary" :loading="savingImage" @click="saveImage">保存</el-button>
@@ -401,7 +400,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Refresh, Picture } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Picture, UploadFilled } from '@element-plus/icons-vue'
 import api from '@/api'
 import { useAppStore } from '@/store/app'
 import { useAuthStore } from '@/store/auth'
@@ -442,6 +441,10 @@ const imageFormVisible = ref(false)
 const savingImage = ref(false)
 const uploadingImage = ref(false)
 const imageForm = reactive({ id: null, code: '', name: '', imageUrl: '', note: '' })
+const imageByCode = computed(() => Object.fromEntries((qslImages.value || []).map((i) => [i.code, i])))
+function cardImageUrl(row) {
+  return row?.imageUrl || imageByCode.value[row?.imageCode]?.imageUrl || ''
+}
 const selectedImageUrl = computed(() => {
   const img = qslImages.value.find((i) => i.code === form.imageCode)
   return img?.imageUrl || form.imageUrl || ''
@@ -464,19 +467,25 @@ const IN_STATUS = [
   { label: '已收到 (RECEIVED)', value: 'RECEIVED' },
   { label: '已取消 (CANCELLED)', value: 'CANCELLED' }
 ]
-// 这里只做纸质卡片追踪：电子（EQSL/LoTW）不参与。
-// 中国邮政平信/挂号信/其他快递都属于「直邮」，卡片局单独一类。
+// 邮寄方式只描述「怎么寄」：中国邮政平信 / 挂号信 / 其他快递。
+// 卡片局、直邮、面交属于「寄卡方式」（ADIF QSL_VIA）；面交在 ADIF 中没有独立值，
+// 内部用 H 记录，导出 ADIF 时按 Direct(D) 输出。
 const MAIL_WAYS = [
-  { label: '直邮 · 中国邮政平信', value: 'CN_POST_ORDINARY' },
-  { label: '直邮 · 中国邮政挂号信', value: 'CN_POST_REGISTERED' },
-  { label: '直邮 · 其他方式寄递', value: 'COURIER' },
-  { label: '卡片局', value: 'BUREAU' },
-  { label: '面交', value: 'HAND' }
+  { label: '中国邮政平信', value: 'CN_POST_ORDINARY' },
+  { label: '中国邮政挂号信', value: 'CN_POST_REGISTERED' },
+  { label: '其他快递', value: 'COURIER' }
+]
+const QSL_VIAS = [
+  { label: '卡片局', value: 'B' },
+  { label: '直邮', value: 'D' },
+  { label: '面交', value: 'H' },
+  { label: '电子', value: 'E' },
+  { label: '管理员', value: 'M' }
 ]
 const MAIL_WAY_TEXT = Object.fromEntries(MAIL_WAYS.map((w) => [w.value, w.label]))
 // 兼容历史数据里的单字母/中文
 const MAIL_ALIAS = { B: 'BUREAU', D: 'DIRECT', E: 'ELECTRONIC', M: 'BUREAU', EQSL: 'ELECTRONIC' }
-const MAIL_LEGACY_TEXT = { DIRECT: '直邮（未细分）', ELECTRONIC: '电子（历史）' }
+const MAIL_LEGACY_TEXT = { DIRECT: '直邮（未细分）', ELECTRONIC: '电子（历史）', BUREAU: '卡片局', HAND: '面交' }
 const MAIL_WAY_TYPE = {
   CN_POST_ORDINARY: 'info', CN_POST_REGISTERED: 'warning', BUREAU: '',
   COURIER: 'danger', DIRECT: 'success', ELECTRONIC: 'info', HAND: 'info'
@@ -485,6 +494,7 @@ const mailWayText = (v) => (v ? (MAIL_WAY_TEXT[MAIL_ALIAS[v] || v] || MAIL_LEGAC
 const mailWayType = (v) => MAIL_WAY_TYPE[MAIL_ALIAS[v] || v] || 'info'
 const isRegistered = computed(() => (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'CN_POST_REGISTERED')
 const isCourier = computed(() => (MAIL_ALIAS[form.mailWay] || form.mailWay) === 'COURIER')
+const isHand = computed(() => form.qslVia === 'H')
 
 const statusOptions = computed(() => (filters.direction === 'IN' ? IN_STATUS : OUT_STATUS))
 const formStatusOptions = computed(() => (form.direction === 'IN' ? IN_STATUS : OUT_STATUS))
@@ -520,16 +530,17 @@ const STATUS_TYPE = {
   RECEIVED: 'primary', CANCELLED: 'danger'
 }
 const statusText = (s) => STATUS_TEXT[s] || s || '—'
+const viaText = (v) => (v ? (VIA_TEXT[v] || v) : '—')
 const statusType = (s) => STATUS_TYPE[s] || 'info'
 
 /** ADIF QSL_SENT_VIA / QSL_RCVD_VIA */
-const VIA_TEXT = { B: '卡片局', D: '直邮', E: '电子', M: '管理员' }
+const VIA_TEXT = { B: '卡片局', D: '直邮', H: '面交', E: '电子', M: '管理员' }
 
 function blankForm() {
   return {
     id: null, qsoId: null, direction: 'OUT', status: 'PENDING', contactCallsign: '',
     mailWay: 'CN_POST_ORDINARY', mailNo: '', trackingNo: '', imageCode: '', imageUrl: '', note: '',
-    qslVia: '', signedBy: ''
+    qslVia: ''
   }
 }
 
@@ -627,6 +638,31 @@ function openImageForm(row) {
   imageFormVisible.value = true
 }
 
+async function onPickImageFile(file) {
+  const raw = file?.raw || file
+  if (!raw) return
+  uploadingImage.value = true
+  try {
+    const fd = new FormData()
+    fd.append('file', raw)
+    const url = await api.post('/qsl-images/upload', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    imageForm.imageUrl = typeof url === 'string' ? url : (url?.url || '')
+    if (!imageForm.code) {
+      const d = new Date()
+      const pad = (n) => String(n).padStart(2, '0')
+      imageForm.code = `IMG${d.getFullYear().toString().slice(-2)}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`
+    }
+    if (!imageForm.name) imageForm.name = raw.name?.replace(/\.[^.]+$/, '') || ''
+    ElMessage.success('图片已上传，请确认编号后点「保存」')
+  } catch (e) {
+    ElMessage.error(e?.message || '图片上传失败')
+  } finally {
+    uploadingImage.value = false
+  }
+}
+
 async function saveImage() {
   if (!imageForm.code.trim() || !imageForm.imageUrl.trim()) {
     ElMessage.warning('编号和图片地址都不能为空')
@@ -709,6 +745,14 @@ async function openEdit(row) {
     imageUrl: row.imageUrl || '',
     note: row.note || ''
   })
+  // 兼容历史：旧「卡片局 / 面交」曾被写在 mailWay 里
+  if (row.mailWay === 'BUREAU') {
+    form.mailWay = 'CN_POST_ORDINARY'
+    form.qslVia = form.qslVia || 'B'
+  } else if (row.mailWay === 'HAND') {
+    form.mailWay = 'CN_POST_ORDINARY'
+    form.qslVia = 'H'
+  }
   qsoOptions.value = []
   if (row.qsoId) {
     try {
@@ -747,8 +791,7 @@ async function save() {
         trackingNo: form.trackingNo,
         imageUrl: form.imageUrl,
         qslVia: form.qslVia || null,
-        signedBy: form.status === 'SIGNED' ? (form.signedBy || null) : null,
-        note: form.note || null
+          note: form.note || null
       })
       ElMessage.success('已更新')
     } else {
@@ -828,6 +871,8 @@ async function remove(row) {
 </script>
 
 <style scoped>
+.upload-box { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #64748b; font-size: 12px; padding: 6px; }
+
 .filter-panel {
   margin-bottom: 14px;
 }

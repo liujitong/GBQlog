@@ -424,10 +424,10 @@ public class AdifService {
         append(r, "POTA_REF", q.getPotaRef());
         append(r, "WWFF_REF", q.getWwffRef());
         append(r, "QSL_SENT", q.getQslSent());
-        append(r, "QSL_SENT_VIA", q.getQslSentVia());
+        append(r, "QSL_SENT_VIA", adifVia(q.getQslSentVia()));
         append(r, "QSLSDATE", q.getQslSentDate() == null ? null : q.getQslSentDate().format(DATE));
         append(r, "QSL_RCVD", q.getQslRcvd());
-        append(r, "QSL_RCVD_VIA", q.getQslRcvdVia());
+        append(r, "QSL_RCVD_VIA", adifVia(q.getQslRcvdVia()));
         append(r, "QSLRDATE", q.getQslRcvdDate() == null ? null : q.getQslRcvdDate().format(DATE));
         append(r, "LOTW_QSL_SENT", q.getLotwSent());
         append(r, "LOTW_QSL_RCVD", q.getLotwRcvd());
@@ -520,6 +520,11 @@ public class AdifService {
 
     private String tag(String name, String value) {
         return "<" + name + ":" + value.getBytes(StandardCharsets.UTF_8).length + ">" + value;
+    }
+
+    /** ADIF 没有「面交」值，内部 H 导出为 Direct(D)。 */
+    private static String adifVia(String via) {
+        return "H".equalsIgnoreCase(via) ? "D" : via;
     }
 
     private void append(StringBuilder sb, String name, String value) {

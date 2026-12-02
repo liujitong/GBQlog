@@ -48,13 +48,13 @@
           <template #default="{ row }"><el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="mode" label="模式" width="92" />
-        <el-table-column label="频率" width="112">
+        <el-table-column label="频率" width="138">
           <template #default="{ row }">{{ row.freqMhz ? row.freqMhz + ' MHz' : '—' }}</template>
         </el-table-column>
-        <el-table-column label="RST" width="96">
+        <el-table-column label="RST" width="118">
           <template #default="{ row }"><span class="mono">{{ row.rstSent || '—' }} / {{ row.rstRecv || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="DXCC" min-width="170" show-overflow-tooltip>
+        <el-table-column label="DXCC" width="132" show-overflow-tooltip>
           <template #default="{ row }">
             <CountryTag :item="row" />
             <!-- 地区紧跟 DXCC：中国省份 / 日本呼号区；为空时回落 ADIF STATE（如美国州） -->
