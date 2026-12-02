@@ -1,5 +1,6 @@
 <template>
   <div class="pub-wrap">
+    <PublicLangBar />
     <div class="pub-card panel">
       <div class="pub-head">
         <div class="brand-mark">G</div>
@@ -235,7 +236,10 @@ import { CircleCheckFilled } from '@element-plus/icons-vue'
 import api from '@/api'
 import { utcToLocal } from '@/utils/format'
 import CountryTag from '@/components/CountryTag.vue'
+import PublicLangBar from '@/components/PublicLangBar.vue'
+import { usePublicLang } from '@/composables/usePublicLang'
 
+usePublicLang()
 const route = useRoute()
 const token = computed(() => route.params.token)
 /**

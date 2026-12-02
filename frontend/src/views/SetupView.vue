@@ -118,7 +118,7 @@
       <!-- 第五步：DXCC -->
       <section v-else class="step-body">
         <el-alert type="info" :closable="false" show-icon class="hint">
-          <p>DXCC 前缀库用于把对方呼号换算成实体（国家/地区）。系统每周自动检查更新，这里手动核对一次。</p>
+          <p>DXCC 实体用于把对方呼号换算成国家或地区；可在这里手动核对一次。</p>
         </el-alert>
         <div v-if="dxcc" class="dxcc-grid">
           <div class="dxcc-item"><b>{{ dxcc.prefixCount ?? '—' }}</b><span>前缀条数</span></div>

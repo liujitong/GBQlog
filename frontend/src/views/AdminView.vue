@@ -161,12 +161,6 @@
 
       <el-tab-pane label="DXCC 数据" name="dxcc">
         <div class="panel panel-pad">
-          <p class="muted hint">
-            DXCC 前缀库来自 AD1C 维护的官方 <code class="mono">cty.dat</code>，系统每周自动检查一次。
-            下载失败时保留原有数据，不影响正常使用。中国大陆全境统一为 <strong>China 318</strong>，
-            省份写入 <code class="mono">qso.state</code>；港澳台是独立实体但旗帜统一显示五星红旗。
-          </p>
-
           <div class="dxcc-grid">
             <div class="dxcc-item">
               <div class="stat-label">DXCC 实体</div>
@@ -317,7 +311,7 @@
           <el-descriptions-item label="地址">{{ addrData.address.address || '—' }}</el-descriptions-item>
           <el-descriptions-item label="电话">{{ addrData.address.telephone || '—' }}</el-descriptions-item>
           <el-descriptions-item label="邮编">{{ addrData.address.zipCode || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="国家/省市">
+          <el-descriptions-item label="国家或地区 / 省市">
             {{ [addrData.address.country, addrData.address.province, addrData.address.city].filter(Boolean).join(' / ') || '—' }}
           </el-descriptions-item>
         </el-descriptions>

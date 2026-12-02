@@ -59,7 +59,7 @@
                 <el-input v-model="addressForm.address" type="textarea" :rows="2" />
               </el-form-item>
               <div class="grid-2">
-                <el-form-item label="国家">
+                <el-form-item label="国家或地区">
                   <el-input v-model="addressForm.country" placeholder="China" />
                 </el-form-item>
                 <el-form-item label="省份">

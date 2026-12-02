@@ -84,7 +84,7 @@
       <div class="stat-card">
         <div class="stat-label">已通联网格</div>
         <div class="stat-value">{{ stats.grids4 ?? 0 }} <span class="unit">/ {{ stats.grids6 ?? 0 }}</span></div>
-        <div class="stat-hint">4 位 / 6 位网格 · 国家地区 {{ geo.countries?.length ?? 0 }} 个</div>
+        <div class="stat-hint">4 位 / 6 位网格 · 国家或地区 {{ geo.countries?.length ?? 0 }} 个</div>
       </div>
     </div>
 
@@ -133,7 +133,7 @@
     <div v-if="!isEmpty" class="panel panel-pad">
       <div class="geo-tables">
         <div class="geo-col">
-          <div class="geo-title">国家 / 地区 Top 20</div>
+          <div class="geo-title">国家或地区 Top 20</div>
           <el-table :data="topCountries" size="small" height="260">
             <el-table-column prop="name" label="DXCC" min-width="140" />
             <el-table-column prop="value" label="QSO" width="90" align="right" />

@@ -41,7 +41,7 @@
         <div class="stat-card">
           <div class="stat-label">DXCC 实体</div>
           <div class="stat-value">{{ stats.dxccCount ?? 0 }}</div>
-          <div class="stat-hint">按国家/地区去重</div>
+          <div class="stat-hint">按 DXCC 实体去重</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">QSL 待处理</div>
