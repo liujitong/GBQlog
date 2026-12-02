@@ -602,24 +602,23 @@ public class LotwService {
         // 增量同步：没显式给天数时，从上一次成功下载的日期往前一天开始（重叠一天防边界漏单）；
         // 第一次下载没有历史，退回最近 30 天。
         boolean all = Boolean.TRUE.equals(fullFromStart);
-        LocalDate since = null;
-        if (!all) {
-            if (sinceDays != null && sinceDays > 0) {
-                since = LocalDate.now().minusDays(Math.min(sinceDays, 3650));
-            } else if (acc.getLastDownload() != null) {
-                since = acc.getLastDownload().toLocalDate().minusDays(1);
-            } else {
-                since = LocalDate.now().minusDays(30);
-            }
+        LocalDate since;
+        if (all) {
+            // LoTW 在不带日期时并不保证返回全部历史；显式从 1970-01-01 开始才是真正的全量
+            since = LocalDate.of(1970, 1, 1);
+        } else if (sinceDays != null && sinceDays > 0) {
+            since = LocalDate.now().minusDays(Math.min(sinceDays, 3650));
+        } else if (acc.getLastDownload() != null) {
+            since = acc.getLastDownload().toLocalDate().minusDays(1);
+        } else {
+            since = LocalDate.now().minusDays(30);
         }
 
         String url = props.getLotw().getDownloadUrl()
                 + "?login=" + enc(acc.getLotwLogin())
                 + "&password=" + enc(pwd)
-                + "&qso_query=1&qso_qsl=yes&qso_qsldetail=yes&qso_mydetail=yes";
-        if (since != null) {
-            url += "&qso_qslsince=" + since.format(DateTimeFormatter.ISO_DATE);
-        }
+                + "&qso_query=1&qso_qsl=yes&qso_qsldetail=yes&qso_mydetail=yes"
+                + "&qso_qslsince=" + since.format(DateTimeFormatter.ISO_DATE);
 
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -696,8 +695,8 @@ public class LotwService {
 
             result.put("scanned", scanned);
             result.put("matched", matched);
-            result.put("since", since == null ? "ALL" : since.toString());
-            result.put("message", (since == null ? "从头" : "从 " + since) + " 共 " + scanned
+            result.put("since", all ? "ALL" : since.toString());
+            result.put("message", (all ? "从头" : "从 " + since) + " 共 " + scanned
                     + " 条确认记录，回写 " + matched
                     + " 条（只写 LoTW 确认，不改变纸质卡状态）");
             saveRun(user, "DOWNLOAD", matched, result.get("message").toString());
