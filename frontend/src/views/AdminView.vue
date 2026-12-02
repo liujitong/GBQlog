@@ -34,6 +34,36 @@
     </div>
 
     <el-tabs v-model="tab" class="admin-tabs">
+      <el-tab-pane label="系统更新" name="update">
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 14px">
+            <el-button type="primary" :loading="updateLoading" :icon="Refresh" @click="checkUpdate">
+              检查更新
+            </el-button>
+            <el-link v-if="updateInfo?.url" :href="updateInfo.url" target="_blank" type="primary">
+              打开发布页
+            </el-link>
+          </div>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item label="当前版本">{{ updateInfo?.current || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="最新版本">
+              {{ updateInfo?.latest || '—' }}
+              <el-tag v-if="updateInfo?.updateAvailable" type="warning" size="small" style="margin-left: 8px">
+                有新版本
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="来源">{{ updateInfo?.source || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="发布时间">{{ updateInfo?.publishedAt || '—' }}</el-descriptions-item>
+          </el-descriptions>
+          <p v-if="updateInfo?.message" class="muted" style="margin-top: 12px">{{ updateInfo.message }}</p>
+          <p v-if="updateInfo?.updateAvailable" class="muted" style="margin-top: 12px">
+            更新方式：在服务器解压新版本源码后执行
+            <code class="mono">docker compose up -d --build</code>，或启用
+            <code class="mono">deploy/auto-update.sh</code> 定时任务。
+          </p>
+          <pre v-if="updateInfo?.notes" class="muted update-notes">{{ updateInfo.notes }}</pre>
+        </div>
+      </el-tab-pane>
       <el-tab-pane label="用户管理" name="users">
         <div class="panel panel-pad">
           <div class="toolbar" style="margin-bottom: 12px">
@@ -317,6 +347,18 @@ import { utcToLocal } from '@/utils/format'
 
 const { t } = useI18n()
 
+const updateInfo = ref(null)
+const updateLoading = ref(false)
+
+async function checkUpdate() {
+  updateLoading.value = true
+  try {
+    updateInfo.value = await api.get('/meta/update', { params: { force: true } })
+  } finally {
+    updateLoading.value = false
+  }
+}
+
 // ---- 数据迁移 ----
 const newSqlFile = ref(null)
 const legacyFile = ref(null)
@@ -581,6 +623,8 @@ function searchAudit() {
 </script>
 
 <style scoped>
+.update-notes { white-space: pre-wrap; max-height: 260px; overflow: auto; margin-top: 12px; font-size: 12px; }
+
 .addr-box {
   display: flex;
   flex-direction: column;

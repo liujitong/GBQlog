@@ -2,12 +2,14 @@ package xyz.mlxkj.gbqlog.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.service.RefDataService;
 import xyz.mlxkj.gbqlog.service.StatService;
+import xyz.mlxkj.gbqlog.service.UpdateService;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,6 +24,7 @@ public class MetaController {
 
     private final AppProperties props;
     private final RefDataService refDataService;
+    private final UpdateService updateService;
     private final StatService statService;
 
     @GetMapping("/config")
@@ -35,6 +38,12 @@ public class MetaController {
         m.put("bands", refDataService.bands());
         m.put("modes", refDataService.modes());
         return ApiResponse.ok(m);
+    }
+
+    /** 检查 GitHub/Gitee Releases 是否有新版本；force=true 跳过缓存。 */
+    @GetMapping("/update")
+    public ApiResponse<Map<String, Object>> update(@RequestParam(required = false) Boolean force) {
+        return ApiResponse.ok(updateService.check(Boolean.TRUE.equals(force)));
     }
 
     @GetMapping("/bands")

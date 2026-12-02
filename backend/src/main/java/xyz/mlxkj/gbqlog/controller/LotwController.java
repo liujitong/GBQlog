@@ -49,7 +49,8 @@ public class LotwController {
     public record AccountRequest(String login, String password) {
     }
 
-    public record AutoUploadRequest(Boolean enabled, Integer intervalHours) {
+    public record AutoUploadRequest(Boolean enabled, Integer intervalHours,
+                                    Boolean downloadEnabled, Integer downloadIntervalHours) {
     }
 
     @PostMapping("/account")
@@ -60,7 +61,8 @@ public class LotwController {
 
     @PostMapping("/account/auto")
     public ApiResponse<Void> saveAutoUpload(@RequestBody AutoUploadRequest req) {
-        lotwService.saveAutoUpload(req.enabled(), req.intervalHours(), SecurityUtils.requireUser());
+        lotwService.saveAutoUpload(req.enabled(), req.intervalHours(),
+                req.downloadEnabled(), req.downloadIntervalHours(), SecurityUtils.requireUser());
         return ApiResponse.ok();
     }
 
@@ -105,8 +107,9 @@ public class LotwController {
 
     /** 下载 LoTW 确认结果并回写 */
     @PostMapping("/download")
-    public ApiResponse<Map<String, Object>> download(@RequestParam(required = false) Integer sinceDays) {
-        return ApiResponse.ok(lotwService.download(sinceDays, SecurityUtils.requireUser()));
+    public ApiResponse<Map<String, Object>> download(@RequestParam(required = false) Integer sinceDays,
+                                                      @RequestParam(required = false) Boolean all) {
+        return ApiResponse.ok(lotwService.download(sinceDays, all, SecurityUtils.requireUser()));
     }
 
     /** 同步状态：待上传 / 已上传 / 已确认（全账号）+ 证书 + 账号 */

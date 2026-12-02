@@ -34,6 +34,12 @@ public class LotwAccount {
     private LocalDateTime lastAutoUploadAt;
     private String lastAutoUploadStatus;
 
+    /** 定时下载确认结果 */
+    private Boolean autoDownloadEnabled;
+    private Integer autoDownloadIntervalHours;
+    private LocalDateTime lastAutoDownloadAt;
+    private String lastAutoDownloadStatus;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 

@@ -72,6 +72,31 @@ public class LotwAutoUploadJob {
             acc.setLastAutoUploadAt(now);
             acc.setLastAutoUploadStatus(status.length() > 250 ? status.substring(0, 250) : status);
             accountMapper.updateById(acc);
+
+            // 自动下载确认结果：与上传同一轮检查，间隔独立
+            if (Boolean.TRUE.equals(acc.getAutoDownloadEnabled())
+                    && acc.getLotwPasswordEnc() != null && !acc.getLotwPasswordEnc().isBlank()) {
+                int dHours = acc.getAutoDownloadIntervalHours() == null ? 24 : acc.getAutoDownloadIntervalHours();
+                LocalDateTime dLast = acc.getLastAutoDownloadAt();
+                if (dLast == null || !dLast.plusHours(dHours).isAfter(now)) {
+                    try {
+                        AuthUser auth = new AuthUser(user.getId(), user.getUsername(), user.getRole());
+                        Map<String, Object> down = lotwService.download(null, false, auth);
+                        String st = "成功：" + down.get("message");
+                        acc.setLastAutoDownloadStatus(st.length() > 250 ? st.substring(0, 250) : st);
+                        log.info("LoTW 自动下载成功：user={}，{}", user.getId(), st);
+                    } catch (BizException e) {
+                        String st = "跳过：" + e.getMessage();
+                        acc.setLastAutoDownloadStatus(st.length() > 250 ? st.substring(0, 250) : st);
+                        log.info("LoTW 自动下载跳过：user={}，{}", user.getId(), e.getMessage());
+                    } catch (Exception e) {
+                        acc.setLastAutoDownloadStatus("失败：" + e.getMessage());
+                        log.warn("LoTW 自动下载失败：user={}", user.getId(), e);
+                    }
+                    acc.setLastAutoDownloadAt(now);
+                    accountMapper.updateById(acc);
+                }
+            }
         }
     }
 }

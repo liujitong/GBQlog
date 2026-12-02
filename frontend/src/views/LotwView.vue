@@ -104,8 +104,20 @@
               <span v-if="account.lastAutoUploadStatus"> · {{ account.lastAutoUploadStatus }}</span>
             </span>
           </div>
+          <div class="toolbar" style="margin-top: 12px">
+            <el-switch v-model="account.autoDownloadEnabled" active-text="自动下载" />
+            <span class="muted">间隔</span>
+            <el-select v-model="account.autoDownloadIntervalHours" style="width: 110px">
+              <el-option :value="6" label="6 小时" />
+              <el-option :value="12" label="12 小时" />
+              <el-option :value="24" label="24 小时" />
+              <el-option :value="48" label="48 小时" />
+              <el-option :value="72" label="72 小时" />
+            </el-select>
+          </div>
           <p class="muted" style="margin: 8px 0 0">
-            只上传尚未同步、且未获得 LoTW 确认的通联；已确认的记录会在导入时直接视为已上传，不会重复。
+            自动上传只处理尚未同步、且未获得 LoTW 确认的通联；自动下载会按上次下载时间增量拉取确认结果，
+            需要先填写下载账号密码。
           </p>
         </div>
 
@@ -177,9 +189,11 @@
               <el-input v-model="account.password" type="password" show-password
                         :placeholder="account.configured ? '已保存，留空则不修改' : 'LoTW 网站密码'" />
             </el-form-item>
-            <el-form-item label="回溯天数">
-              <el-input-number v-model="sinceDays" :min="1" :max="3650" />
-              <span class="muted" style="margin-left: 10px">默认 30 天</span>
+            <el-form-item label="下载范围">
+              <el-checkbox v-model="downloadAll">从头开始（不指定开始时间）</el-checkbox>
+              <el-input-number v-if="!downloadAll" v-model="sinceDays" :min="1" :max="3650"
+                               style="margin-left: 10px" />
+              <span v-if="!downloadAll" class="muted" style="margin-left: 8px">默认 30 天</span>
             </el-form-item>
             <el-form-item>
               <el-button type="primary" :icon="Download" :loading="downloading" @click="doDownload">
@@ -224,9 +238,11 @@ const canWrite = computed(() => app.logbooks.some((l) => l.role === 'OWNER' || l
 const status = reactive({ pending: null, sent: null, confirmed: null })
 const certs = ref([])
 const account = reactive({ configured: false, login: '', password: '', lastDownload: null, lastDownloadStatus: '',
-  autoUploadEnabled: false, autoUploadIntervalHours: 24, lastAutoUploadAt: null, lastAutoUploadStatus: '' })
+  autoUploadEnabled: false, autoUploadIntervalHours: 24, lastAutoUploadAt: null, lastAutoUploadStatus: '',
+  autoDownloadEnabled: false, autoDownloadIntervalHours: 24, lastAutoDownloadAt: null, lastAutoDownloadStatus: '' })
 const savingAuto = ref(false)
 const sinceDays = ref(30)
+const downloadAll = ref(false)
 
 const certFile = ref(null)
 const certPassword = ref('')
@@ -274,6 +290,10 @@ async function loadAccount() {
   account.autoUploadIntervalHours = data.autoUploadIntervalHours || 24
   account.lastAutoUploadAt = data.lastAutoUploadAt || null
   account.lastAutoUploadStatus = data.lastAutoUploadStatus || ''
+  account.autoDownloadEnabled = !!data.autoDownloadEnabled
+  account.autoDownloadIntervalHours = data.autoDownloadIntervalHours || 24
+  account.lastAutoDownloadAt = data.lastAutoDownloadAt || null
+  account.lastAutoDownloadStatus = data.lastAutoDownloadStatus || ''
 }
 
 async function saveAutoUpload() {
@@ -281,7 +301,9 @@ async function saveAutoUpload() {
   try {
     await api.post('/lotw/account/auto', {
       enabled: account.autoUploadEnabled,
-      intervalHours: account.autoUploadIntervalHours
+      intervalHours: account.autoUploadIntervalHours,
+      downloadEnabled: account.autoDownloadEnabled,
+      downloadIntervalHours: account.autoDownloadIntervalHours
     })
     ElMessage.success('自动上传设置已保存')
     await loadAccount()
@@ -355,8 +377,8 @@ async function doDownload() {  downloading.value = true
   try {
     await api.post('/lotw/account', { login: account.login, password: account.password || null })
     downloadResult.value = await api.post('/lotw/download', null, {
-      params: { sinceDays: sinceDays.value },
-      timeout: 300000
+      params: downloadAll.value ? { all: true } : { sinceDays: sinceDays.value },
+      timeout: 600000
     })
     ElMessage.success(downloadResult.value.message)
     account.password = ''
