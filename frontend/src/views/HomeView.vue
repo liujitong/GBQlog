@@ -124,14 +124,17 @@ const loading = ref(true)
 onMounted(async () => {
   loggedIn.value = auth.isLoggedIn
   try {
-    const [list, st, cfg] = await Promise.all([
+        const [list, st, cfg, siteCfg] = await Promise.all([
       api.get('/public/logbooks').catch(() => []),
       api.get('/meta/stats').catch(() => ({})),
-      api.get('/meta/config').catch(() => ({}))
+      api.get('/meta/config').catch(() => ({})),
+      api.get('/meta/site').catch(() => ({}))
     ])
     books.value = Array.isArray(list) ? list : []
     stats.value = st || {}
     version.value = cfg?.version || ''
+    site.value = { ...site.value, ...(siteCfg || {}) }
+    if (site.value.name) document.title = `${site.value.name} · ${site.value.title || ''}` 
   } finally {
     loading.value = false
   }

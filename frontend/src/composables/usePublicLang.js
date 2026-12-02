@@ -1,9 +1,22 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { PUBLIC_LANGUAGES, PUBLIC_MESSAGES } from '@/i18n/publicDict'
+import { PUBLIC_LANGUAGES, PUBLIC_MESSAGES } from '@/i18n/public'
 import i18n from '@/i18n'
 
 const STORAGE_KEY = 'gbq_public_locale'
-const lang = ref(localStorage.getItem(STORAGE_KEY) || 'zh-CN')
+function detectLanguage() {
+  const list = navigator.languages || [navigator.language || 'zh-CN']
+  for (const raw of list) {
+    const l = String(raw).toLowerCase()
+    if (l.includes('zh-hant') || l.includes('-tw') || l.includes('-hk') || l.includes('-mo')) return 'zh-TW'
+    if (l.startsWith('zh')) return 'zh-CN'
+    if (l.startsWith('ja')) return 'ja'
+    if (l.startsWith('es')) return 'es'
+    if (l.startsWith('en')) return 'en'
+  }
+  return 'zh-CN'
+}
+
+const lang = ref(localStorage.getItem(STORAGE_KEY) || detectLanguage())
 
 const NORMALIZED = {}
 for (const [code, dict] of Object.entries(PUBLIC_MESSAGES)) {

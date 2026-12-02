@@ -40,8 +40,24 @@
             <el-form-item label="站点名称"><el-input v-model="siteForm.name" placeholder="GBQlog" /></el-form-item>
             <el-form-item label="首页标题"><el-input v-model="siteForm.title" /></el-form-item>
             <el-form-item label="首页标语"><el-input v-model="siteForm.subtitle" type="textarea" :rows="2" /></el-form-item>
-            <el-form-item label="站点图标 URL"><el-input v-model="siteForm.icon" placeholder="https://.../icon.png" /></el-form-item>
-            <el-form-item label="首页背景图"><el-input v-model="siteForm.background" placeholder="https://.../bg.jpg" /></el-form-item>
+            <el-form-item label="站点图标">
+              <div class="asset-row">
+                <el-input v-model="siteForm.icon" placeholder="图片 URL，或点右侧上传" />
+                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                           :on-change="(f) => uploadSiteAsset('icon', f)">
+                  <el-button :loading="siteUploading === 'icon'">上传</el-button>
+                </el-upload>
+              </div>
+            </el-form-item>
+            <el-form-item label="首页背景图">
+              <div class="asset-row">
+                <el-input v-model="siteForm.background" placeholder="图片 URL，或点右侧上传" />
+                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                           :on-change="(f) => uploadSiteAsset('background', f)">
+                  <el-button :loading="siteUploading === 'background'">上传</el-button>
+                </el-upload>
+              </div>
+            </el-form-item>
             <el-form-item label="自定义 Markdown"><el-input v-model="siteForm.markdown" type="textarea" :rows="5" placeholder="可写 QQ 群、团队介绍、活动信息等" /></el-form-item>
             <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/BG2GBQ" /></el-form-item>
             <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 BG2GBQ" /></el-form-item>
@@ -327,6 +343,24 @@ const { t } = useI18n()
 
 const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
 const siteSaving = ref(false)
+const siteUploading = ref('')
+
+async function uploadSiteAsset(field, file) {
+  const raw = file?.raw || file
+  if (!raw) return
+  siteUploading.value = field
+  try {
+    const fd = new FormData()
+    fd.append('file', raw)
+    const url = await api.post('/qsl-images/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    siteForm.value[field] = typeof url === 'string' ? url : (url?.url || '')
+    ElMessage.success('图片已上传，记得保存站点设置')
+  } catch (e) {
+    ElMessage.error(e?.message || '上传失败')
+  } finally {
+    siteUploading.value = ''
+  }
+}
 
 async function loadSite() {
   siteForm.value = { ...siteForm.value, ...(await api.get('/admin/site-settings').catch(() => ({}))) }
@@ -647,6 +681,8 @@ function searchAudit() {
 </script>
 
 <style scoped>
+.asset-row { display: flex; gap: 8px; width: 100%; align-items: center; }
+
 .update-notes { white-space: pre-wrap; max-height: 260px; overflow: auto; margin-top: 12px; font-size: 12px; }
 
 .addr-box {
