@@ -34,6 +34,35 @@
     </div>
 
     <el-tabs v-model="tab" class="admin-tabs">
+      <el-tab-pane label="数据更新" name="refdata">
+        <div class="panel panel-pad">
+          <h3 class="section-title">DXCC 实体</h3>
+          <el-descriptions :column="3" border size="small" style="margin-bottom: 10px">
+            <el-descriptions-item label="前缀条目">{{ dxcc.prefixCount ?? '—' }}</el-descriptions-item>
+            <el-descriptions-item label="实体数">{{ dxcc.entityCount ?? '—' }}</el-descriptions-item>
+            <el-descriptions-item label="最后更新">{{ dxcc.lastUpdateAt || '—' }}</el-descriptions-item>
+          </el-descriptions>
+          <el-button type="primary" :loading="dxccChecking" @click="checkDxcc(true)">更新 DXCC</el-button>
+
+          <h3 class="section-title" style="margin-top: 24px">业余卫星</h3>
+          <el-descriptions :column="3" border size="small" style="margin-bottom: 10px">
+            <el-descriptions-item label="卫星数">{{ refdata.satellites?.count ?? '—' }}</el-descriptions-item>
+            <el-descriptions-item label="最后更新">{{ utcToLocal(refdata.satellites?.lastUpdated) || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="状态">{{ refdata.satellites?.lastStatus || '—' }}</el-descriptions-item>
+          </el-descriptions>
+          <el-button type="primary" :loading="satRefreshing" @click="refreshSatellites">更新业余卫星</el-button>
+          <p class="muted small">来源：CelesTrak amateur 分组，含卫星名称与 NORAD 编号。</p>
+
+          <h3 class="section-title" style="margin-top: 24px">POTA 公园</h3>
+          <el-descriptions :column="3" border size="small" style="margin-bottom: 10px">
+            <el-descriptions-item label="公园数">{{ refdata.pota?.count ?? '—' }}</el-descriptions-item>
+            <el-descriptions-item label="最后更新">{{ utcToLocal(refdata.pota?.lastUpdated) || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="状态">{{ refdata.pota?.lastStatus || '—' }}</el-descriptions-item>
+          </el-descriptions>
+          <el-button type="primary" :loading="potaRefreshing" @click="refreshPota">更新 POTA</el-button>
+          <p class="muted small">来源：pota.app 全量公园列表。</p>
+        </div>
+      </el-tab-pane>
       <el-tab-pane label="系统更新" name="update">
         <div class="panel panel-pad">
           <div class="toolbar" style="margin-bottom: 14px">
@@ -432,11 +461,40 @@ const actions = [
 onMounted(reloadAll)
 
 async function reloadAll() {
-  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail()])
+  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadRefdata()])
 }
 
 const dxcc = ref({})
 const dxccChecking = ref(false)
+const refdata = ref({})
+const satRefreshing = ref(false)
+const potaRefreshing = ref(false)
+
+async function loadRefdata() {
+  refdata.value = await api.get('/admin/refdata').catch(() => ({}))
+}
+
+async function refreshSatellites() {
+  satRefreshing.value = true
+  try {
+    const d = await api.post('/admin/refdata/satellite/refresh')
+    ElMessage.success(d.message || '卫星数据已更新')
+    await loadRefdata()
+  } finally {
+    satRefreshing.value = false
+  }
+}
+
+async function refreshPota() {
+  potaRefreshing.value = true
+  try {
+    const d = await api.post('/admin/refdata/pota/refresh')
+    ElMessage.success(d.message || 'POTA 数据已更新')
+    await loadRefdata()
+  } finally {
+    potaRefreshing.value = false
+  }
+}
 
 const dxccTagType = computed(() => {
   switch (dxcc.value.status) {

@@ -51,7 +51,8 @@ public class PublicLogService {
             "id", "callsign", "country", "band", "mode", "submode",
             "qso_time_utc", "rst_sent", "rst_recv", "grid",
             "qsl_sent", "qsl_sent_via", "qsl_rcvd", "qsl_rcvd_via",
-            "lotw_rcvd", "eqsl_rcvd", "confirmed_at", "signed_at", "station_callsign"
+            "lotw_rcvd", "eqsl_rcvd", "confirmed_at", "signed_at", "station_callsign",
+            "sat_name", "prop_mode", "sat_mode"
     };
 
     private static final Pattern EMAIL = Pattern.compile("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$");
@@ -142,6 +143,9 @@ public class PublicLogService {
             m.put("qslSentVia", nvl(r.get("qsl_sent_via")));
             m.put("qslRcvdVia", nvl(r.get("qsl_rcvd_via")));
             m.put("signed", r.get("signed_at") != null);
+            m.put("satName", nvl(r.get("sat_name")));
+            m.put("propMode", nvl(r.get("prop_mode")));
+            m.put("satMode", nvl(r.get("sat_mode")));
             rows.add(m);
         }
 

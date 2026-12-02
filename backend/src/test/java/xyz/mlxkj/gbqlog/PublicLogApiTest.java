@@ -51,7 +51,8 @@ class PublicLogApiTest {
     private static final Set<String> SAFE_KEYS = Set.of(
             "id", "callsign", "country", "countryZh", "countryEn", "flag", "flagIso2", "band", "mode", "submode",
             "qsoTimeUtc", "rstSent", "rstRecv", "grid", "stationCallsign", "confirmed",
-            "qslSent", "qslRcvd", "qslSentVia", "qslRcvdVia", "signed");
+            "qslSent", "qslRcvd", "qslSentVia", "qslRcvdVia", "signed",
+            "satName", "propMode", "satMode");
 
     @Autowired
     private TestRestTemplate rest;

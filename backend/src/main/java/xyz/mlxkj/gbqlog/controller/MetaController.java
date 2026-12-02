@@ -8,10 +8,14 @@ import org.springframework.web.bind.annotation.RestController;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.service.RefDataService;
+import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.StatService;
+import xyz.mlxkj.gbqlog.service.RefDataService;
+import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.UpdateService;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -24,6 +28,7 @@ public class MetaController {
 
     private final AppProperties props;
     private final RefDataService refDataService;
+    private final SatelliteDataService satelliteDataService;
     private final UpdateService updateService;
     private final StatService statService;
 
@@ -44,6 +49,12 @@ public class MetaController {
     @GetMapping("/update")
     public ApiResponse<Map<String, Object>> update(@RequestParam(required = false) Boolean force) {
         return ApiResponse.ok(updateService.check(Boolean.TRUE.equals(force)));
+    }
+
+    /** 卫星名称参考库（QSO 表单下拉），空库时前端仍可用 allow-create。 */
+    @GetMapping("/satellites")
+    public ApiResponse<List<Map<String, Object>>> satellites() {
+        return ApiResponse.ok(satelliteDataService.satellites());
     }
 
     @GetMapping("/bands")

@@ -137,6 +137,9 @@ public final class QsoDtos {
             String iota,
             String sotaRef,
             String potaRef,
+            String propMode,
+            String satName,
+            String satMode,
             /** 通联确认 */
             LocalDateTime confirmedAt,
             String confirmSource,

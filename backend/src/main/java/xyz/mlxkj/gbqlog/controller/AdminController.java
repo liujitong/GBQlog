@@ -16,6 +16,7 @@ import xyz.mlxkj.gbqlog.service.AuditService;
 import xyz.mlxkj.gbqlog.service.DxccUpdateService;
 import xyz.mlxkj.gbqlog.service.LogbookService;
 import xyz.mlxkj.gbqlog.service.MailService;
+import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.StatService;
 import xyz.mlxkj.gbqlog.service.SubdivisionService;
 
@@ -36,6 +37,7 @@ public class AdminController {
     private final AuditService auditService;
     private final LogbookService logbookService;
     private final SubdivisionService subdivisionService;
+    private final SatelliteDataService satelliteDataService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
 
     @GetMapping("/users")
@@ -103,6 +105,22 @@ public class AdminController {
     }
 
     // ------------------------------------------------------------------
+    // 参考数据（卫星 / POTA）
+    @GetMapping("/refdata")
+    public ApiResponse<Map<String, Object>> refdata() {
+        return ApiResponse.ok(satelliteDataService.status());
+    }
+
+    @PostMapping("/refdata/satellite/refresh")
+    public ApiResponse<Map<String, Object>> refreshSatellites() {
+        return ApiResponse.ok(satelliteDataService.refreshSatellites());
+    }
+
+    @PostMapping("/refdata/pota/refresh")
+    public ApiResponse<Map<String, Object>> refreshPota() {
+        return ApiResponse.ok(satelliteDataService.refreshPota());
+    }
+
     // DXCC 前缀库
     // ------------------------------------------------------------------
 

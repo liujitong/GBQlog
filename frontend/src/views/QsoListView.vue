@@ -48,6 +48,11 @@
           <template #default="{ row }"><el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="mode" label="模式" width="92" />
+        <el-table-column label="卫星" width="104" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span class="mono">{{ row.satName || '—' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="频率" width="138">
           <template #default="{ row }">{{ row.freqMhz ? row.freqMhz + ' MHz' : '—' }}</template>
         </el-table-column>
@@ -121,6 +126,21 @@
             <el-select v-model="form.band" filterable allow-create clearable style="width: 100%">
               <el-option v-for="b in app.bands" :key="b.name" :label="b.name" :value="b.name" />
             </el-select>
+          </el-form-item>
+          <el-form-item label="传播模式">
+            <el-select v-model="form.propMode" filterable allow-create clearable style="width: 100%"
+                       placeholder="如 SAT / EME">
+              <el-option v-for="p in ['SAT','EME','ES','MS','AU','TEP','F2','TROP']" :key="p" :label="p" :value="p" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="卫星">
+            <el-select v-model="form.satName" filterable allow-create clearable style="width: 100%"
+                       placeholder="如 SO-50 / ARISS" @change="onSatChange">
+              <el-option v-for="s in satellites" :key="s.name" :label="s.name" :value="s.name" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="卫星模式">
+            <el-input v-model="form.satMode" placeholder="FM / SSB / CW" />
           </el-form-item>
           <el-form-item label="功率 (W)" prop="txPower" required>
             <el-input v-model="form.txPower" placeholder="100" />
@@ -344,6 +364,7 @@ const formStations = computed(() => stations.value.filter((s) => !logbook.value
   || !s.baseCallsign || s.baseCallsign === logbook.value.callsign
   || s.callsign === logbook.value.callsign))
 const form = reactive(blankForm())
+const satellites = ref([])
 const importVisible = ref(false)
 const importing = ref(false)
 const importFile = ref(null)
@@ -381,11 +402,16 @@ const qrSignUrl = ref('')
 const qrMail = reactive({ email: '' })
 const qrMailing = ref(false)
 
+function onSatChange(v) {
+  if (v) form.propMode = form.propMode || 'SAT'
+}
+
 function blankForm() {
   return {
     id: null, stationId: null, callsign: '', qsoTime: nowLocalInput(), mode: 'SSB', band: '', freqMhz: '',
     rstSent: '59', rstRecv: '59', txPower: '', grid: '', qth: '', name: '', iota: '', sotaRef: '',
-    potaRef: '', lat: '', lon: '', qslSent: 'N', qslRcvd: 'N', lotwSent: 'N', eqslSent: 'N', deviceId: null,
+    potaRef: '', lat: '', lon: '', propMode: '', satName: '', satMode: '',
+    qslSent: 'N', qslRcvd: 'N', lotwSent: 'N', eqslSent: 'N', deviceId: null,
     rig: '', antenna: '', peerAntenna: '', confirmSource: '', remark: '', notes: ''
   }
 }
@@ -452,6 +478,7 @@ async function loadStations() {
 }
 
 onMounted(async () => {
+  api.get('/meta/satellites').then((d) => { satellites.value = Array.isArray(d) ? d : [] }).catch(() => {})
   await app.loadMeta()
   if (!app.logbooks.length) await app.loadLogbooks()
   await loadDevices()
@@ -552,6 +579,9 @@ async function openEdit(row) {
     iota: data.iota || '',
     sotaRef: data.sotaRef || '',
     potaRef: data.potaRef || '',
+    propMode: data.propMode || '',
+    satName: data.satName || '',
+    satMode: data.satMode || '',
     qslSent: data.qslSent || 'N',
     qslRcvd: data.qslRcvd || 'N',
     lotwSent: data.lotwSent || 'N',
@@ -607,6 +637,9 @@ async function save() {
       iota: form.iota || null,
       sotaRef: form.sotaRef || null,
       potaRef: form.potaRef || null,
+      propMode: form.propMode || null,
+      satName: form.satName || null,
+      satMode: form.satMode || null,
       qslSent: form.qslSent,
       qslRcvd: form.qslRcvd,
       lotwSent: form.lotwSent,
