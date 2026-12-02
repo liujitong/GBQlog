@@ -587,6 +587,44 @@ public class StatService {
      * <p>返回体刻意做窄：只给画图必需的字段。3000 条大约 400 KB，
      * nginx 开 gzip 后 60 KB 以内。</p>
      */
+    /**
+     * 解析地球点位坐标：本地经纬度优先，写反的自动交换；缺失时用 Maidenhead 网格推算。
+     * 返回 null 表示无法定位（无坐标且无网格）。
+     */
+    private double[] resolveLatLon(Object latObj, Object lonObj, Object gridObj) {
+        Double lat = null;
+        Double lon = null;
+        try {
+            if (latObj != null && lonObj != null) {
+                lat = number(latObj).doubleValue();
+                lon = number(lonObj).doubleValue();
+            }
+        } catch (Exception ignore) {
+            lat = null;
+            lon = null;
+        }
+        if (lat != null && lon != null) {
+            if (Math.abs(lat) > 90 && Math.abs(lon) <= 90) {
+                double t = lat;
+                lat = lon;
+                lon = t;
+            }
+            if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                return new double[]{lat, lon};
+            }
+        }
+        if (gridObj != null) {
+            String g = String.valueOf(gridObj).trim().toUpperCase(java.util.Locale.ROOT);
+            if (!g.isEmpty()) {
+                double[] ll = xyz.mlxkj.gbqlog.util.GridUtil.toLatLon(g);
+                if (ll != null) {
+                    return ll;
+                }
+            }
+        }
+        return null;
+    }
+
     public Map<String, Object> globe(AuthUser user, int limit, Long stationId) {
         List<Logbook> logbooks = readableLogbooks(user);
         List<Long> ids = logbooks.stream().map(Logbook::getId).toList();
@@ -637,7 +675,8 @@ public class StatService {
                 // selectMaps 的 key 会被驼峰化，用别名读起来才不会踩 qso_time_utc / qsoTimeUtc 的坑
                 .select("id", "callsign", "country", "band", "mode", "lat", "lon",
                         "qso_time_utc AS utc", "qsl_rcvd AS qslr", "lotw_rcvd AS lotwr",
-                        "eqsl_rcvd AS eqslr", "station_id AS sid")
+                        "eqsl_rcvd AS eqslr", "station_id AS sid", "grid",
+                        "confirm_source AS csrc")
                 .eq("deleted", false).in("logbook_id", ids);
         if (stationId != null) {
             w.eq("station_id", stationId);
@@ -654,9 +693,10 @@ public class StatService {
         List<Map<String, Object>> points = new ArrayList<>();
         java.util.Set<String> calls = new java.util.HashSet<>();
         for (Map<String, Object> r : rows) {
-            Object lat = r.get("lat");
-            Object lon = r.get("lon");
-            if (lat == null || lon == null) {
+            // 坐标来源：本地经纬度优先；缺失/写反时用网格推算。
+            // 只有「无坐标且无网格」的记录才不显示；有 LoTW 确认但没有网格时无法定位，也跳过。
+            double[] ll = resolveLatLon(r.get("lat"), r.get("lon"), r.get("grid"));
+            if (ll == null) {
                 continue;
             }
             Map<String, Object> p = new LinkedHashMap<>();
@@ -666,8 +706,9 @@ public class StatService {
             p.put("countryZh", dxccNames.zh(r.get("country") == null ? null : String.valueOf(r.get("country"))));
             p.put("countryEn", dxccNames.en(r.get("country") == null ? null : String.valueOf(r.get("country"))));
             p.put("flag", Flags.ofEntity(r.get("country") == null ? null : String.valueOf(r.get("country"))));
-            p.put("lat", number(lat).doubleValue());
-            p.put("lon", number(lon).doubleValue());
+            p.put("lat", ll[0]);
+            p.put("lon", ll[1]);
+            p.put("grid", r.get("grid") == null ? null : String.valueOf(r.get("grid")).trim().toUpperCase(java.util.Locale.ROOT));
             p.put("band", r.get("band") == null ? "" : String.valueOf(r.get("band")));
             p.put("mode", r.get("mode") == null ? "" : String.valueOf(r.get("mode")));
             p.put("utc", r.get("utc") == null ? null : String.valueOf(r.get("utc")));

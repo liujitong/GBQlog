@@ -661,6 +661,14 @@ public class LotwService {
                     q.setConfirmedAt(qslDate == null ? now : qslDate.atStartOfDay());
                     changed = true;
                 }
+                // 网格：本地已有就保留（本地优先）；本地缺失时用 LoTW 报告里的 GRIDSQUARE
+                if (q.getGrid() == null || q.getGrid().isBlank()) {
+                    String reportGrid = firstNonBlank(r.get("GRIDSQUARE"), r.get("GRID"));
+                    if (reportGrid != null && reportGrid.length() >= 4) {
+                        q.setGrid(reportGrid.toUpperCase(java.util.Locale.ROOT));
+                        changed = true;
+                    }
+                }
                 // 卡片签收（qsl_rcvd / qsl_rcvd_date / qsl_rcvd_via）属于纸质卡台账，这里一概不写
                 if (changed) {
                     qsoMapper.updateById(q);
@@ -1004,6 +1012,15 @@ public class LotwService {
         }
         String s = text.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
         return "HTTP " + status + " " + (s.length() > 200 ? s.substring(0, 200) : s);
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank()) {
+                return v.trim();
+            }
+        }
+        return null;
     }
 
     private static LocalDate parseQslDate(String v, LocalDate fallback) {
