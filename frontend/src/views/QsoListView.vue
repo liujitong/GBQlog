@@ -48,13 +48,11 @@
           <template #default="{ row }"><el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="mode" label="模式" width="92" />
-        <el-table-column label="卫星" width="104" show-overflow-tooltip>
+        <el-table-column label="频率" width="188">
           <template #default="{ row }">
-            <span class="mono">{{ row.satName || '—' }}</span>
+            <span class="mono">{{ row.freqMhz ? row.freqMhz + ' MHz' : '—' }}</span>
+            <span v-if="row.satName" class="muted sat-via"> via {{ row.satName }}</span>
           </template>
-        </el-table-column>
-        <el-table-column label="频率" width="138">
-          <template #default="{ row }">{{ row.freqMhz ? row.freqMhz + ' MHz' : '—' }}</template>
         </el-table-column>
         <el-table-column label="RST" width="118">
           <template #default="{ row }"><span class="mono">{{ row.rstSent || '—' }} / {{ row.rstRecv || '—' }}</span></template>
@@ -71,6 +69,12 @@
           <template #default="{ row }">
             <el-tag size="small" :type="row.qslSent === 'Y' ? 'success' : 'info'" effect="plain">发</el-tag>
             <el-tag size="small" :type="row.qslRcvd === 'Y' ? 'success' : 'info'" effect="plain">收</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="LoTW" width="120">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.lotwSent === 'Y' ? 'success' : 'info'" effect="plain">传</el-tag>
+            <el-tag size="small" :type="row.lotwRcvd === 'Y' ? 'success' : 'info'" effect="plain">确</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="operatorName" label="操作员" width="100" show-overflow-tooltip />
@@ -96,6 +100,20 @@
       <div class="subdivision-line">
         <span class="muted">{{ t('qso.subdivision') }}</span>
         <b>{{ subdivisionText(detail) || '—' }}</b>
+      </div>
+      <div v-if="form.id" class="subdivision-line">
+        <span class="muted">状态</span>
+        <span>
+          <el-tag size="small" :type="form.lotwSent === 'Y' ? 'success' : 'info'" effect="plain">
+            LoTW {{ form.lotwSent === 'Y' ? '已上传' : '未上传' }}
+          </el-tag>
+          <el-tag size="small" :type="detail.lotwRcvd === 'Y' ? 'success' : 'info'" effect="plain">
+            LoTW {{ detail.lotwRcvd === 'Y' ? '已确认' : '未确认' }}
+          </el-tag>
+          <el-tag size="small" :type="detail.qslRcvd === 'Y' ? 'success' : 'info'" effect="plain">
+            卡片{{ detail.qslRcvd === 'Y' ? '已收' : '未收' }}
+          </el-tag>
+        </span>
       </div>
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="qso-form">
         <div class="section-title">基本信息</div>
@@ -804,6 +822,8 @@ async function exportCsv() {
 </script>
 
 <style scoped>
+.sat-via { font-size: 12px; margin-left: 4px; }
+
 .filter-panel {
   margin-bottom: 14px;
 }

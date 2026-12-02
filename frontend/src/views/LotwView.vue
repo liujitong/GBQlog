@@ -42,6 +42,27 @@
       统计范围为整个账号：跨你所有日志簿与台站，不按单本日志簿分批。
     </p>
 
+    <div class="panel panel-pad" style="margin-bottom: 14px">
+      <div class="section-head" style="display:flex;justify-content:space-between;align-items:center">
+        <h3 class="section-title" style="margin:0">运行日志</h3>
+        <el-button size="small" :icon="Refresh" @click="loadRuns">刷新</el-button>
+      </div>
+      <el-table :data="runs" size="small" style="width: 100%; margin-top: 8px">
+        <el-table-column label="时间" width="160">
+          <template #default="{ row }">{{ utcToLocal(row.finishedAt) || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="类型" width="100">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.runType === 'UPLOAD' ? '' : 'success'" effect="plain">
+              {{ row.runType === 'UPLOAD' ? '上传' : '下载' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="itemCount" label="条数" width="80" />
+        <el-table-column prop="message" label="结果" min-width="320" show-overflow-tooltip />
+      </el-table>
+    </div>
+
     <el-tabs v-model="tab">
       <!-- ============ 上传 ============ -->
       <el-tab-pane label="上传到 LoTW" name="upload">
@@ -292,6 +313,7 @@ const importing = ref(false)
 const uploading = ref(false)
 const downloading = ref(false)
 const uploadResult = ref(null)
+const runs = ref([])
 const downloadResult = ref(null)
 const mismatchVisible = ref(false)
 const mismatches = ref([])
@@ -308,8 +330,12 @@ const groupFailed = (g) => !!g.error || groupSuccess(g) < groupCount(g)
 const uploadHasFailure = computed(() => uploadGroups.value.some(groupFailed))
 
 async function loadAll() {
-  await Promise.all([loadStatus(), loadCerts(), loadAccount()])
+  await Promise.all([loadStatus(), loadCerts(), loadAccount(), loadRuns()])
   await loadMismatches()
+}
+
+async function loadRuns() {
+  runs.value = await api.get('/lotw/runs', { params: { limit: 20 } }).catch(() => [])
 }
 
 async function loadStatus() {
@@ -404,6 +430,7 @@ async function doUpload() {
       ElMessage.warning(uploadResult.value.message)
     }
     await loadStatus()
+    await loadRuns()
   } finally {
     uploading.value = false
   }
@@ -463,6 +490,7 @@ async function doDownload() {  downloading.value = true
     account.password = ''
     await loadAccount()
     await loadStatus()
+    await loadRuns()
   } finally {
     downloading.value = false
   }

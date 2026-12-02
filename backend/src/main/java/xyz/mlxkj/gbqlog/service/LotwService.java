@@ -16,12 +16,14 @@ import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.LotwAccount;
 import xyz.mlxkj.gbqlog.domain.entity.LotwCert;
+import xyz.mlxkj.gbqlog.domain.entity.LotwRunLog;
 import xyz.mlxkj.gbqlog.domain.entity.LotwStationMismatch;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.LotwAccountMapper;
 import xyz.mlxkj.gbqlog.mapper.LotwCertMapper;
+import xyz.mlxkj.gbqlog.mapper.LotwRunLogMapper;
 import xyz.mlxkj.gbqlog.mapper.LotwStationMismatchMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
@@ -80,6 +82,7 @@ public class LotwService {
 
     private final LotwCertMapper certMapper;
     private final LotwStationMismatchMapper mismatchMapper;
+    private final LotwRunLogMapper runLogMapper;
     private final LotwAccountMapper accountMapper;
     private final QsoMapper qsoMapper;
     private final StationMapper stationMapper;
@@ -454,6 +457,7 @@ public class LotwService {
             message = message + "；有 " + failed.size() + " 组未成功：" + String.join("、", failed);
         }
         result.put("message", message);
+        saveRun(user, "UPLOAD", total, message);
         log.info("LoTW 上传完成：user={}，分组={}，结果={}", user.id(), groups.size(), message);
         auditService.log("LOTW_UPLOAD", "lotw", null, message);
         return result;
@@ -695,6 +699,7 @@ public class LotwService {
             result.put("message", (since == null ? "从头" : "从 " + since) + " 共 " + scanned
                     + " 条确认记录，回写 " + matched
                     + " 条（只写 LoTW 确认，不改变纸质卡状态）");
+            saveRun(user, "DOWNLOAD", matched, result.get("message").toString());
             auditService.log("LOTW_DOWNLOAD", "lotw_account", acc.getId(), result.get("message").toString());
             return result;
         } catch (BizException e) {
@@ -905,6 +910,42 @@ public class LotwService {
         }
         auditService.log("LOTW_STATION_FIX", "lotw", null, "更换台站 " + fixed + " 条");
         return Map.of("fixed", fixed);
+    }
+
+    private void saveRun(AuthUser user, String type, int count, String message) {
+        try {
+            LotwRunLog run = new LotwRunLog();
+            run.setUserId(user.id());
+            run.setRunType(type);
+            run.setStatus("SUCCESS");
+            run.setItemCount(count);
+            run.setMessage(message != null && message.length() > 480 ? message.substring(0, 480) : message);
+            run.setStartedAt(Times.now());
+            run.setFinishedAt(Times.now());
+            runLogMapper.insert(run);
+        } catch (Exception e) {
+            log.warn("写 LoTW 运行日志失败：{}", e.getMessage());
+        }
+    }
+
+    /** 最近的 LoTW 上传/下载运行记录。 */
+    public List<Map<String, Object>> runs(AuthUser user, int limit) {
+        int n = Math.min(Math.max(limit, 1), 100);
+        List<LotwRunLog> rows = runLogMapper.selectList(Wrappers.<LotwRunLog>lambdaQuery()
+                .eq(!user.isAdmin(), LotwRunLog::getUserId, user.id())
+                .orderByDesc(LotwRunLog::getId).last("LIMIT " + n));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (LotwRunLog r : rows) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", r.getId());
+            m.put("runType", r.getRunType());
+            m.put("status", r.getStatus());
+            m.put("itemCount", r.getItemCount());
+            m.put("message", r.getMessage());
+            m.put("finishedAt", r.getFinishedAt());
+            out.add(m);
+        }
+        return out;
     }
 
     private LotwCert pickCertificate(String stationCallsign, AuthUser user) {
