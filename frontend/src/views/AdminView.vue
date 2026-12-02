@@ -233,9 +233,7 @@
       <el-tab-pane label="SMTP 邮件" name="mail">
         <div class="panel panel-pad">
           <p class="muted hint">
-            邮件用于公开页的「索取通信地址」与「发送确认 / 签收链接」。可以在这里配置（存数据库，改完即生效），
-            也可以只在 docker 环境变量里配 <code class="mono">GBQLOG_SMTP_HOST</code> 等（这里留空时生效）。
-            两处都配了以这里为准。
+            邮件用于公开页的「索取通信地址」与「发送确认 / 签收链接」。留空时使用部署时的默认配置。
           </p>
 
           <el-descriptions :column="1" border size="small" style="margin-bottom: 14px">

@@ -220,7 +220,7 @@
         </div>
 
         <p class="pub-foot muted">
-          本页面由 GBQlog<span v-if="version"> v{{ version }}</span> 生成，链接带有签名，请勿转发。
+          本页面由 GBQlog<span v-if="version"> v{{ version }}</span> 生成，请勿转发此链接。
         </p>
       </div>
     </div>

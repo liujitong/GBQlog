@@ -147,7 +147,7 @@
               <li><code class="mono">N0CALL/P</code> —— 便携台；<code class="mono">/M</code> 移动台</li>
             </ul>
             <p class="muted tip">
-              前后缀只影响落库时 QSO 的本台呼号，不会拆出新的日志簿。
+              前后缀只影响记录中使用的本台呼号，不会拆出新的日志簿。
             </p>
           </div>
         </div>

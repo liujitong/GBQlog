@@ -35,7 +35,7 @@
             </li>
           </ul>
           <p class="meta-line">
-            版本 {{ checks.version }} · {{ checks.database }} · 迁移 V{{ checks.schemaVersion }} · 用户 {{ checks.userCount }}
+            版本 {{ checks.version }} · 数据库正常 · 用户 {{ checks.userCount }}
           </p>
           <div class="btn-row">
             <el-button :loading="checking" @click="loadChecks">重新检测</el-button>

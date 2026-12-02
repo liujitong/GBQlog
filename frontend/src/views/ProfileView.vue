@@ -82,7 +82,6 @@
           </el-tab-pane>
 
           <el-tab-pane label="修改密码" name="password">
-            <p class="muted hint">密码通过 RSA 公钥加密后传输，落库为 BCrypt 摘要；从老版本迁移的账号会在首次修改密码时自动升级。</p>
             <el-form :model="passwordForm" label-width="96px" class="form-narrow">
               <el-form-item label="当前密码" required>
                 <el-input v-model="passwordForm.oldPassword" type="password" show-password />

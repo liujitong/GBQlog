@@ -18,7 +18,7 @@
           <li><el-icon><CircleCheck /></el-icon> 多操作员 / 多台站 / 多日志簿，权限分级</li>
           <li><el-icon><CircleCheck /></el-icon> ADIF 3.1.4 导入导出，兼容 WSJT-X / N1MM / QLog</li>
           <li><el-icon><CircleCheck /></el-icon> 老版本数据库一键迁移，数据不丢</li>
-          <li><el-icon><CircleCheck /></el-icon> Docker 一键部署，MySQL 8 + 自动升级</li>
+          <li><el-icon><CircleCheck /></el-icon> 开箱即用，支持自动升级</li>
         </ul>
       </div>
       <div class="hero-foot">GBQlog · Amateur Radio Logbook · © 2026 GBQlog contributors<span v-if="version"> · v{{ version }}</span></div>

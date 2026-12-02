@@ -112,8 +112,7 @@
         <div class="panel panel-pad" style="margin-top: 16px">
           <h3 class="section-title">证书</h3>
           <p class="muted" style="margin-top: -6px">
-            在 TQSL 中 <span class="mono">Certificate → Save Certificates</span> 导出 .p12（通常不设密码），
-            或直接用 LoTW 网站下发的 .p12。私钥会以 AES-GCM 加密后保存，不会出现在任何接口里。
+            选择 LoTW 下发的 .p12 证书文件导入即可；通常不需要填写密码。
           </p>
           <div class="toolbar" style="margin: 12px 0">
             <el-upload :auto-upload="false" :show-file-list="false" accept=".p12,.pfx"
