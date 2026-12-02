@@ -8,6 +8,9 @@
         </p>
       </div>
       <div class="toolbar">
+        <el-button v-if="mismatches.length" type="warning" plain @click="mismatchVisible = true">
+          台站不符确认（{{ mismatches.length }}）
+        </el-button>
         <el-button :icon="Refresh" @click="loadAll">刷新</el-button>
       </div>
     </div>
