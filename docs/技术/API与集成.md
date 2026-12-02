@@ -326,7 +326,7 @@ N1MM / Logger32 可通过其「外部程序调用」或自定义脚本向该地�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `POST` | `/api/logbooks/{id}/adif/import` | `multipart/form-data`：`file`（可选）+ `content`（可选）+ `skipDuplicates` + 默认值字段（见下） |
-| `POST` | `/api/logbooks/{id}/qlog/import` | `multipart/form-data`：`file` = QLog 的 `qlog.db`（SQLite）+ `skipDuplicates` + 同样的默认值字段；详见 `docs/10-QLog导入.md` |
+| `POST` | `/api/logbooks/{id}/qlog/import` | `multipart/form-data`：`file` = QLog 的 `qlog.db`（SQLite）+ `skipDuplicates` + 同样的默认值字段；详见 `../技术/QLog导入.md` |
 | `GET` | `/api/logbooks/{id}/adif/export` | 下载 `.adi`，`Content-Disposition: attachment` |
 | `GET` | `/api/logbooks/{id}/qso/export` | 按列表同款筛选参数导出 CSV（UTF-8 BOM，Excel 直接打开），上限 10 万行 |
 

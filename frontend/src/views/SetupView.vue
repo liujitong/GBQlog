@@ -107,28 +107,11 @@
       <!-- 第四步：数据 -->
       <section v-else-if="step === 3" class="step-body">
         <el-alert type="info" :closable="false" show-icon class="hint">
-          <p>要不要把历史通联搬进来？支持 GBQlog 数据包或老版本数据库备份文件。</p>
-          <p class="hint-sub">导入会覆盖日志簿、通联、台站等业务数据；管理员与操作员账户不受影响。</p>
+          <p>安装向导只创建空库。已有历史数据请在安装完成后前往「系统管理 → 数据迁移」导入。</p>
         </el-alert>
-        <el-radio-group v-model="dataMode" class="mode-group">
-          <el-radio value="import">导入历史数据（交付数据包）</el-radio>
-          <el-radio value="fresh">全新开始（空库）</el-radio>
-        </el-radio-group>
-
-        <template v-if="dataMode === 'import'">
-          <el-upload drag :auto-upload="false" :limit="1" accept=".sql"
-                     :on-change="onSqlPick" :file-list="sqlFiles">
-            <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-            <div class="el-icon--upload-tip">拖拽 .sql 文件到此处，或 <em>点击选择</em></div>
-          </el-upload>
-        </template>
-
         <div class="btn-row">
           <el-button @click="step = 2">上一步</el-button>
-          <el-button v-if="dataMode === 'fresh'" type="primary" @click="step = 4">下一步</el-button>
-          <el-button v-else type="primary" :loading="importing" :disabled="!sqlFile" @click="importSql">
-            导入并继续
-          </el-button>
+          <el-button type="primary" @click="step = 4">下一步</el-button>
         </div>
       </section>
 
@@ -157,7 +140,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { CircleCheckFilled, UploadFilled, WarningFilled } from '@element-plus/icons-vue'
+import { CircleCheckFilled, WarningFilled } from '@element-plus/icons-vue'
 import api from '@/api'
 import { useAuthStore } from '@/store/auth'
 
@@ -175,10 +158,6 @@ const accountMode = ref('single')
 const operators = ref([])
 const savingOperators = ref(false)
 
-const dataMode = ref('import')
-const sqlFiles = ref([])
-const sqlFile = ref(null)
-const importing = ref(false)
 
 const dxcc = ref(null)
 const checkingDxcc = ref(false)
@@ -268,30 +247,6 @@ async function saveAccounts() {
     step.value = 3
   } finally {
     savingOperators.value = false
-  }
-}
-
-function onSqlPick(file) {
-  sqlFile.value = file.raw || null
-  sqlFiles.value = file ? [file] : []
-}
-
-async function importSql() {
-  if (!sqlFile.value) return
-  importing.value = true
-  try {
-    const data = new FormData()
-    data.append('file', sqlFile.value)
-    const r = await api.post('/setup/import-sql', data, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 600000
-    })
-    ElMessage.success(r?.message || '数据导入完成')
-    step.value = 4
-  } catch (e) {
-    // 拦截器已提示
-  } finally {
-    importing.value = false
   }
 }
 

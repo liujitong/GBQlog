@@ -128,6 +128,23 @@ public class StatService {
      * 补充确认 / LoTW / eQSL / 网格统计。单日志簿与全盘统计共用，
      * 避免两个接口字段口径不一致（此前单簿统计这些字段是 null，页面显示「—」）。
      */
+    /** POTA 公园统计：去掉空值，按参考编号计数。 */
+    private List<Map<String, Object>> potaPairs(List<Map<String, Object>> rows) {
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            Object k = r.get("k");
+            String ref = k == null ? "" : String.valueOf(k).trim();
+            if (ref.isEmpty() || "UNKNOWN".equalsIgnoreCase(ref)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("name", ref);
+            item.put("value", number(r.get("v")));
+            out.add(item);
+        }
+        return out;
+    }
+
     private void putConfirmAndGridStats(Map<String, Object> m, List<Long> ids, long total) {
         long qslSent = count(ids, w -> w.eq("qsl_sent", "Y"));
         long qslRcvd = count(ids, w -> w.eq("qsl_rcvd", "Y"));
@@ -226,6 +243,7 @@ public class StatService {
         m.put("byBand", pairs(group(ids, "COALESCE(band,'UNKNOWN')")));
         m.put("byMode", pairs(group(ids, "COALESCE(mode,'UNKNOWN')")));
         m.put("byCountry", countryPairs(group(ids, "COALESCE(country,'UNKNOWN')")));
+        m.put("byPota", potaPairs(group(ids, "UPPER(COALESCE(pota_ref,''))")));
         m.put("byStation", pairs(group(ids, "COALESCE(station_callsign,'UNKNOWN')")));
         m.put("byOperator", operatorCounts(group(ids, "COALESCE(operator_user_id, 0)")));
         m.put("byMonth", monthly(qsoMapper.selectMaps(new QueryWrapper<Qso>()

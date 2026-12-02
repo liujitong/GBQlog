@@ -102,12 +102,12 @@ immediately. For slow networks, pass `MAVEN_MIRROR` / `NPM_REGISTRY` in `.env` w
 
 - **Database dump**: upload the old `mysqldump` in the setup wizard (or `POST /api/setup/import-sql`).
   Table/column mapping, UTC conversion and entity-name normalisation are described in
-  [docs/03-迁移指南.md](docs/03-迁移指南.md).
+  [docs/维护/迁移指南.md](docs/维护/迁移指南.md).
 - **Legacy database dump**: upload the old `logbook_*.sql` under *Admin → Data migration →
   Legacy logbook dump*, provide a registered station callsign, done in one transaction.
-  Field mapping: [docs/03-迁移指南.md](docs/03-迁移指南.md).
+  Field mapping: [docs/维护/迁移指南.md](docs/维护/迁移指南.md).
 - **QLog desktop**: upload `qlog.db` (SQLite) under *Logbooks → Import ADIF / QLog*; idempotent
-  de-duplication. See [docs/10-QLog导入.md](docs/10-QLog导入.md).
+  de-duplication. See [docs/技术/QLog导入.md](docs/技术/QLog导入.md).
 - **ADIF**: any ADIF 3.1.4 file can be imported from the QSO page.
 
 ## Testing
@@ -118,26 +118,26 @@ cd frontend && npm run build     # production build
 
 # End-to-end against a running instance
 python tools/e2e_full.py --base http://localhost:8080 --password <admin-password>
-# UI smoke (needs Edge/Chrome + puppeteer-core), see docs/11-测试报告.md
+# UI smoke (needs Edge/Chrome + puppeteer-core), see docs/README.md
 node tools/ui_check.js && node tools/ui_flow.js && node tools/ui_mobile.js
 ```
 
 The acceptance run covers the real 882-QSO TX-5DR log (import fidelity, de-duplication,
 subdivision backfill, exports, statistics, QSL, public confirm, Wavelog v1/v2, LoTW, admin,
-permissions) — results are recorded in [docs/11-测试报告.md](docs/11-测试报告.md).
+permissions) — results are recorded in [docs/README.md](docs/README.md).
 
 ## Documentation
 
-- [docs/01-系统概览.md](docs/01-系统概览.md) — goals, role model, permissions
-- [docs/02-数据库设计.md](docs/02-数据库设计.md) — schema, indexes, ADIF mapping
-- [docs/03-迁移指南.md](docs/03-迁移指南.md) — legacy → new migration
-- [docs/04-部署运维.md](docs/04-部署运维.md) — Docker, env vars, backup, upgrade
-- [docs/05-API接口.md](docs/05-API接口.md) — REST API, push endpoint, public links
-- [docs/06-新旧功能对照.md](docs/06-新旧功能对照.md) — feature parity matrix
-- [docs/08-Wavelog兼容API.md](docs/08-Wavelog兼容API.md) — Wavelog-compatible endpoints
-- [docs/09-功能覆盖核对.md](docs/09-功能覆盖核对.md) — legacy feature audit (source-based)
-- [docs/10-QLog导入.md](docs/10-QLog导入.md) — `qlog.db` import
-- [docs/11-测试报告.md](docs/11-测试报告.md) — acceptance test report
+- [docs/技术/系统架构.md](docs/技术/系统架构.md) — goals, role model, permissions
+- [docs/技术/数据库设计.md](docs/技术/数据库设计.md) — schema, indexes, ADIF mapping
+- [docs/维护/迁移指南.md](docs/维护/迁移指南.md) — legacy → new migration
+- [docs/维护/部署运维.md](docs/维护/部署运维.md) — Docker, env vars, backup, upgrade
+- [docs/技术/API与集成.md](docs/技术/API与集成.md) — REST API, push endpoint, public links
+- [docs/README.md](docs/README.md) — feature parity matrix
+- [docs/技术/Wavelog兼容API.md](docs/技术/Wavelog兼容API.md) — Wavelog-compatible endpoints
+- [docs/README.md](docs/README.md) — legacy feature audit (source-based)
+- [docs/技术/QLog导入.md](docs/技术/QLog导入.md) — `qlog.db` import
+- [docs/README.md](docs/README.md) — acceptance test report
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## Credits

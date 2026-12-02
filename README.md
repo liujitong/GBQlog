@@ -114,11 +114,11 @@ docker compose up -d --build
 ```bash
 # 升级：改 .env 里的 GBQLOG_VERSION 后重建镜像，Flyway 自动迁移，数据卷不动
 docker compose up -d --build
-# 备份：一条命令导出 SQL（见 docs/04-部署运维.md）
+# 备份：一条命令导出 SQL（见 docs/维护/部署运维.md）
 docker compose exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction gbqlog' > backup.sql
 ```
 
-详见 [docs/04-部署运维.md](docs/04-部署运维.md)。
+详见 [docs/维护/部署运维.md](docs/维护/部署运维.md)。
 
 ### 4.3 导入历史数据
 
@@ -127,13 +127,13 @@ docker compose exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --sin
   958 条 QSO、197 张寄出卡（1 本 N0CALL 日志簿 + 10 个台站））可在「系统管理 → 数据迁移」直接导入，附 `导入说明.md` 与 `核对.sql`。
 - **数据库导入**：把老版本 `hamlogbook` 库转成新版本可用的 SQL，直接
   `mysql --default-character-set=utf8mb4 <数据.sql` 恢复。字段映射、时间口径（北京时间 −8h）、
-  港澳台与南海实体名归一，见 [docs/03-迁移指南.md](docs/03-迁移指南.md)。
+  港澳台与南海实体名归一，见 [docs/维护/迁移指南.md](docs/维护/迁移指南.md)。
 - **老版本整库**：登录后进「系统管理 → 数据迁移 → 老版本 logbook 整库」，
   直接上传老的 `logbook_*.sql`（`log / station / card / mail / confirm …`），
   填一个已登记的本台呼号即可；一个事务完成，`/5` 台站可指定。
-  字段口径见 [docs/03-迁移指南.md](docs/03-迁移指南.md)。
+  字段口径见 [docs/维护/迁移指南.md](docs/维护/迁移指南.md)。
 - **QLog 桌面版**：桌面版 QLog 的 `qlog.db`（Windows 下 `%LOCALAPPDATA%\hamradio\QLog\qlog.db`）
-  在「日志簿 → 导入 ADIF / QLog」直接上传，幂等去重。见 [docs/10-QLog导入.md](docs/10-QLog导入.md)。
+  在「日志簿 → 导入 ADIF / QLog」直接上传，幂等去重。见 [docs/技术/QLog导入.md](docs/技术/QLog导入.md)。
 
 
 > **暴露面**：Docker 只发布前端 8088，MySQL/后端不映射端口；nginx 对外只放行
@@ -172,16 +172,16 @@ gbqlog/
 
 | 文档 | 内容 |
 | --- | --- |
-| [01-系统概览](docs/01-系统概览.md) | 目标、角色模型、领域模型、权限矩阵、与 Wavelog / QLog 的设计取舍 |
-| [02-数据库设计](docs/02-数据库设计.md) | 表结构、索引策略、ADIF 字段映射、优化说明 |
-| [03-迁移指南](docs/03-迁移指南.md) | 数据库导入（老库表 → 新库表映射、时间口径、实体名归一）与回滚 |
-| [04-部署运维](docs/04-部署运维.md) | Docker 编排、环境变量、备份恢复、升级、排错 |
-| [05-API接口](docs/05-API接口.md) | 认证、核心接口、第三方推送、公开确认、错误码 |
-| [06-新旧功能对照](docs/06-新旧功能对照.md) | 老版本功能逐项对照与增强点 |
-| [08-Wavelog兼容API](docs/08-Wavelog兼容API.md) | 兼容层端点、请求/响应示例、WLGate / WSJT-X / N1MM 配置、与 Wavelog 的差异 |
-| [09-功能覆盖核对](docs/09-功能覆盖核对.md) | 按老版本源码逐项核对：已实现 / 已补齐 / 形态改变 / 主动放弃 |
-| [10-QLog导入](docs/10-QLog导入.md) | `qlog.db` 表结构、字段映射、UTC 换算、常见问题 |
-| [11-测试报告](docs/11-测试报告.md) | 127 项自动化、120 项 API 全链路、13 个页面巡检、Docker 部署与真实 882 条日志验收 |
+| [01-系统概览](docs/技术/系统架构.md) | 目标、角色模型、领域模型、权限矩阵、与 Wavelog / QLog 的设计取舍 |
+| [02-数据库设计](docs/技术/数据库设计.md) | 表结构、索引策略、ADIF 字段映射、优化说明 |
+| [03-迁移指南](docs/维护/迁移指南.md) | 数据库导入（老库表 → 新库表映射、时间口径、实体名归一）与回滚 |
+| [04-部署运维](docs/维护/部署运维.md) | Docker 编排、环境变量、备份恢复、升级、排错 |
+| [05-API接口](docs/技术/API与集成.md) | 认证、核心接口、第三方推送、公开确认、错误码 |
+| [06-新旧功能对照](docs/README.md) | 老版本功能逐项对照与增强点 |
+| [08-Wavelog兼容API](docs/技术/Wavelog兼容API.md) | 兼容层端点、请求/响应示例、WLGate / WSJT-X / N1MM 配置、与 Wavelog 的差异 |
+| [09-功能覆盖核对](docs/README.md) | 按老版本源码逐项核对：已实现 / 已补齐 / 形态改变 / 主动放弃 |
+| [10-QLog导入](docs/技术/QLog导入.md) | `qlog.db` 表结构、字段映射、UTC 换算、常见问题 |
+| [11-测试报告](docs/README.md) | 127 项自动化、120 项 API 全链路、13 个页面巡检、Docker 部署与真实 882 条日志验收 |
 | [CHANGELOG](CHANGELOG.md) | 版本变更记录 |
 
 ## 7. 设计参考

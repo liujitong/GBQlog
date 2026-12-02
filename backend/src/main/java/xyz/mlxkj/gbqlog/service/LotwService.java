@@ -761,10 +761,26 @@ public class LotwService {
         if (call == null) {
             return null;
         }
-        // 只做精确匹配：CALL/5 必须用 CALL/5 的证书签名。
-        // 借用主呼号证书会被 LoTW 拒签（签名与呼号不符），错误一定要暴露给操作者。
-        return certMapper.selectOne(Wrappers.<LotwCert>lambdaQuery()
+        // 先精确匹配：有 CALL/5 的证书就用它。
+        LotwCert exact = certMapper.selectOne(Wrappers.<LotwCert>lambdaQuery()
                 .eq(LotwCert::getUserId, user.id()).eq(LotwCert::getCallsign, call).last("LIMIT 1"));
+        if (exact != null) {
+            return exact;
+        }
+        // 没有 /5、/6、/P 专用证书时，退回本体呼号证书签名。
+        // 签名用本体证书，但 tQ8 里的 STATION_CALLSIGN 仍是完整呼号（含前后缀），
+        // 这样常见的便携/分区操作不需要为每个后缀单独申请证书；失败时仍按组报错。
+        String base = xyz.mlxkj.gbqlog.util.Texts.baseCallsign(call);
+        if (base != null && !base.equals(call)) {
+            LotwCert baseCert = certMapper.selectOne(Wrappers.<LotwCert>lambdaQuery()
+                    .eq(LotwCert::getUserId, user.id()).eq(LotwCert::getCallsign, base).last("LIMIT 1"));
+            if (baseCert != null) {
+                log.info("LoTW 证书回退：呼号 {} 无专用证书，使用 {} 证书签名（台站呼号保留 {}）",
+                        call, base, call);
+                return baseCert;
+            }
+        }
+        return null;
     }
 
     private PrivateKey privateKeyOf(LotwCert cert) {

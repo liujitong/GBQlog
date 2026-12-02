@@ -77,6 +77,11 @@
         <div class="stat-hint">已上传 / 已确认</div>
       </div>
       <div class="stat-card">
+        <div class="stat-label">POTA 公园</div>
+        <div class="stat-value">{{ (stats.byPota || []).length }}</div>
+        <div class="stat-hint">已通联/激活的公园编号数</div>
+      </div>
+      <div class="stat-card">
         <div class="stat-label">已通联网格</div>
         <div class="stat-value">{{ stats.grids4 ?? 0 }} <span class="unit">/ {{ stats.grids6 ?? 0 }}</span></div>
         <div class="stat-hint">4 位 / 6 位网格 · 国家地区 {{ geo.countries?.length ?? 0 }} 个</div>
@@ -135,6 +140,19 @@
             <el-table-column label="占比" width="90" align="right">
               <template #default="{ row }">{{ ratio(row.value, stats.qsoTotal) }}%</template>
             </el-table-column>
+          </el-table>
+        </div>
+        <div class="geo-col">
+          <div class="geo-title">POTA 公园 Top 20</div>
+          <el-table :data="topPota" size="small" height="260">
+            <el-table-column prop="name" label="编号" min-width="130">
+              <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
+            </el-table-column>
+            <el-table-column prop="value" label="QSO" width="90" align="right" />
+            <el-table-column label="占比" width="90" align="right">
+              <template #default="{ row }">{{ ratio(row.value, stats.qsoTotal) }}%</template>
+            </el-table-column>
+            <template #empty><span class="muted">还没有记录 POTA 编号</span></template>
           </el-table>
         </div>
         <div class="geo-col">
@@ -213,6 +231,7 @@ const scopeTag = computed(() => (scope.value === 'all' ? '全局' : '单本日�
 
 const topCountries = computed(() => (geo.value.countries || []).slice(0, 20))
 const topGrids = computed(() => (geo.value.grids || []).filter((g) => g.name && g.name !== 'UNKNOWN').slice(0, 20))
+const topPota = computed(() => (stats.value.byPota || []).slice(0, 20))
 
 const progressRows = computed(() => {
   const total = stats.value.qsoTotal || 0
