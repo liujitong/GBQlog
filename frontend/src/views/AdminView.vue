@@ -74,8 +74,8 @@
               </el-checkbox-group>
             </el-form-item>
             <el-form-item label="自定义内容"><MarkdownEditor v-model="siteForm.markdown" /></el-form-item>
-            <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/BG2GBQ" /></el-form-item>
-            <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 BG2GBQ" /></el-form-item>
+            <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/N0CALL" /></el-form-item>
+            <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 N0CALL" /></el-form-item>
             <el-form-item label="Spot 数据源">
               <el-checkbox v-model="spotPota">POTA</el-checkbox>
               <el-checkbox v-model="spotPsk">PSK Reporter</el-checkbox>

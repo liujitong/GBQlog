@@ -124,7 +124,6 @@ docker compose exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --sin
 
 两条路，都**不修改**老数据：
 
-  958 条 QSO、197 张寄出卡（1 本 N0CALL 日志簿 + 10 个台站））可在「系统管理 → 数据迁移」直接导入，附 `导入说明.md` 与 `核对.sql`。
 - **数据库导入**：把老版本 `hamlogbook` 库转成新版本可用的 SQL，直接
   `mysql --default-character-set=utf8mb4 <数据.sql` 恢复。字段映射、时间口径（北京时间 −8h）、
   港澳台与南海实体名归一，见 [docs/维护/迁移指南.md](docs/维护/迁移指南.md)。
