@@ -126,6 +126,23 @@ public class UpdateService {
         m.put("url", n.path("html_url").asText(urlPrefix + tag));
         m.put("notes", n.path("body").asText(""));
         m.put("publishedAt", n.path("published_at").asText(""));
+        java.util.List<Map<String, Object>> assets = new java.util.ArrayList<>();
+        String serverUrl = null;
+        String distUrl = null;
+        for (JsonNode a : n.path("assets")) {
+            String name = a.path("name").asText("");
+            String url = a.path("browser_download_url").asText("");
+            if (name.isBlank() || url.isBlank()) continue;
+            Map<String, Object> am = new LinkedHashMap<>();
+            am.put("name", name);
+            am.put("url", url);
+            assets.add(am);
+            if (name.contains("gbqlog-server") && name.endsWith(".jar")) serverUrl = url;
+            if (name.contains("gbqlog-dist") && (name.endsWith(".tar.gz") || name.endsWith(".tgz"))) distUrl = url;
+        }
+        m.put("assets", assets);
+        m.put("serverUrl", serverUrl);
+        m.put("distUrl", distUrl);
         return m;
     }
 

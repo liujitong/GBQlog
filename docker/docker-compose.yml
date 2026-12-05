@@ -38,7 +38,7 @@ services:
       args:
         # 国内/内网可设 MAVEN_MIRROR=https://maven.aliyun.com/repository/public
         MAVEN_MIRROR: ${MAVEN_MIRROR:-}
-    image: gbqlog/server:${GBQLOG_VERSION:-1.39.1}
+    image: gbqlog/server:${GBQLOG_VERSION:-1.39.2}
     # 只在内网暴露 8080，不映射到宿主机；外部只能经 frontend(nginx) 访问
     expose:
       - "8080"
@@ -90,6 +90,7 @@ services:
     volumes:
       - backend-logs:/app/logs
       - backend-uploads:/app/uploads
+      - web-data:/srv/gbqlog-web
     networks:
       - gbqlog
 
@@ -100,13 +101,15 @@ services:
       args:
         # 国内/内网可设 NPM_REGISTRY=https://registry.npmmirror.com
         NPM_REGISTRY: ${NPM_REGISTRY:-}
-    image: gbqlog/web:${GBQLOG_VERSION:-1.39.1}
+    image: gbqlog/web:${GBQLOG_VERSION:-1.39.2}
     container_name: gbqlog-web
     restart: unless-stopped
     depends_on:
       - backend
     ports:
       - "${HTTP_PORT:-8088}:80"
+    volumes:
+      - web-data:/usr/share/nginx/html
     environment:
       TZ: Asia/Shanghai
     networks:
@@ -119,6 +122,8 @@ volumes:
     name: gbqlog-backend-logs
   backend-uploads:
     name: gbqlog-backend-uploads
+  web-data:
+    name: gbqlog-web-data
 
 networks:
   gbqlog:

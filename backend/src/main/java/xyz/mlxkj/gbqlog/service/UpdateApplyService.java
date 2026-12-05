@@ -1,0 +1,233 @@
+package xyz.mlxkj.gbqlog.service;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 软件内置自动更新：后端自己下载 Release 资产，写前端静态目录并替换自身 jar，
+ * 然后退出；Docker 的 restart: unless-stopped 会用新 jar 拉起。
+ *
+ * <p>前端静态文件放在与 web 容器共享的卷 {@code /srv/gbqlog-web} 里，因此后端
+ * 不需要 Docker socket，也不需要宿主机脚本。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UpdateApplyService {
+
+    private final UpdateService updateService;
+    private final SiteSettingsService siteSettings;
+
+    @Value("${gbqlog.update.web-dir:/srv/gbqlog-web}")
+    private String webDir;
+
+    @Value("${gbqlog.update.jar-path:/app/app.jar}")
+    private String jarPath;
+
+    @Value("${gbqlog.update.enabled:true}")
+    private boolean enabled;
+
+    private final AtomicBoolean running = new AtomicBoolean(false);
+
+    /** 每 6 小时检查一次；只有软件设置中开启自动更新才执行。 */
+    @Scheduled(fixedDelayString = "${gbqlog.update.check-ms:21600000}",
+               initialDelayString = "${gbqlog.update.initial-delay-ms:180000}")
+    public void scheduledCheck() {
+        if (!enabled || !autoUpdateEnabled()) {
+            return;
+        }
+        try {
+            Map<String, Object> info = updateService.check(true);
+            if (Boolean.TRUE.equals(info.get("updateAvailable"))) {
+                log.info("检测到新版本 {}，开始自动更新", info.get("latest"));
+                apply();
+            }
+        } catch (Exception e) {
+            log.warn("自动更新失败：{}", e.getMessage(), e);
+        }
+    }
+
+    /** 管理员“立即更新”。 */
+    public Map<String, Object> applyNow() {
+        Map<String, Object> info = updateService.check(true);
+        if (!Boolean.TRUE.equals(info.get("updateAvailable"))) {
+            return Map.of("started", false, "message", "当前已是最新版本",
+                    "current", info.get("current"), "latest", info.get("latest"));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("started", true);
+        out.put("current", info.get("current"));
+        out.put("latest", info.get("latest"));
+        out.put("message", "更新已开始，服务会在几秒后重启");
+        new Thread(() -> {
+            try {
+                apply();
+            } catch (Exception e) {
+                log.warn("手动更新失败：{}", e.getMessage(), e);
+            }
+        }, "gbqlog-update-apply").start();
+        return out;
+    }
+
+    private boolean autoUpdateEnabled() {
+        Object v = siteSettings.publicView().get("autoUpdate");
+        return v == null || Boolean.parseBoolean(String.valueOf(v));
+    }
+
+    /** 下载资产、替换前端目录和自身 jar，然后退出让容器重启。 */
+    public void apply() throws Exception {
+        if (!running.compareAndSet(false, true)) {
+            return;
+        }
+        Map<String, Object> info = updateService.check(true);
+        if (!Boolean.TRUE.equals(info.get("updateAvailable"))) {
+            running.set(false);
+            return;
+        }
+        String latest = String.valueOf(info.get("latest"));
+        String serverUrl = string(info.get("serverUrl"));
+        String distUrl = string(info.get("distUrl"));
+        if (serverUrl == null || distUrl == null) {
+            running.set(false);
+            throw new IllegalStateException("发布包缺少 gbqlog-server.jar 或 gbqlog-dist.tar.gz 资产");
+        }
+        Path tmp = Files.createTempDirectory("gbqlog-update-");
+        boolean reboot = false;
+        try {
+            Path jar = tmp.resolve("app.jar");
+            Path dist = tmp.resolve("dist.tar.gz");
+            log.info("下载更新资产：{} / {}", serverUrl, distUrl);
+            download(serverUrl, jar);
+            download(distUrl, dist);
+
+            Path web = Path.of(webDir);
+            Path distDir = tmp.resolve("dist");
+            Files.createDirectories(distDir);
+            run("tar", "-xzf", dist.toString(), "-C", distDir.toString());
+            if (!Files.isRegularFile(distDir.resolve("index.html"))) {
+                throw new IllegalStateException("前端资产缺少 index.html");
+            }
+            if (!Files.isDirectory(web)) {
+                throw new IllegalStateException("共享前端目录不存在：" + web);
+            }
+            clear(web);
+            copyTree(distDir, web);
+            log.info("前端文件已写入 {}", web);
+
+            Path target = Path.of(jarPath);
+            Path backup = target.resolveSibling("app.jar.bak");
+            if (Files.isRegularFile(target)) {
+                Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
+            }
+            Files.copy(jar, target, StandardCopyOption.REPLACE_EXISTING);
+            reboot = true;
+            writeLog("更新到 " + latest + "，准备重启");
+            log.info("后端 jar 已替换，2 秒后退出让容器重启");
+        } finally {
+            try (var walk = Files.walk(tmp)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                    try { Files.deleteIfExists(p); } catch (Exception ignore) { }
+                });
+            } catch (Exception ignore) {
+            }
+            if (reboot) {
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException ignore) {
+                }
+                Runtime.getRuntime().halt(0);
+            } else {
+                running.set(false);
+            }
+        }
+    }
+
+    private void download(String url, Path target) throws Exception {
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMinutes(10))
+                .header("User-Agent", "GBQlog-updater")
+                .GET().build();
+        HttpResponse<InputStream> resp = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        if (resp.statusCode() >= 300) {
+            throw new IllegalStateException("下载失败 HTTP " + resp.statusCode());
+        }
+        try (InputStream in = resp.body()) {
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+        if (Files.size(target) < 1024 * 1024) {
+            throw new IllegalStateException("下载文件过小：" + target);
+        }
+    }
+
+    private void clear(Path dir) throws Exception {
+        try (var walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                if (!p.equals(dir)) {
+                    try { Files.deleteIfExists(p); } catch (Exception ignore) { }
+                }
+            });
+        }
+    }
+
+    private void copyTree(Path from, Path to) throws Exception {
+        try (var walk = Files.walk(from)) {
+            walk.forEach(src -> {
+                try {
+                    Path dst = to.resolve(from.relativize(src).toString());
+                    if (Files.isDirectory(src)) {
+                        Files.createDirectories(dst);
+                    } else {
+                        Files.createDirectories(dst.getParent());
+                        Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+        }
+    }
+
+    private void run(String... cmd) throws Exception {
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes());
+        int code = p.waitFor();
+        if (code != 0) {
+            throw new IllegalStateException("命令失败 " + String.join(" ", cmd) + "：" + out);
+        }
+    }
+
+    private void writeLog(String text) {
+        try {
+            Path log = Path.of("/app/logs/update.log");
+            Files.createDirectories(log.getParent());
+            Files.writeString(log, java.time.LocalDateTime.now() + " " + text + System.lineSeparator(),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (Exception ignore) {
+        }
+    }
+
+    private static String string(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
+}

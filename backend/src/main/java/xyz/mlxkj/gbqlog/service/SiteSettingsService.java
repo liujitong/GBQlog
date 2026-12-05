@@ -32,6 +32,8 @@ public class SiteSettingsService {
         m.put("openTime", get("openTime", ""));
         m.put("filingNo", get("filingNo", ""));
         m.put("homeStats", get("homeStats", "uptime,qso,dxcc,vucc"));
+        m.put("autoUpdate", get("autoUpdate", "true"));
+        m.put("autoUpdate", get("autoUpdate", "true"));
         m.put("showPublicLogs", bool("showPublicLogs", true));
         m.put("showStats", bool("showStats", true));
         m.put("showQrz", bool("showQrz", true));
@@ -43,7 +45,7 @@ public class SiteSettingsService {
     @Transactional
     public void save(Map<String, String> body) {
         for (String key : new String[]{"name", "title", "subtitle", "icon", "background", "markdown",
-                "qrzUrl", "spotCallsigns", "spotSources", "openTime", "filingNo", "homeStats"}) {
+                "qrzUrl", "spotCallsigns", "spotSources", "openTime", "filingNo", "homeStats", "autoUpdate"}) {
             if (body.containsKey(key)) {
                 settings.put(K + key, trim(body.get(key)));
             }

@@ -18,8 +18,9 @@ LABEL org.opencontainers.image.title="gbqlog-web" \
       org.opencontainers.image.description="GBQlog 业余无线电日志管理系统前端"
 
 ENV TZ=Asia/Shanghai
-RUN rm -rf /usr/share/nginx/html/*
-COPY --from=build /build/dist /usr/share/nginx/html
+COPY --from=build /build/dist /opt/web-default
+COPY seed-web.sh /docker-entrypoint.d/40-seed-web.sh
+RUN chmod +x /docker-entrypoint.d/40-seed-web.sh && mkdir -p /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
