@@ -203,7 +203,7 @@ public class AdifService {
                 q.setSrx(r.get("SRX"));
                 q.setStx(r.get("STX"));
                 q.setPropMode(upper(r.get("PROP_MODE")));
-                q.setSatName(upper(r.get("SAT_NAME")));
+                q.setSatName(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(upper(r.get("SAT_NAME"))));
                 q.setSatMode(upper(r.get("SAT_MODE")));
                 q.setRig(first(r.get("MY_RIG"), r.get("RIG")));
                 // ADIF：MY_ANTENNA = 本台天线，ANTENNA = 对方天线，两者不可混用
@@ -449,7 +449,7 @@ public class AdifService {
         append(r, "SRX", q.getSrx());
         append(r, "STX", q.getStx());
         append(r, "PROP_MODE", q.getPropMode());
-        append(r, "SAT_NAME", q.getSatName());
+        append(r, "SAT_NAME", xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(q.getSatName()));
         append(r, "SAT_MODE", q.getSatMode());
         append(r, "MY_RIG", q.getRig());
         // ADIF：MY_ANTENNA = 本台天线；ANTENNA = 对方天线

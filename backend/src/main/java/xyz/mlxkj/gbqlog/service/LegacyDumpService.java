@@ -388,7 +388,7 @@ public class LegacyDumpService {
                 q.setLat(BigDecimal.valueOf(ll[0]).setScale(6, java.math.RoundingMode.HALF_UP));
                 q.setLon(BigDecimal.valueOf(ll[1]).setScale(6, java.math.RoundingMode.HALF_UP));
             }
-            q.setSatName(satName);
+            q.setSatName(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(satName));
             q.setQslSent(qslSent(clean(r[14])));
             q.setQslRcvd(qslRcvd(clean(r[15])));
             String remark = clean(r[16]);
