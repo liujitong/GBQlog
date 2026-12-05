@@ -50,11 +50,11 @@
         </div>
       </section>
 
-      <section v-if="site.showMarkdown && site.markdown" class="home-custom panel panel-pad intro-panel">
+      <section v-if="site.showMarkdown && site.markdown" id="home-intro" class="home-custom panel panel-pad intro-panel">
         <IntroFrame :html="site.markdown" />
       </section>
 
-      <section v-if="site.showPublicLogs" class="logbooks">
+      <section v-if="site.showPublicLogs" id="home-logs" class="logbooks">
         <div class="section-head">
           <h2>公开日志簿</h2>
           <span class="muted">无需登录即可浏览</span>
@@ -71,7 +71,7 @@
         </div>
       </section>
 
-      <section v-if="site.showSpots" class="home-custom panel panel-pad">
+      <section v-if="site.showSpots" id="home-spot" class="home-custom panel panel-pad">
         <div class="section-head">
           <h2>呼号 Spot</h2>
           <span v-if="onAir" class="on-air">● 目前 ON AIR · {{ lastSpotText }}</span>
@@ -107,6 +107,19 @@
         </div>
       </section>
 
+      <nav v-if="site.showMarkdown || site.showPublicLogs || site.showSpots"
+           class="home-fab" aria-label="页面导航">
+        <button v-if="site.showMarkdown && site.markdown" type="button" @click="scrollTo('home-intro')">
+          {{ t('介绍') }}
+        </button>
+        <button v-if="site.showPublicLogs" type="button" @click="scrollTo('home-logs')">
+          {{ t('公开日志簿') }}
+        </button>
+        <button v-if="site.showSpots" type="button" @click="scrollTo('home-spot')">
+          {{ t('SPOT 信息') }}
+        </button>
+      </nav>
+
       <footer class="home-foot">
         <span>{{ site.name }} · 业余无线电通联日志管理系统</span>
         <span class="foot-right">
@@ -128,7 +141,7 @@ import PublicLangBar from '@/components/PublicLangBar.vue'
 import IntroFrame from '@/components/IntroFrame.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
 
-usePublicLang()
+const { t } = usePublicLang()
 const router = useRouter()
 const auth = useAuthStore()
 const loggedIn = ref(false)
@@ -214,6 +227,11 @@ function formatSpotTime(v) {
   const d = new Date(iso)
   return isNaN(d.getTime()) ? s.replace('T', ' ').slice(0, 16)
     : utcToLocal(iso, 'YYYY-MM-DD HH:mm')
+}
+
+function scrollTo(id) {
+  const el = document.getElementById(id)
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function openQrz() {
@@ -436,4 +454,52 @@ function openBook(b) {
 .foot-right { display: inline-flex; align-items: center; gap: 14px; }
 .filing { color: #94a3b8; font-size: 12px; text-decoration: none; }
 .filing:hover { color: #2563eb; }
+
+.home-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 24px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+  backdrop-filter: blur(10px);
+}
+.home-fab button {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1;
+  padding: 9px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.home-fab button:hover {
+  background: #eef4ff;
+  color: #2563eb;
+}
+#home-intro, #home-logs, #home-spot {
+  scroll-margin-top: 90px;
+}
+@media (max-width: 768px) {
+  .home-fab {
+    left: 50%;
+    right: auto;
+    bottom: 12px;
+    transform: translateX(-50%);
+    flex-direction: row;
+  }
+  .home-fab button {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+}
 </style>
