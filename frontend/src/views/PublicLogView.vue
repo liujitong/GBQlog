@@ -3,9 +3,12 @@
     <PublicLangBar />
     <div class="pub-card panel">
       <div class="pub-head">
-        <div class="brand-mark">G</div>
+        <div class="brand-mark" :class="{ 'brand-has-icon': site.icon }">
+          <img v-if="site.icon" :src="site.icon" alt="" />
+          <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
+        </div>
         <div>
-          <h1>公开通联日志</h1>
+          <h1>{{ site.name || 'GBQlog' }} · 公开通联日志</h1>
           <p class="muted">
             无需登录即可查看日志簿公开的通联记录，只展示通联要素与 QSL 卡收发状态。
           </p>
@@ -128,6 +131,7 @@ const route = useRoute()
 const router = useRouter()
 
 const loadingBooks = ref(true)
+const site = ref({ name: 'GBQlog', icon: '' })
 const loadingRows = ref(false)
 const books = ref([])
 const rows = ref([])
@@ -151,8 +155,8 @@ const qslRcvdText = (v) => QSL_RCVD[v] || (v ? v : '—')
 
 const stationLine = computed(() => {
   const b = book.value
-  const credit = '© 2026 GBQlog contributors'
-  if (!b) return 'GBQlog · 业余无线电通联日志 · ' + credit
+  const credit = '© 2026 ' + (site.value.name || 'GBQlog') + ' contributors'
+  if (!b) return (site.value.name || 'GBQlog') + ' · 业余无线电通联日志 · ' + credit
   return (b.name || '') + ' · ' + credit
 })
 
@@ -223,8 +227,13 @@ watch(() => route.params.id, (id) => {
 
 onMounted(async () => {
   try {
-    const cfg = await api.get('/meta/config')
+    const [cfg, siteCfg] = await Promise.all([
+      api.get('/meta/config'),
+      api.get('/meta/site')
+    ])
     version.value = cfg.version || ''
+    site.value = { ...site.value, ...(siteCfg || {}) }
+    if (site.value.name) document.title = `${site.value.name} · 公开通联日志`
   } catch (e) {
     /* 忽略 */
   }
@@ -284,6 +293,16 @@ onMounted(async () => {
   display: grid;
   place-items: center;
   flex: none;
+}
+.brand-mark.brand-has-icon {
+  background: transparent;
+  box-shadow: none;
+}
+.brand-mark.brand-has-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
 }
 
 .filters {
