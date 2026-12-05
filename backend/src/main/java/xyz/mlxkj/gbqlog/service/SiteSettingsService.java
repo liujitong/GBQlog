@@ -23,6 +23,7 @@ public class SiteSettingsService {
         m.put("name", get("name", "GBQlog"));
         m.put("title", get("title", "业余无线电通联日志"));
         m.put("subtitle", get("subtitle", "记录每一通 QSO、管理 QSL 卡片与 LoTW 确认，支持 ADIF 导入导出、地图与统计分析。"));
+        m.put("brandSubtitle", get("brandSubtitle", "Amateur Radio Logbook"));
         m.put("icon", get("icon", ""));
         m.put("background", get("background", ""));
         m.put("markdown", get("markdown", ""));
@@ -32,7 +33,6 @@ public class SiteSettingsService {
         m.put("openTime", get("openTime", ""));
         m.put("filingNo", get("filingNo", ""));
         m.put("homeStats", get("homeStats", "uptime,qso,dxcc,vucc"));
-        m.put("autoUpdate", get("autoUpdate", "true"));
         m.put("autoUpdate", get("autoUpdate", "true"));
         m.put("showPublicLogs", bool("showPublicLogs", true));
         m.put("showStats", bool("showStats", true));
@@ -44,7 +44,7 @@ public class SiteSettingsService {
 
     @Transactional
     public void save(Map<String, String> body) {
-        for (String key : new String[]{"name", "title", "subtitle", "icon", "background", "markdown",
+        for (String key : new String[]{"name", "title", "subtitle", "brandSubtitle", "icon", "background", "markdown",
                 "qrzUrl", "spotCallsigns", "spotSources", "openTime", "filingNo", "homeStats", "autoUpdate"}) {
             if (body.containsKey(key)) {
                 settings.put(K + key, trim(body.get(key)));
