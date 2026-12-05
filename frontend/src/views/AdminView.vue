@@ -100,7 +100,34 @@
             <el-form-item label="首页介绍（HTML）">
               <div class="intro-editor">
                 <el-input v-model="siteForm.markdown" type="textarea" :rows="12" class="mono"
-                          placeholder="直接写 HTML / CSS / JS，例如：&#10;<h2>关于本站</h2>&#10;<p>这里是自我介绍…</p>&#10;<style>.hl { color: #2563eb }</style>" />
+                          placeholder="直接写 HTML / CSS / JS，例如：&#10;<h2>关于本站</h2>&#10;<p>这里是自我介绍…</p>&#10;<style>.hl { color: #2563eb }
+.update-terminal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  color: #334155;
+  font-size: 13px;
+}
+.update-terminal {
+  background: #0f172a;
+  color: #cbd5e1;
+  border-radius: 8px;
+  padding: 14px;
+  max-height: 320px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.update-error {
+  color: #dc2626;
+  font-size: 12px;
+  margin-top: 8px;
+}
+</style>" />
                 <p class="muted hint">
                   支持完整 HTML、CSS（&lt;style&gt;）与 JavaScript（&lt;script&gt;），不再使用 Markdown。
                   内容在沙箱 iframe 里渲染，脚本取不到管理端登录态；留空则不显示。
@@ -170,7 +197,7 @@
             </el-button>
             <el-switch v-model="autoUpdateEnabled" active-text="自动更新"
                        @change="saveAutoUpdate" style="margin-left: 14px" />
-            <el-button type="warning" :loading="updateApplying" :disabled="!updateInfo?.updateAvailable"
+            <el-button type="warning" :loading="updateApplying || updateRunning"
                        @click="applyUpdate">立即更新</el-button>
             <el-link v-if="updateInfo?.url" :href="updateInfo.url" target="_blank" type="primary">
               打开发布页
@@ -400,6 +427,24 @@
         <p class="muted tip">地址属个人隐私，仅用于 QSL 寄递核对；修改需由本人到「个人中心 → QSL 地址」完成。</p>
       </div>
     </el-dialog>
+
+    <el-dialog v-model="updateDialog" title="正在更新 GBQlog" width="760px"
+               :close-on-click-modal="false" :close-on-press-escape="!updateRunning"
+               :show-close="!updateRunning" destroy-on-close>
+      <div class="update-terminal-head">
+        <span>{{ updatePhase || '准备更新' }}</span>
+        <span class="mono">{{ updatePercent }}%</span>
+      </div>
+      <el-progress :percentage="updatePercent" :stroke-width="8" :show-text="false" style="margin-bottom: 12px" />
+      <pre class="update-terminal">{{ updateLogs.join('\n') || '等待更新日志…' }}</pre>
+      <div v-if="updateError" class="update-error">{{ updateError }}</div>
+      <div v-if="updateRestarting" class="muted" style="margin-top: 10px">
+        服务正在重启，请不要关闭页面；完成后会自动刷新。
+      </div>
+      <template #footer>
+        <el-button v-if="!updateRunning" @click="updateDialog = false">关闭</el-button>
+      </template>
+    </el-dialog>
     </el-tabs>
   </div>
 </template>
@@ -476,6 +521,14 @@ async function saveSite() {
 const updateInfo = ref(null)
 const autoUpdateEnabled = ref(true)
 const updateApplying = ref(false)
+const updateRunning = ref(false)
+const updateDialog = ref(false)
+const updatePercent = ref(0)
+const updatePhase = ref('')
+const updateLogs = ref([])
+const updateError = ref('')
+const updateRestarting = ref(false)
+let updateTimer = null
 const updateLoading = ref(false)
 
 async function checkUpdate() {
@@ -493,20 +546,69 @@ async function saveAutoUpdate() {
 }
 
 async function applyUpdate() {
+  if (updateRunning.value) return
   updateApplying.value = true
+  updateError.value = ''
   try {
     const r = await api.post('/admin/update/apply')
     if (!r.started) {
-      ElMessage.info(r.message || '当前已是最新版本')
+      if (r.running) {
+        updateDialog.value = true
+        pollUpdate()
+      } else {
+        ElMessage.info(r.message || '当前已是最新版本')
+      }
       return
     }
-    ElMessage.success(r.message || '更新已开始，服务即将重启')
-    setTimeout(() => window.location.reload(), 30000)
+    updateDialog.value = true
+    updateLogs.value = []
+    updatePercent.value = 0
+    updatePhase.value = '准备更新'
+    updateRestarting.value = false
+    updateRunning.value = true
+    pollUpdate()
   } catch (e) {
     ElMessage.error(e.message || '更新启动失败')
   } finally {
     updateApplying.value = false
   }
+}
+
+function pollUpdate() {
+  if (updateTimer) clearInterval(updateTimer)
+  updateTimer = setInterval(async () => {
+    try {
+      const p = await api.get('/admin/update/progress')
+      updatePercent.value = p.percent || 0
+      updatePhase.value = p.phase || ''
+      updateLogs.value = p.logs || []
+      updateRunning.value = !!p.running
+      updateError.value = p.error || ''
+      if (!p.running && p.error) {
+        clearInterval(updateTimer)
+        updateTimer = null
+      }
+      if (!p.running && !p.error && p.percent >= 100) {
+        updateRestarting.value = true
+        clearInterval(updateTimer)
+        updateTimer = null
+        setTimeout(async () => {
+          try {
+            const cfg = await api.get('/meta/config')
+            if (cfg?.version && (!updateInfo.value?.current || cfg.version !== updateInfo.value.current)) {
+              window.location.reload()
+            }
+          } catch (e) { /* 重启中 */ }
+          setTimeout(() => window.location.reload(), 15000)
+        }, 5000)
+      }
+    } catch (e) {
+      // 后端重启时请求会失败，标记为重启中，稍后刷新
+      if (updateRunning.value) {
+        updateRestarting.value = true
+      }
+    }
+  }, 1000)
 }
 
 // ---- 数据迁移 ----
@@ -921,4 +1023,31 @@ function searchAudit() {
 .migrate-title { margin: 18px 0 6px; font-size: 15px; }
 .migrate-form { display: grid; grid-template-columns: 240px 1fr; gap: 10px; margin-bottom: 10px; }
 @media (max-width: 720px) { .migrate-form { grid-template-columns: 1fr; } }
+
+.update-terminal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  color: #334155;
+  font-size: 13px;
+}
+.update-terminal {
+  background: #0f172a;
+  color: #cbd5e1;
+  border-radius: 8px;
+  padding: 14px;
+  max-height: 320px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.update-error {
+  color: #dc2626;
+  font-size: 12px;
+  margin-top: 8px;
+}
 </style>

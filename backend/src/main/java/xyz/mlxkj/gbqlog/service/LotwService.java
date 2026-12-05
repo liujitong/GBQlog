@@ -346,13 +346,20 @@ public class LotwService {
                         "呼号 " + call + " 的记录找不到台站，无法读取网格/分区"));
                 continue;
             }
-            // 中国（DXCC 318）：TQSL 台站记录要 CN_PROVINCE 代码 + CQ 24 / ITU 44；
-            // 旧台站可能留着错误或空的 zone，在上传时统一纠正，不改数据库。
+            // 中国（DXCC 318）：TQSL 台站记录要 CN_PROVINCE 代码 + 该省允许的 CQ/ITU；
+            // 旧台站可能留着错误或空的 zone，在上传时按 TQSL config.xml 的 zonemap 纠正，不改数据库。
             Integer cqZone = groupStation.getCqZone();
             Integer ituZone = groupStation.getItuZone();
             if (Integer.valueOf(318).equals(cert.getDxcc())) {
-                cqZone = xyz.mlxkj.gbqlog.util.ChinaProvinces.chinaCqZone();
-                ituZone = xyz.mlxkj.gbqlog.util.ChinaProvinces.chinaItuZone();
+                String province = groupStation.getState();
+                if (province == null || province.isBlank()) {
+                    province = xyz.mlxkj.gbqlog.util.ChinaProvinces.of(cert.getCallsign());
+                }
+                var zone = xyz.mlxkj.gbqlog.util.ChinaProvinces.chooseZone(province, ituZone, cqZone);
+                if (zone != null) {
+                    ituZone = zone.itu();
+                    cqZone = zone.cq();
+                }
             }
             LotwSigner.StationInfo info = new LotwSigner.StationInfo(
                     cert.getCallsign(), cert.getDxcc(), groupStation.getGrid(),

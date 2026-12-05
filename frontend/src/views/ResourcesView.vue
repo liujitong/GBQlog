@@ -228,7 +228,10 @@
         </el-form-item>
         <div class="grid-2">
           <el-form-item label="省 / 州">
-            <el-input v-model="stationForm.state" placeholder="如 江西" />
+            <el-select v-model="stationForm.state" filterable allow-create clearable
+                       placeholder="选择中国省份，或输入其他地区" style="width: 100%">
+              <el-option v-for="p in chinaProvinces" :key="p" :label="p" :value="p" />
+            </el-select>
           </el-form-item>
           <el-form-item label="IOTA">
             <el-input v-model="stationForm.iota" class="mono" placeholder="如 AS-131（可选）" />
@@ -408,6 +411,16 @@ const transferSearching = ref(false)
 const transferTarget = ref(null)
 const transferUserId = ref(null)
 const transferCandidates = ref([])
+
+const chinaProvinces = [
+  '北京市', '天津市', '上海市', '重庆市',
+  '河北省', '山西省', '辽宁省', '吉林省', '黑龙江省',
+  '江苏省', '浙江省', '安徽省', '福建省', '江西省', '山东省',
+  '河南省', '湖北省', '湖南省', '广东省', '海南省',
+  '四川省', '贵州省', '云南省', '陕西省', '甘肃省', '青海省',
+  '内蒙古自治区', '广西壮族自治区', '西藏自治区', '宁夏回族自治区', '新疆维吾尔自治区',
+  '中国香港', '中国澳门', '中国台湾'
+]
 
 const stationForm = reactive(blankStation())
 const deviceForm = reactive(blankDevice())

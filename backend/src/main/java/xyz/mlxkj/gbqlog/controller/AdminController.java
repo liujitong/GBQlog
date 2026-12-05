@@ -182,6 +182,12 @@ public class AdminController {
                 () -> dxccUpdateService.update(force)));
     }
 
+    /** 更新进度（终端弹窗轮询）。 */
+    @GetMapping("/update/progress")
+    public ApiResponse<java.util.Map<String, Object>> updateProgress() {
+        return ApiResponse.ok(updateApplyService.progress());
+    }
+
     /** 软件内立即更新：下载 Release 资产、写前端目录、替换自身 jar 后重启。 */
     @PostMapping("/update/apply")
     public ApiResponse<java.util.Map<String, Object>> applyUpdate() {

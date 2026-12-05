@@ -19,6 +19,10 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.Deque;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 软件内置自动更新：后端自己下载 Release 资产，写前端静态目录并替换自身 jar，
@@ -45,6 +49,11 @@ public class UpdateApplyService {
     private boolean enabled;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final Deque<String> logs = new ConcurrentLinkedDeque<>();
+    private volatile int percent = 0;
+    private volatile String phase = "idle";
+    private volatile String lastError;
+    private volatile String targetVersion;
 
     /** 每 6 小时检查一次；只有软件设置中开启自动更新才执行。 */
     @Scheduled(fixedDelayString = "${gbqlog.update.check-ms:21600000}",
@@ -66,10 +75,23 @@ public class UpdateApplyService {
 
     /** 管理员“立即更新”。 */
     public Map<String, Object> applyNow() {
+        if (running.get()) {
+            return Map.of("started", false, "running", true, "message", "更新正在进行，请勿重复操作",
+                    "percent", percent, "phase", phase);
+        }
         Map<String, Object> info = updateService.check(true);
         if (!Boolean.TRUE.equals(info.get("updateAvailable"))) {
             return Map.of("started", false, "message", "当前已是最新版本",
                     "current", info.get("current"), "latest", info.get("latest"));
+        }
+        logs.clear();
+        lastError = null;
+        percent = 0;
+        phase = "准备更新";
+        targetVersion = String.valueOf(info.get("latest"));
+        addLog("开始更新：" + info.get("current") + " → " + targetVersion, 2);
+        if (!running.compareAndSet(false, true)) {
+            return Map.of("started", false, "running", true, "message", "更新正在进行，请勿重复操作");
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("started", true);
@@ -78,12 +100,40 @@ public class UpdateApplyService {
         out.put("message", "更新已开始，服务会在几秒后重启");
         new Thread(() -> {
             try {
-                apply();
+                doApply(info);
             } catch (Exception e) {
+                lastError = e.getMessage();
+                addLog("更新失败：" + e.getMessage(), percent);
+                running.set(false);
                 log.warn("手动更新失败：{}", e.getMessage(), e);
             }
         }, "gbqlog-update-apply").start();
         return out;
+    }
+
+    /** 更新进度，供前端终端弹窗轮询。 */
+    public Map<String, Object> progress() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("running", running.get());
+        out.put("percent", percent);
+        out.put("phase", phase);
+        out.put("targetVersion", targetVersion);
+        out.put("error", lastError);
+        out.put("logs", new ArrayList<>(logs));
+        return out;
+    }
+
+    private void addLog(String line, int pct) {
+        logs.addLast(java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
+                + "  " + line);
+        while (logs.size() > 200) {
+            logs.removeFirst();
+        }
+        if (pct > percent) {
+            percent = Math.min(100, pct);
+        }
+        phase = line;
+        log.info("[update] {} ({}%)", line, percent);
     }
 
     private boolean autoUpdateEnabled() {
@@ -91,7 +141,7 @@ public class UpdateApplyService {
         return v == null || Boolean.parseBoolean(String.valueOf(v));
     }
 
-    /** 下载资产、替换前端目录和自身 jar，然后退出让容器重启。 */
+    /** 定时自动更新入口。 */
     public void apply() throws Exception {
         if (!running.compareAndSet(false, true)) {
             return;
@@ -101,6 +151,23 @@ public class UpdateApplyService {
             running.set(false);
             return;
         }
+        logs.clear();
+        lastError = null;
+        percent = 0;
+        targetVersion = String.valueOf(info.get("latest"));
+        addLog("开始自动更新：" + info.get("current") + " → " + targetVersion, 2);
+        try {
+            doApply(info);
+        } catch (Exception e) {
+            lastError = e.getMessage();
+            addLog("更新失败：" + e.getMessage(), percent);
+            running.set(false);
+            throw e;
+        }
+    }
+
+    /** 下载资产、替换前端目录和自身 jar，然后退出让容器重启。 */
+    private void doApply(Map<String, Object> info) throws Exception {
         String latest = String.valueOf(info.get("latest"));
         String serverUrl = string(info.get("serverUrl"));
         String distUrl = string(info.get("distUrl"));
@@ -108,29 +175,38 @@ public class UpdateApplyService {
             running.set(false);
             throw new IllegalStateException("发布包缺少 gbqlog-server.jar 或 gbqlog-dist.tar.gz 资产");
         }
+        addLog("已找到 Release 资产", 8);
         Path tmp = Files.createTempDirectory("gbqlog-update-");
         boolean reboot = false;
         try {
             Path jar = tmp.resolve("app.jar");
             Path dist = tmp.resolve("dist.tar.gz");
-            log.info("下载更新资产：{} / {}", serverUrl, distUrl);
+            addLog("正在下载后端 jar…", 15);
             download(serverUrl, jar);
+            addLog("后端 jar 下载完成", 45);
+            addLog("正在下载前端 dist…", 48);
             download(distUrl, dist);
+            addLog("前端 dist 下载完成", 65);
 
             Path web = Path.of(webDir);
             Path distDir = tmp.resolve("dist");
             Files.createDirectories(distDir);
+            addLog("正在解压前端…", 70);
             run("tar", "-xzf", dist.toString(), "-C", distDir.toString());
+            addLog("前端解压完成", 78);
             if (!Files.isRegularFile(distDir.resolve("index.html"))) {
                 throw new IllegalStateException("前端资产缺少 index.html");
             }
             if (!Files.isDirectory(web)) {
                 throw new IllegalStateException("共享前端目录不存在：" + web);
             }
+            addLog("正在替换前端文件…", 82);
             clear(web);
             copyTree(distDir, web);
+            addLog("前端文件已替换", 88);
             log.info("前端文件已写入 {}", web);
 
+            addLog("正在备份并替换后端 jar…", 92);
             Path target = Path.of(jarPath);
             Path backup = target.resolveSibling("app.jar.bak");
             if (Files.isRegularFile(target)) {
@@ -138,6 +214,7 @@ public class UpdateApplyService {
             }
             Files.copy(jar, target, StandardCopyOption.REPLACE_EXISTING);
             reboot = true;
+            addLog("后端 jar 已替换，准备重启服务", 100);
             writeLog("更新到 " + latest + "，准备重启");
             log.info("后端 jar 已替换，2 秒后退出让容器重启");
         } finally {
