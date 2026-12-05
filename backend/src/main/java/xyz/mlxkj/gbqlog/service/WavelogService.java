@@ -505,7 +505,7 @@ public class WavelogService {
         m.put("notes", q.getNotes());
         m.put("qth", q.getQth());
         m.put("prop_mode", q.getPropMode());
-        m.put("sat_name", q.getSatName());
+        m.put("sat_name", xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(q.getSatName()));
         m.put("sat_mode", q.getSatMode());
         m.put("sota_ref", q.getSotaRef());
         m.put("pota_ref", q.getPotaRef());

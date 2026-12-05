@@ -143,7 +143,7 @@ public class PublicLogService {
             m.put("qslSentVia", nvl(r.get("qsl_sent_via")));
             m.put("qslRcvdVia", nvl(r.get("qsl_rcvd_via")));
             m.put("signed", r.get("signed_at") != null);
-            m.put("satName", nvl(r.get("sat_name")));
+            m.put("satName", xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(nvl(r.get("sat_name"))));
             m.put("propMode", nvl(r.get("prop_mode")));
             m.put("satMode", nvl(r.get("sat_mode")));
             rows.add(m);

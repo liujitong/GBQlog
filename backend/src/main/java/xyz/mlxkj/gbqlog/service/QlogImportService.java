@@ -254,7 +254,7 @@ public class QlogImportService {
         append(sb, "SRX", text(row.get("srx")));
         append(sb, "STX", text(row.get("stx")));
         append(sb, "PROP_MODE", text(row.get("prop_mode")));
-        append(sb, "SAT_NAME", text(row.get("sat_name")));
+        append(sb, "SAT_NAME", xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(text(row.get("sat_name"))));
         append(sb, "SAT_MODE", text(row.get("sat_mode")));
 
         // 本台信息：MY_RIG 是 ADIF 规定的"本台设备"，QLog 的 rig 是对方/本次用的电台

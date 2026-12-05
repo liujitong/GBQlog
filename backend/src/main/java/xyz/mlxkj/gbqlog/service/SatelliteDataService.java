@@ -12,6 +12,8 @@ import xyz.mlxkj.gbqlog.domain.entity.RefDataStatus;
 import xyz.mlxkj.gbqlog.domain.entity.RefSatellite;
 import xyz.mlxkj.gbqlog.mapper.RefDataStatusMapper;
 import xyz.mlxkj.gbqlog.mapper.RefSatelliteMapper;
+import xyz.mlxkj.gbqlog.util.SatelliteNames;
+import xyz.mlxkj.gbqlog.util.SatelliteNames;
 import xyz.mlxkj.gbqlog.util.Times;
 
 import java.net.URI;
@@ -70,15 +72,20 @@ public class SatelliteDataService {
     }
 
     public List<Map<String, Object>> satellites() {
-        List<Map<String, Object>> out = new ArrayList<>();
+        // 下拉统一显示 LoTW 标识（ARISS / AO-73 / SO-50），历史全名在读取时归一
+        Map<String, Map<String, Object>> byName = new java.util.TreeMap<>();
         for (RefSatellite s : satelliteMapper.selectList(
                 Wrappers.<RefSatellite>lambdaQuery().orderByAsc(RefSatellite::getName))) {
+            String name = SatelliteNames.canonical(s.getName());
+            if (name == null || name.isBlank() || byName.containsKey(name)) {
+                continue;
+            }
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("name", s.getName());
+            m.put("name", name);
             m.put("noradId", s.getNoradId());
-            out.add(m);
+            byName.put(name, m);
         }
-        return out;
+        return new ArrayList<>(byName.values());
     }
 
     @Transactional
@@ -87,13 +94,18 @@ public class SatelliteDataService {
             JsonNode arr = json.readTree(get(SAT_URL));
             List<Object[]> rows = new ArrayList<>();
             LocalDateTime now = Times.now();
+            java.util.LinkedHashMap<String, Integer> byName = new java.util.LinkedHashMap<>();
             for (JsonNode n : arr) {
-                String name = n.path("OBJECT_NAME").asText("").trim();
-                if (name.isEmpty()) {
+                String raw = n.path("OBJECT_NAME").asText("").trim();
+                if (raw.isEmpty()) {
                     continue;
                 }
+                String name = SatelliteNames.canonical(raw);
                 int norad = n.path("NORAD_CAT_ID").asInt(0);
-                rows.add(new Object[]{name, norad == 0 ? null : norad, now});
+                byName.putIfAbsent(name, norad == 0 ? null : norad);
+            }
+            for (var e : byName.entrySet()) {
+                rows.add(new Object[]{e.getKey(), e.getValue(), now});
             }
             jdbc.update("DELETE FROM ref_satellite");
             if (!rows.isEmpty()) {

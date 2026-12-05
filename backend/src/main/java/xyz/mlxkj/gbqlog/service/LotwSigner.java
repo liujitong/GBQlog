@@ -179,7 +179,7 @@ public final class LotwSigner {
                 sb.append(line("PROP_MODE", upper(c.propMode())));
             }
             if (hasText(c.satName())) {
-                sb.append(line("SAT_NAME", upper(c.satName())));
+                sb.append(line("SAT_NAME", xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(upper(c.satName()))));
             }
             if (hasText(c.bandRx())) {
                 sb.append(line("BAND_RX", upper(c.bandRx())));
@@ -282,7 +282,7 @@ public final class LotwSigner {
         b.append(c.qsoTimeUtc().format(QSO_DATE));
         b.append(c.qsoTimeUtc().format(QSO_TIME)).append('Z');
         if (hasText(c.satName())) {
-            b.append(upper(c.satName()));
+            b.append(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(upper(c.satName())));
         }
         return b.toString().toUpperCase(Locale.ROOT);
     }

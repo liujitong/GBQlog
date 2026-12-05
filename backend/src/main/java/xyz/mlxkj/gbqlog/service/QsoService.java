@@ -373,7 +373,7 @@ public class QsoService {
         qso.setSrx(req.srx());
         qso.setStx(req.stx());
         qso.setPropMode(req.propMode());
-        qso.setSatName(req.satName());
+        qso.setSatName(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(req.satName()));
         qso.setSatMode(req.satMode());
         qso.setRig(req.rig());
         qso.setAntenna(req.antenna());
@@ -491,7 +491,7 @@ public class QsoService {
                     q.getEqslRcvd(), q.getRemark(), q.getNotes(),
                     q.getPeerAntenna(), q.getAntenna(), q.getRig(),
                     q.getDeviceId(), q.getQth(), q.getName(), q.getIota(), q.getSotaRef(), q.getPotaRef(),
-                    q.getPropMode(), q.getSatName(), q.getSatMode(),
+                    q.getPropMode(), xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(q.getSatName()), q.getSatMode(),
                     q.getConfirmedAt(), q.getConfirmSource(), q.getConfirmNote(), q.getCardNeed(),
                     q.getSignedAt(), tokenService.create(q.getId())));
         }
