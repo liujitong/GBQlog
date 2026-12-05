@@ -121,7 +121,16 @@ public class QsoLinkService {
                 + escapeNote(req.note().trim()) + "</div>" : "");
         vars.put("siteName", String.valueOf(siteSettings.publicView().getOrDefault("name", "GBQlog")));
 
-        mailTemplateService.send("sign".equals(kind) ? "sign" : "confirm", to, vars);
+        String templateType;
+        if ("sign".equals(kind)) {
+            templateType = q.getConfirmedAt() != null ? "signConfirmed" : "sign";
+        } else {
+            if (q.getConfirmedAt() != null) {
+                throw new BizException(400, "该通联已确认，无需再发送确认链接");
+            }
+            templateType = "confirm";
+        }
+        mailTemplateService.send(templateType, to, vars);
         auditService.log("QSO_LINK_SEND", "qso", id,
                 ("sign".equals(kind) ? "签收链接" : "确认链接") + "发送至 " + MailService.maskEmail(to));
 
