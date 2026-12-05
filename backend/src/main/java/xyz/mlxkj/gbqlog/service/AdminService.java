@@ -112,8 +112,8 @@ public class AdminService {
 
     @Transactional
     public void resetPassword(Long id, String newPassword) {
-        if (newPassword == null || newPassword.length() < 6) {
-            throw new BizException(400, "新密码至少 6 位");
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new BizException(400, "新密码至少 8 位");
         }
         AppUser user = userMapper.selectById(id);
         if (user == null) {

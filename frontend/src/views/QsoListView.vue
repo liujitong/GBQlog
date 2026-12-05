@@ -132,7 +132,7 @@
           </el-form-item>
           <el-form-item label="台站（本台）" prop="stationId">
             <el-select v-model="form.stationId" filterable clearable style="width: 100%"
-                       placeholder="本次使用的台站">
+                       placeholder="本次使用的台站" @change="applyStationDefaults">
               <el-option v-for="s in formStations" :key="s.id"
                          :label="`${s.name}${s.callsign ? ' · ' + s.callsign : ''}`" :value="s.id" />
             </el-select>
@@ -421,6 +421,16 @@ function onSatChange(v) {
   if (v) form.propMode = form.propMode || 'SAT'
 }
 
+function applyStationDefaults() {
+  const st = stations.value.find((x) => x.id === form.stationId)
+  if (!st) return
+  if (!form.deviceId && st.defaultDeviceId) form.deviceId = st.defaultDeviceId
+  if (!form.antenna && st.defaultAntenna) form.antenna = st.defaultAntenna
+  if ((form.txPower === '' || form.txPower == null) && st.defaultPowerWatts != null) {
+    form.txPower = String(st.defaultPowerWatts)
+  }
+}
+
 function blankForm() {
   return {
     id: null, stationId: null, callsign: '', qsoTime: nowLocalInput(), mode: 'SSB', band: '', freqMhz: '',
@@ -553,6 +563,7 @@ function openCreate() {
   Object.assign(form, blankForm())
   form.stationId = formStations.value[0]?.id ?? null
   detail.value = {}
+  applyStationDefaults()
   editorVisible.value = true
 }
 

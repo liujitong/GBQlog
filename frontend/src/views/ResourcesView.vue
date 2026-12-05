@@ -208,6 +208,24 @@
             <el-input v-model="stationForm.potaRef" class="mono" placeholder="如 CN-0954（可选）" />
           </el-form-item>
         </div>
+        <el-divider>该台站默认电台配置（新增 QSO 选此台站时自动带出）</el-divider>
+        <div class="grid-2">
+          <el-form-item label="默认设备">
+            <el-select v-model="stationForm.defaultDeviceId" clearable filterable
+                       placeholder="选择设备（可选）" style="width: 100%">
+              <el-option v-for="d in devices" :key="d.id"
+                         :label="`${d.name}${d.dno ? ' · ' + d.dno : ''}`" :value="d.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="默认功率 (W)">
+            <el-input-number v-model="stationForm.defaultPowerWatts" :min="0" :max="100000"
+                             :precision="1" :controls="false" style="width: 100%"
+                             placeholder="如 100" />
+          </el-form-item>
+          <el-form-item label="默认天线" style="grid-column: 1 / -1">
+            <el-input v-model="stationForm.defaultAntenna" placeholder="如 DP 20m / Yagi" />
+          </el-form-item>
+        </div>
         <el-divider>呼号前后缀（异地操作时用）</el-divider>
         <div class="grid-2">
           <el-form-item label="前缀">
@@ -359,7 +377,8 @@ const stationFullCallsign = computed(() => {
 function blankStation() {
   return {
     id: null, callsign: '', baseCallsign: '', callsignPrefix: '', callsignSuffix: '',
-    name: '', grid: '', latitude: '', longitude: '', qth: '', address: '', note: '', state: '', iota: '', potaRef: ''
+    name: '', grid: '', latitude: '', longitude: '', qth: '', address: '', note: '', state: '', iota: '', potaRef: '',
+    defaultDeviceId: null, defaultAntenna: '', defaultPowerWatts: null
   }
 }
 function blankDevice() {
@@ -459,7 +478,9 @@ async function saveStation() {
       // callsign 是派生列：服务端会按 本体+前后缀 重算，这里也要传一份保证老接口兼容
       callsign: stationFullCallsign.value,
       latitude: stationForm.latitude === '' ? null : Number(stationForm.latitude),
-      longitude: stationForm.longitude === '' ? null : Number(stationForm.longitude)
+      longitude: stationForm.longitude === '' ? null : Number(stationForm.longitude),
+      defaultPowerWatts: stationForm.defaultPowerWatts == null || stationForm.defaultPowerWatts === ''
+        ? null : Number(stationForm.defaultPowerWatts)
     }
     if (stationForm.id) {
       await api.put(`/stations/${stationForm.id}`, payload)

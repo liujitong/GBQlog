@@ -12,16 +12,19 @@ import org.springframework.web.multipart.MultipartFile;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
+import xyz.mlxkj.gbqlog.domain.entity.Callsign;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.UserAddress;
 import xyz.mlxkj.gbqlog.domain.entity.UserSetting;
 import xyz.mlxkj.gbqlog.dto.AuthDtos;
 import xyz.mlxkj.gbqlog.dto.SetupDtos;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
+import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.UserAddressMapper;
 import xyz.mlxkj.gbqlog.mapper.UserSettingMapper;
+import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.Times;
 
 import javax.sql.DataSource;
@@ -154,6 +157,8 @@ public class SetupService {
     private final LogbookService logbookService;
     private final SubdivisionService subdivisionService;
     private final AppSettingService appSettingService;
+    private final LegacyDumpService legacyDumpService;
+    private final CallsignMapper callsignMapper;
     private final Environment env;
 
     public SetupDtos.StatusResponse status() {
@@ -382,6 +387,45 @@ public class SetupService {
                 tookOver ? "接管默认" : "创建", admin.getUsername());
 
         return authService.login(new AuthDtos.LoginRequest(username, req.password(), req.encrypted()));
+    }
+
+    /**
+     * 向导「导入旧库」：老版本 hamlogbook 导出的整库 SQL。
+     *
+     * <p>与「系统管理 → 数据迁移」里的同名功能不同，向导阶段库里还没有任何呼号，
+     * 所以这里先把操作者填写的本台呼号登记到当前管理员名下，再交给
+     * {@link LegacyDumpService} 做表结构转换导入；呼号已存在则直接复用。
+     * 老库的台站/QSO 都要挂在这个呼号所在的日志簿上，没有它整批数据无处落脚。</p>
+     */
+    public Map<String, Object> importLegacy(MultipartFile file, String callsign,
+                                            String suffixStations, AuthUser user) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException(400, "请选择老版本导出的 .sql 文件");
+        }
+        String base = callsign == null ? "" : callsign.trim().toUpperCase(Locale.ROOT);
+        if (base.isEmpty()) {
+            throw new BizException(400, "请填写老数据对应的本台呼号，例如 BG2GBQ");
+        }
+        // 只留执照呼号本体：BG2GBQ/5 这种带后缀的写法按 BG2GBQ 登记
+        if (base.contains("/")) {
+            base = base.substring(0, base.indexOf('/'));
+        }
+        Callsign exists = callsignMapper.selectOne(Wrappers.<Callsign>lambdaQuery()
+                .eq(Callsign::getCallsign, base));
+        if (exists == null) {
+            Callsign cs = new Callsign();
+            cs.setCallsign(base);
+            cs.setUserId(user.id());
+            cs.setVerified(true);
+            cs.setCreatedAt(Times.now());
+            callsignMapper.insert(cs);
+            auditService.log("CALLSIGN_CREATE", "callsign", cs.getId(),
+                    base + "（安装向导导入旧库时自动登记）");
+            log.warn("安装向导：自动登记本台呼号 {} 到管理员 {}", base, user.username());
+        } else if (!user.isAdmin() && !exists.getUserId().equals(user.id())) {
+            throw new BizException(403, "呼号 " + base + " 不属于当前账号");
+        }
+        return legacyDumpService.importOldDump(file, base, suffixStations, user);
     }
 
     /**

@@ -87,7 +87,7 @@
                 <el-input v-model="passwordForm.oldPassword" type="password" show-password />
               </el-form-item>
               <el-form-item label="新密码" required>
-                <el-input v-model="passwordForm.newPassword" type="password" show-password placeholder="至少 6 位" />
+                <el-input v-model="passwordForm.newPassword" type="password" show-password placeholder="至少 8 位" />
               </el-form-item>
               <el-form-item label="确认新密码" required>
                 <el-input v-model="passwordForm.confirm" type="password" show-password />
@@ -105,6 +105,11 @@
 
             <div class="endpoint-box">
               <div class="endpoint-row">
+                <span class="endpoint-label">站点根地址</span>
+                <code class="mono">{{ apiMeta.siteBaseUrl }}</code>
+                <el-button text size="small" @click="copyText(apiMeta.siteBaseUrl)">复制</el-button>
+              </div>
+              <div class="endpoint-row">
                 <span class="endpoint-label">Wavelog v1</span>
                 <code class="mono">{{ apiMeta.v1BaseUrl }}</code>
                 <el-button text size="small" @click="copyText(apiMeta.v1BaseUrl)">复制</el-button>
@@ -120,7 +125,10 @@
                 <el-button text size="small" @click="copyText(apiMeta.aliasBaseUrl)">复制</el-button>
               </div>
               <div class="muted small">
-                上面地址取自系统配置的对外域名（GBQLOG_PUBLIC_BASE_URL），空则表示未配置，可用当前访问域名替换。
+                上面地址取自系统配置的对外域名（GBQLOG_PUBLIC_BASE_URL），空则表示未配置，可用当前访问域名替换。<br />
+                <b>客户端提示：</b>如果工具会自动追加 <code>/index.php/api/v2</code> 或
+                <code>/index.php/api</code>，请把它的“Wavelog 地址”填成上面的
+                <b>站点根地址</b>；如果工具要求直接填 API 基址，再填 v1/v2 地址。
               </div>
             </div>
 
@@ -220,7 +228,7 @@ const tokenName = ref('')
 const tokenRights = ref('rw')
 const creatingToken = ref(false)
 // Wavelog 兼容接口地址：来自 GET /meta/wavelog-api，供用户直接复制到 WLGate / N1MM
-const apiMeta = ref({ v1BaseUrl: '', v2BaseUrl: '', aliasBaseUrl: '' })
+const apiMeta = ref({ siteBaseUrl: '', v1BaseUrl: '', v2BaseUrl: '', aliasBaseUrl: '' })
 
 const savingProfile = ref(false)
 const savingAddress = ref(false)
@@ -330,8 +338,8 @@ async function savePassword() {
     ElMessage.warning('两次输入的新密码不一致')
     return
   }
-  if (passwordForm.newPassword.length < 6) {
-    ElMessage.warning('新密码至少 6 位')
+  if (passwordForm.newPassword.length < 8) {
+    ElMessage.warning('新密码至少 8 位')
     return
   }
   savingPassword.value = true
