@@ -20,8 +20,8 @@ import java.util.Map;
 /**
  * 检查 GitHub / Gitee Releases 是否有新版本。
  *
- * <p>只做“检查 + 提示”，不在容器内直接执行更新：容器无宿主机 Docker 权限，
- * 自更新由宿主机上的脚本完成（见 deploy/auto-update.sh）。结果缓存 10 分钟，避免触发 API 限流。</p>
+ * <p>只负责检查与提供 Release 资产地址；下载和替换由 {@link UpdateApplyService}
+ * 在软件内部完成，不依赖宿主机脚本。结果缓存 10 分钟，避免触发 API 限流。</p>
  */
 @Slf4j
 @Service
