@@ -180,13 +180,84 @@ public final class ChinaProvinces {
         return ADIF.get(key);
     }
 
-    /** 中国（DXCC 318）的默认 CQ / ITU 分区。cty.dat China 记录为 24/44。 */
+    /** TQSL config.xml 里 CN_PROVINCE 的 zonemap：ITU 区在前，CQ 区在后。 */
+    public record Zone(int itu, int cq) {
+    }
+
+    private static final Map<String, List<Zone>> ZONES = new LinkedHashMap<>();
+
+    static {
+        ZONES.put("AH", List.of(new Zone(44, 24)));
+        ZONES.put("BJ", List.of(new Zone(44, 24)));
+        ZONES.put("CQ", List.of(new Zone(43, 24)));
+        ZONES.put("FJ", List.of(new Zone(44, 24)));
+        ZONES.put("GD", List.of(new Zone(44, 24)));
+        ZONES.put("GS", List.of(new Zone(43, 23)));
+        ZONES.put("GX", List.of(new Zone(43, 24), new Zone(44, 24)));
+        ZONES.put("GZ", List.of(new Zone(43, 24)));
+        ZONES.put("HA", List.of(new Zone(44, 24)));
+        ZONES.put("HB", List.of(new Zone(43, 24), new Zone(44, 24)));
+        ZONES.put("HE", List.of(new Zone(44, 24)));
+        ZONES.put("HI", List.of(new Zone(44, 24)));
+        ZONES.put("HL", List.of(new Zone(33, 24)));
+        ZONES.put("HN", List.of(new Zone(43, 24), new Zone(44, 24)));
+        ZONES.put("JL", List.of(new Zone(33, 24), new Zone(44, 24)));
+        ZONES.put("JS", List.of(new Zone(44, 24)));
+        ZONES.put("JX", List.of(new Zone(44, 24)));
+        ZONES.put("LN", List.of(new Zone(44, 24)));
+        ZONES.put("NM", List.of(new Zone(33, 23), new Zone(43, 23), new Zone(44, 23)));
+        ZONES.put("NX", List.of(new Zone(43, 23)));
+        ZONES.put("QH", List.of(new Zone(42, 23), new Zone(43, 23)));
+        ZONES.put("SC", List.of(new Zone(43, 24)));
+        ZONES.put("SD", List.of(new Zone(44, 24)));
+        ZONES.put("SH", List.of(new Zone(44, 24)));
+        ZONES.put("SN", List.of(new Zone(43, 24)));
+        ZONES.put("SX", List.of(new Zone(44, 24)));
+        ZONES.put("TJ", List.of(new Zone(44, 24)));
+        ZONES.put("XJ", List.of(new Zone(42, 23), new Zone(43, 23)));
+        ZONES.put("XZ", List.of(new Zone(42, 23), new Zone(43, 23)));
+        ZONES.put("YN", List.of(new Zone(43, 24)));
+        ZONES.put("ZJ", List.of(new Zone(44, 24)));
+    }
+
+    /** 中国（DXCC 318）默认 CQ / ITU 分区（cty.dat China 记录为 24/44）。 */
     public static int chinaCqZone() {
         return 24;
     }
 
     public static int chinaItuZone() {
         return 44;
+    }
+
+    /** 某省在 TQSL 中允许的 ITU/CQ 组合；省份无法识别时返回空列表。 */
+    public static List<Zone> zonesOf(String province) {
+        String code = adifCode(province);
+        if (code == null) {
+            return List.of();
+        }
+        return ZONES.getOrDefault(code, List.of());
+    }
+
+    /**
+     * 选一个 TQSL 允许的 ITU/CQ 组合。
+     *
+     * <p>优先保留台站已有且合法的组合；否则取该省的第一个 zonemap。
+     * 多组合的省（广西、湖北、湖南、吉林、内蒙古、青海、新疆、西藏）在 TQSL
+     * 里都接受，取第一个合法值即可。</p>
+     */
+    public static Zone chooseZone(String province, Integer existingItu, Integer existingCq) {
+        List<Zone> list = zonesOf(province);
+        if (list.isEmpty()) {
+            return null;
+        }
+        if (existingItu != null && existingCq != null) {
+            for (Zone z : list) {
+                if (z.itu() == existingItu && z.cq() == existingCq) {
+                    return z;
+                }
+            }
+        }
+        return list.get(0);
     }
 
     private ChinaProvinces() {

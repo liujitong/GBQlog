@@ -194,6 +194,15 @@ public class StationService {
         if (!hasText(station.getState()) && info.province() != null) {
             station.setState(info.province());
         }
+        // 中国省份对应 TQSL config.xml 的 ITU/CQ zonemap（如黑龙江 33/24）
+        if (Integer.valueOf(318).equals(station.getDxcc())) {
+            var zone = xyz.mlxkj.gbqlog.util.ChinaProvinces.chooseZone(
+                    station.getState(), station.getItuZone(), station.getCqZone());
+            if (zone != null) {
+                station.setItuZone(zone.itu());
+                station.setCqZone(zone.cq());
+            }
+        }
         station.setUpdatedAt(Times.now());
     }
 
