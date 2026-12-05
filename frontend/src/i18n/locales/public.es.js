@@ -1,4 +1,4 @@
-// Español 公开页翻译。以中文原文为 key；社区可直接修改本文件。
+// es 公开页翻译。以中文原文为 key；社区可直接修改本文件。
 export default {
   "登录": "Iniciar sesión",
   "日志簿": "Libros",
@@ -107,5 +107,7 @@ export default {
   "时间（本地）": "Hora (local)",
   "呼号": "Indicativo",
   "网格": "Cuadrícula",
-  "免责声明": "Aviso"
+  "免责声明": "Aviso",
+  "介绍": "Introducción",
+  "SPOT 信息": "Información SPOT"
 }

@@ -1,4 +1,4 @@
-// English 公开页翻译。以中文原文为 key；社区可直接修改本文件。
+// en 公开页翻译。以中文原文为 key；社区可直接修改本文件。
 export default {
   "登录": "Sign in",
   "日志簿": "Logbooks",
@@ -107,5 +107,7 @@ export default {
   "时间（本地）": "Time (local)",
   "呼号": "Callsign",
   "网格": "Grid",
-  "免责声明": "Disclaimer"
+  "免责声明": "Disclaimer",
+  "介绍": "Introduction",
+  "SPOT 信息": "SPOT info"
 }
