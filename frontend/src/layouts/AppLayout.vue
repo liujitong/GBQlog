@@ -2,7 +2,7 @@
   <div class="layout" :class="{ collapsed }">
     <aside class="sidebar">
       <div class="brand" @click="$router.push('/dashboard')">
-        <div class="brand-mark">
+        <div class="brand-mark" :class="{ 'brand-has-icon': siteBrand.icon }">
           <img v-if="siteBrand.icon" :src="siteBrand.icon" alt="" />
           <template v-else>{{ (siteBrand.name || 'G').slice(0, 1) }}</template>
         </div>
@@ -143,6 +143,7 @@ import { ElMessageBox } from 'element-plus'
 import { useAppStore } from '@/store/app'
 import { useAuthStore } from '@/store/auth'
 import api from '@/api'
+import { applySiteFavicon } from '@/utils/favicon'
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -173,6 +174,7 @@ onMounted(async () => {
   try {
     await Promise.all([app.loadMeta(), app.loadLogbooks()])
     siteBrand.value = { ...siteBrand.value, ...(await api.get('/meta/site').catch(() => ({}))) }
+    applySiteFavicon(siteBrand.value.icon)
   } catch (e) {
     /* 错误已由拦截器提示 */
   }
@@ -249,6 +251,17 @@ async function onUserCommand(cmd) {
   place-items: center;
   flex-shrink: 0;
   box-shadow: 0 6px 14px rgba(31, 111, 235, 0.28);
+}
+.brand-mark.brand-has-icon {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.brand-mark.brand-has-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 9px;
 }
 
 .brand-text {
