@@ -64,8 +64,7 @@ public class MailTemplateService {
                         + "RST：{{qsoRstSent}} / {{qsoRstRecv}}{{qsoExtra}}</div>"
                         + "<p style=\"margin:0 0 12px\">麻烦你确认一下这次通联是否真实发生：</p>"
                         + "<a href=\"{{confirmUrl}}\" style=\"" + linkStyle + "\">确认这次通联</a>"
-                        + "<a href=\"{{signUrl}}\" style=\"display:inline-block;background:#f1f5f9;color:#1e3a8a;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;margin:6px 6px 6px 0;border:1px solid #cbd5e1\">去签收卡片</a>"
-                        + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">两个链接各自独立，确认通联与签收卡片互不影响。</p>"
+                        + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">确认通联与卡片签收是两件独立的事，本邮件只用于确认通联。</p>"
                         + "{{customNote}}"
                         + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
                         + "</div></div></div>"));
@@ -84,7 +83,6 @@ public class MailTemplateService {
                         + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>"
                         + "时间：{{qsoTimeUtc}}<br>波段 / 模式：{{qsoBand}} / {{qsoMode}}{{qsoExtra}}</div>"
                         + "<a href=\"{{signUrl}}\" style=\"" + linkStyle + "\">我已收到卡片，签收</a>"
-                        + "<a href=\"{{confirmUrl}}\" style=\"display:inline-block;background:#f1f5f9;color:#1e3a8a;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;margin:6px 6px 6px 0;border:1px solid #cbd5e1\">顺便确认通联</a>"
                         + "{{customNote}}"
                         + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
                         + "</div></div></div>"));

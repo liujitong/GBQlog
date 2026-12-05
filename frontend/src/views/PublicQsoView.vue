@@ -3,9 +3,12 @@
     <PublicLangBar />
     <div class="pub-card panel">
       <div class="pub-head">
-        <div class="brand-mark">G</div>
+        <div class="brand-mark" :class="{ 'brand-has-icon': site.icon }">
+          <img v-if="site.icon" :src="site.icon" alt="" />
+          <template v-else>{{ (siteName || 'G').slice(0, 1) }}</template>
+        </div>
         <div>
-          <h1>{{ mode === 'card' ? 'GBQlog 卡片签收' : 'GBQlog 通联确认' }}</h1>
+          <h1>{{ mode === 'card' ? siteName + ' 卡片签收' : siteName + ' 通联确认' }}</h1>
           <p class="muted">
             {{ mode === 'card'
               ? '收到实寄 QSL 卡片后在此签收；确认通联请用确认链接，两件事互不影响'
@@ -221,13 +224,18 @@
             <span v-else class="muted">卡片已于 {{ utcToLocal(qso.signedAt, 'YYYY-MM-DD HH:mm') }} 签收</span>
           </template>
           <template v-else>
-            <span class="muted">还没确认这次通联？</span>
-            <el-button link type="primary" @click="goConfirm">去确认通联 →</el-button>
+            <template v-if="!qso.confirmed">
+              <span class="muted">还没确认这次通联？</span>
+              <el-button link type="primary" @click="goConfirm">去确认通联 →</el-button>
+            </template>
+            <span v-else class="muted">
+              通联已于 {{ utcToLocal(qso.confirmedAt, 'YYYY-MM-DD HH:mm') }} 确认
+            </span>
           </template>
         </div>
 
         <p class="pub-foot muted">
-          本页面由 GBQlog<span v-if="version"> v{{ version }}</span> 生成，请勿转发此链接。
+          本页面由 {{ siteName }}<span v-if="version"> v{{ version }}</span> 生成，请勿转发此链接。
         </p>
       </div>
     </div>
@@ -259,6 +267,8 @@ const mode = computed(() =>
 const loading = ref(true)
 const error = ref('')
 const qso = ref({})
+const site = ref({ name: 'GBQlog', icon: '' })
+const siteName = computed(() => site.value.name || 'GBQlog')
 const submitting = ref(false)
 const signing = ref(false)
 const version = ref('')
@@ -294,8 +304,13 @@ const qslSentText = (v) => QSL_SENT_TEXT[v] || v || '未寄出'
 
 onMounted(async () => {
   try {
-    const cfg = await api.get('/meta/config')
+    const [cfg, siteCfg] = await Promise.all([
+      api.get('/meta/config'),
+      api.get('/meta/site')
+    ])
     version.value = cfg.version || ''
+    site.value = { ...site.value, ...(siteCfg || {}) }
+    if (site.value.name) document.title = `${site.value.name} · ${mode.value === 'card' ? '卡片签收' : '通联确认'}`
   } catch (e) {
     /* 忽略 */
   }
@@ -424,6 +439,17 @@ async function doSendAddress() {
   display: grid;
   place-items: center;
   box-shadow: 0 8px 18px rgba(31, 111, 235, 0.28);
+  flex-shrink: 0;
+}
+.brand-mark.brand-has-icon {
+  background: transparent;
+  box-shadow: none;
+}
+.brand-mark.brand-has-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
 }
 
 .pub-head h1 {
