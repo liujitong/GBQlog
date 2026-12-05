@@ -157,11 +157,22 @@
             <el-descriptions-item label="来源">{{ updateInfo?.source || '—' }}</el-descriptions-item>
             <el-descriptions-item label="发布时间">{{ updateInfo?.publishedAt || '—' }}</el-descriptions-item>
           </el-descriptions>
+          <div v-if="updateInfo?.sources?.length" style="margin-top: 10px">
+            <span class="muted" style="margin-right: 8px">检查结果：</span>
+            <el-tag v-for="s in updateInfo.sources" :key="s.source" size="small" effect="plain"
+                    style="margin-right: 8px">
+              {{ s.source === 'github' ? 'GitHub' : 'Gitee' }} · {{ s.latest }}
+            </el-tag>
+            <el-link v-for="s in updateInfo.sources" :key="s.source + '-link'"
+                     :href="s.url" target="_blank" type="primary" style="margin-right: 10px">
+              {{ s.source === 'github' ? 'GitHub 发布页' : 'Gitee 发布页' }}
+            </el-link>
+          </div>
           <p v-if="updateInfo?.message" class="muted" style="margin-top: 12px">{{ updateInfo.message }}</p>
           <p v-if="updateInfo?.updateAvailable" class="muted" style="margin-top: 12px">
-            更新方式：在服务器解压新版本源码后执行
-            <code class="mono">docker compose up -d --build</code>，或启用
-            <code class="mono">deploy/auto-update.sh</code> 定时任务。
+            自动更新：服务器已配置每日 04:00 检查 GitHub / Gitee Release，取较新版本热更新。
+            手动更新：在服务器执行
+            <code class="mono">APP_DIR=/opt/gbqlog-release sh deploy/auto-update.sh</code>。
           </p>
           <pre v-if="updateInfo?.notes" class="muted update-notes">{{ updateInfo.notes }}</pre>
         </div>

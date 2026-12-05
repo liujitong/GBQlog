@@ -42,10 +42,9 @@ public class UpdateService {
         if (!force && cache != null && now - cacheAt < 10 * 60 * 1000L) {
             return cache;
         }
-        Map<String, Object> m = fetchGithub();
-        if (m == null) {
-            m = fetchGitee();
-        }
+        Map<String, Object> github = fetchGithub();
+        Map<String, Object> gitee = fetchGitee();
+        Map<String, Object> m = newer(github, gitee);
         if (m == null) {
             m = new LinkedHashMap<>();
             m.put("ok", false);
@@ -54,6 +53,10 @@ public class UpdateService {
         }
         m.put("current", props.getVersion());
         m.put("checkedAt", LocalDateTime.now());
+        java.util.List<Map<String, Object>> sources = new java.util.ArrayList<>();
+        if (github != null) sources.add(new java.util.LinkedHashMap<>(github));
+        if (gitee != null) sources.add(new java.util.LinkedHashMap<>(gitee));
+        m.put("sources", sources);
         String latest = String.valueOf(m.get("latest"));
         boolean available = latest != null && !"null".equals(latest) && compare(latest, props.getVersion()) > 0;
         m.put("updateAvailable", available);
@@ -63,6 +66,15 @@ public class UpdateService {
         cache = m;
         cacheAt = now;
         return m;
+    }
+
+    /** 选版本更新的那个源；版本相同时优先 GitHub。 */
+    private Map<String, Object> newer(Map<String, Object> a, Map<String, Object> b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        String av = String.valueOf(a.get("latest"));
+        String bv = String.valueOf(b.get("latest"));
+        return compare(bv, av) > 0 ? b : a;
     }
 
     private Map<String, Object> fetchGithub() {
