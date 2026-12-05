@@ -287,17 +287,25 @@ public class AdifService {
             Station st = stationMapper.selectById(d.stationId());
             if (st != null) {
                 q.setStationId(st.getId());
-                // 默认值只补空，不覆盖文件里已有的 MY_* / STATION_CALLSIGN
-                if (q.getMyGrid() == null || q.getMyGrid().isBlank()) {
-                    q.setMyGrid(st.getGrid());
+                // forceStation：以「调用方选的台站」为准（Wavelog 兼容接口按 station_profile_id 上传时）
+                boolean force = d.forceStation();
+                if (force || q.getMyGrid() == null || q.getMyGrid().isBlank()) {
+                    if (hasText(st.getGrid())) {
+                        q.setMyGrid(st.getGrid().trim().toUpperCase(Locale.ROOT));
+                    }
                 }
-                if (q.getMyLat() == null) {
+                if (force || q.getMyLat() == null) {
                     q.setMyLat(st.getLatitude());
                 }
-                if (q.getMyLon() == null) {
+                if (force || q.getMyLon() == null) {
                     q.setMyLon(st.getLongitude());
                 }
-                if (d.stationCallsign() == null || d.stationCallsign().isBlank()) {
+                if (force) {
+                    String call = hasText(d.stationCallsign()) ? d.stationCallsign() : st.getCallsign();
+                    if (hasText(call)) {
+                        q.setStationCallsign(call.trim().toUpperCase(Locale.ROOT));
+                    }
+                } else if (d.stationCallsign() == null || d.stationCallsign().isBlank()) {
                     if (q.getStationCallsign() == null || q.getStationCallsign().isBlank()) {
                         q.setStationCallsign(st.getCallsign());
                     }
@@ -352,13 +360,17 @@ public class AdifService {
      * @param limit      单次最多返回条数（会被夹在 1~50000）
      * @param band       可选波段过滤，{@code null} 表示不过滤
      */
-    public AdifSlice exportSlice(Collection<Long> logbookIds, long afterId, int limit, String band) {
+    public AdifSlice exportSlice(Collection<Long> logbookIds, Collection<Long> stationIds,
+                                 long afterId, int limit, String band) {
         if (logbookIds == null || logbookIds.isEmpty()) {
             return new AdifSlice(0, afterId, adifHeader());
         }
         int capped = Math.min(Math.max(limit, 1), 50000);
         List<Qso> list = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
                 .in(Qso::getLogbookId, logbookIds)
+                // 指定台站时只导出该台站的 QSO：一本日志簿装的是同一个执照呼号下
+                // 所有台站（家/学校/远程台），不按台站过滤就会把别处通联的也算进来
+                .in(stationIds != null && !stationIds.isEmpty(), Qso::getStationId, stationIds)
                 .gt(Qso::getId, afterId)
                 .eq(band != null && !band.isBlank(), Qso::getBand, band)
                 .orderByAsc(Qso::getId)

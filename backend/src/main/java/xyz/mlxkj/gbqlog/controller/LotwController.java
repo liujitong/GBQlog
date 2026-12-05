@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.security.SecurityUtils;
+import xyz.mlxkj.gbqlog.service.AsyncJobService;
 import xyz.mlxkj.gbqlog.service.LotwService;
 
 import java.util.List;
@@ -23,6 +24,7 @@ import java.util.Map;
 public class LotwController {
 
     private final LotwService lotwService;
+    private final AsyncJobService asyncJobService;
 
     // ---------------------------------------------------------------- 证书
 
@@ -89,8 +91,10 @@ public class LotwController {
      * 当前账号有写权限的全部日志簿。</p>
      */
     @PostMapping("/upload")
-    public ApiResponse<Map<String, Object>> upload(@RequestParam(required = false) Long logbookId) {
-        return ApiResponse.ok(lotwService.upload(SecurityUtils.requireUser()));
+    public ApiResponse<AsyncJobService.Job> upload(@RequestParam(required = false) Long logbookId) {
+        xyz.mlxkj.gbqlog.security.AuthUser user = SecurityUtils.requireUser();
+        return ApiResponse.ok(asyncJobService.start("LOTW_UPLOAD", user,
+                () -> lotwService.upload(user)));
     }
 
     /**

@@ -26,26 +26,28 @@
           <el-icon><OfficeBuilding /></el-icon>
           <template #title>{{ t('nav.resources') }}</template>
         </el-menu-item>
-        <el-menu-item index="/stats">
-          <el-icon><DataAnalysis /></el-icon>
-          <template #title>{{ t('nav.stats') }}</template>
-        </el-menu-item>
-        <el-menu-item index="/map">
-          <el-icon><MapLocation /></el-icon>
-          <template #title>{{ t('nav.map') }}</template>
-        </el-menu-item>
-        <el-menu-item index="/globe">
-          <el-icon><Compass /></el-icon>
-          <template #title>{{ t('nav.globe') }}</template>
-        </el-menu-item>
+        <el-sub-menu index="stats">
+          <template #title>
+            <el-icon><DataAnalysis /></el-icon>
+            <span>{{ t('nav.stats') }}</span>
+          </template>
+          <el-menu-item index="/stats">通联概览</el-menu-item>
+          <el-menu-item index="/map">地图视角</el-menu-item>
+          <el-menu-item index="/globe">地球视角</el-menu-item>
+        </el-sub-menu>
         <el-menu-item index="/qsl">
           <el-icon><Postcard /></el-icon>
           <template #title>{{ t('nav.qsl') }}</template>
         </el-menu-item>
-        <el-menu-item index="/lotw">
-          <el-icon><Link /></el-icon>
-          <template #title>{{ t('nav.lotw') }}</template>
-        </el-menu-item>
+        <el-sub-menu index="third-party">
+          <template #title>
+            <el-icon><Link /></el-icon>
+            <span>第三方数据管理</span>
+          </template>
+          <el-menu-item index="/lotw">LoTW 同步</el-menu-item>
+          <el-menu-item index="/wavelog-compat">Wavelog 兼容</el-menu-item>
+          <el-menu-item index="/qrz" disabled>QRZ（即将支持）</el-menu-item>
+        </el-sub-menu>
         <el-menu-item index="/profile">
           <el-icon><User /></el-icon>
           <template #title>{{ t('nav.profile') }}</template>

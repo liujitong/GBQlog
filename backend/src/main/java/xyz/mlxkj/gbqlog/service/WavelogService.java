@@ -10,6 +10,7 @@ import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
+import xyz.mlxkj.gbqlog.dto.QsoDtos;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
@@ -122,6 +123,17 @@ public class WavelogService {
         return out;
     }
 
+    /** 一批台站的 id，用于把导出/查询限制在这几个台站上。 */
+    public List<Long> stationIdsOf(List<Station> stations) {
+        List<Long> out = new ArrayList<>();
+        for (Station station : stations) {
+            if (station.getId() != null) {
+                out.add(station.getId());
+            }
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------
     // 导入 / 导出
     // ------------------------------------------------------------------
@@ -142,7 +154,15 @@ public class WavelogService {
         if (logbook == null) {
             throw new WavelogApiException(400, "该台站下还没有日志簿，请先在 GBQlog 中创建");
         }
-        var result = adifService.importAdif(adif, logbook.getId(), true, credential.authUser());
+        // station_profile_id 是调用方在客户端选定的台站，必须成为这批 QSO 的归属：
+        // 之前只拿它找日志簿、QSO 仍按「该呼号最早的台站」落库，导致选南昌远程台
+        // 上传的通联全记到东华理工大学（BG2GBQ/5）名下，LoTW 也就按错证书签名了。
+        QsoDtos.ImportOptions opts = new QsoDtos.ImportOptions(
+                logbook.getId(), true, "wavelog",
+                station.getId(), null,
+                station.getCallsign(), station.getCallsign(), null, null,
+                true);
+        var result = adifService.importAdif(adif, logbook.getId(), true, credential.authUser(), opts);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("imported", result.imported());
         out.put("duplicated", result.duplicated());
@@ -157,7 +177,7 @@ public class WavelogService {
      * @param stations 已确认属于密钥所有者的台站
      */
     public AdifService.AdifSlice exportAdif(List<Station> stations, long afterId, int limit, String band) {
-        return adifService.exportSlice(logbookIdsOf(stations), afterId, limit, band);
+        return adifService.exportSlice(logbookIdsOf(stations), stationIdsOf(stations), afterId, limit, band);
     }
 
     /** 增量导出的 JSON 形态，用于 {@code output_format=json}。 */
@@ -172,12 +192,14 @@ public class WavelogService {
     public JsonSlice exportJson(List<Station> stations, long afterId, int limit, String band,
                                 List<String> fields) {
         List<Long> logbookIds = logbookIdsOf(stations);
+        List<Long> stationIds = stationIdsOf(stations);
         if (logbookIds.isEmpty()) {
             return new JsonSlice(0, afterId, List.of());
         }
         int capped = Math.min(Math.max(limit, 1), 50000);
         List<Qso> list = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
                 .in(Qso::getLogbookId, logbookIds)
+                .in(!stationIds.isEmpty(), Qso::getStationId, stationIds)
                 .gt(Qso::getId, afterId)
                 .eq(band != null && !band.isBlank(), Qso::getBand, band)
                 .orderByAsc(Qso::getId)
@@ -415,14 +437,15 @@ public class WavelogService {
     // REST v2 用的 QSO 读写
     // ------------------------------------------------------------------
 
-    /** v2 的 QSO 列表：按条件过滤并分页。 */
-    public List<Qso> qsoList(List<Long> logbookIds, String callsign, String band, String mode,
-                             long sinceId, int perPage, int offset, boolean ascending) {
+    /** v2 的 QSO 列表：按条件过滤并分页（stationIds 非空时只返回这些台站的记录）。 */
+    public List<Qso> qsoList(List<Long> logbookIds, List<Long> stationIds, String callsign, String band,
+                             String mode, long sinceId, int perPage, int offset, boolean ascending) {
         if (logbookIds.isEmpty()) {
             return List.of();
         }
         return qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
                 .in(Qso::getLogbookId, logbookIds)
+                .in(stationIds != null && !stationIds.isEmpty(), Qso::getStationId, stationIds)
                 .eq(callsign != null && !callsign.isBlank(), Qso::getCallsign, Texts.upper(callsign))
                 .eq(band != null && !band.isBlank(), Qso::getBand, band)
                 .eq(mode != null && !mode.isBlank(), Qso::getMode, Texts.upper(mode))
@@ -432,12 +455,14 @@ public class WavelogService {
     }
 
     /** v2 的 QSO 总数（同过滤条件），用于分页元信息。 */
-    public long countQso(List<Long> logbookIds, String callsign, String band, String mode, long sinceId) {
+    public long countQso(List<Long> logbookIds, List<Long> stationIds, String callsign, String band,
+                         String mode, long sinceId) {
         if (logbookIds.isEmpty()) {
             return 0;
         }
         return qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
                 .in(Qso::getLogbookId, logbookIds)
+                .in(stationIds != null && !stationIds.isEmpty(), Qso::getStationId, stationIds)
                 .eq(callsign != null && !callsign.isBlank(), Qso::getCallsign, Texts.upper(callsign))
                 .eq(band != null && !band.isBlank(), Qso::getBand, band)
                 .eq(mode != null && !mode.isBlank(), Qso::getMode, Texts.upper(mode))

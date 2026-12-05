@@ -40,7 +40,7 @@ public class QlogController {
             throws Exception {
         QsoDtos.ImportOptions defaults = new QsoDtos.ImportOptions(
                 logbookId, skipDuplicates, "QLOG", stationId, deviceId,
-                stationCallsign, operatorCallsign, antenna, txPower);
+                stationCallsign, operatorCallsign, antenna, txPower, false);
         return ApiResponse.ok(qlogImportService.importDb(file, logbookId, skipDuplicates,
                 SecurityUtils.requireUser(), defaults));
     }

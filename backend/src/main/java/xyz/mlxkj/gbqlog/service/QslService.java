@@ -63,6 +63,7 @@ public class QslService {
         }
         w.orderByDesc(QslCard::getId);
         Page<QslCard> result = cardMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)), w);
+        enrichImages(result.getRecords());
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
@@ -391,6 +392,26 @@ public class QslService {
                 // 平信没有单号；卡片局/电子/面交也不需要
                 card.setMailNo(null);
                 card.setTrackingNo(null);
+            }
+        }
+    }
+
+    /** 列表读取时按 imageCode 实时解析最新图片 URL；图片库改图后旧卡片也能立即看到新图。 */
+    private void enrichImages(java.util.List<QslCard> cards) {
+        if (cards == null || cards.isEmpty()) {
+            return;
+        }
+        java.util.Set<String> codes = new java.util.LinkedHashSet<>();
+        for (QslCard c : cards) {
+            if (Texts.hasText(c.getImageCode())) codes.add(c.getImageCode());
+        }
+        java.util.Map<String, xyz.mlxkj.gbqlog.domain.entity.QslImage> images = imageService.byCodes(codes);
+        for (QslCard c : cards) {
+            if (Texts.hasText(c.getImageCode())) {
+                xyz.mlxkj.gbqlog.domain.entity.QslImage img = images.get(c.getImageCode());
+                if (img != null && Texts.hasText(img.getImageUrl())) {
+                    c.setImageUrl(img.getImageUrl());
+                }
             }
         }
     }

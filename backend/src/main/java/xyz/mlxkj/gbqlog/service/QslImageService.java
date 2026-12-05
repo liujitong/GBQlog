@@ -41,6 +41,24 @@ public class QslImageService {
         return mapper.selectList(w.orderByDesc(QslImage::getCode));
     }
 
+    /** 批量按编号查图，QSL 列表一次取回，避免每张卡查一次库。 */
+    public java.util.Map<String, QslImage> byCodes(java.util.Collection<String> codes) {
+        java.util.Map<String, QslImage> out = new java.util.HashMap<>();
+        if (codes == null || codes.isEmpty()) {
+            return out;
+        }
+        java.util.List<String> list = codes.stream().filter(Texts::hasText)
+                .map(String::trim).distinct().toList();
+        if (list.isEmpty()) {
+            return out;
+        }
+        for (QslImage img : mapper.selectList(Wrappers.<QslImage>lambdaQuery()
+                .in(QslImage::getCode, list))) {
+            out.put(img.getCode(), img);
+        }
+        return out;
+    }
+
     public QslImage byCode(String code) {
         if (!Texts.hasText(code)) {
             return null;

@@ -73,7 +73,20 @@
                 <el-checkbox value="users">注册用户</el-checkbox>
               </el-checkbox-group>
             </el-form-item>
-            <el-form-item label="自定义内容"><MarkdownEditor v-model="siteForm.markdown" /></el-form-item>
+            <el-form-item label="首页介绍（HTML）">
+              <div class="intro-editor">
+                <el-input v-model="siteForm.markdown" type="textarea" :rows="12" class="mono"
+                          placeholder="直接写 HTML / CSS / JS，例如：&#10;<h2>关于本站</h2>&#10;<p>这里是自我介绍…</p>&#10;<style>.hl { color: #2563eb }</style>" />
+                <p class="muted hint">
+                  支持完整 HTML、CSS（&lt;style&gt;）与 JavaScript（&lt;script&gt;），不再使用 Markdown。
+                  内容在沙箱 iframe 里渲染，脚本取不到管理端登录态；留空则不显示。
+                </p>
+                <div v-if="siteForm.markdown" class="intro-preview">
+                  <div class="muted hint">预览</div>
+                  <IntroFrame :html="siteForm.markdown" />
+                </div>
+              </div>
+            </el-form-item>
             <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/N0CALL" /></el-form-item>
             <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 N0CALL" /></el-form-item>
             <el-form-item label="Spot 数据源">
@@ -356,7 +369,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
-import MarkdownEditor from '@/components/MarkdownEditor.vue'
+import IntroFrame from '@/components/IntroFrame.vue'
 import api from '@/api'
 import { utcToLocal } from '@/utils/format'
 
@@ -521,12 +534,26 @@ async function loadRefdata() {
   refdata.value = await api.get('/admin/refdata').catch(() => ({}))
 }
 
+async function pollJob(jobId) {
+  for (let i = 0; i < 600; i++) {
+    await new Promise((r) => setTimeout(r, 1500))
+    const job = await api.get(`/admin/jobs/${jobId}`).catch(() => null)
+    if (!job) continue
+    if (job.status === 'SUCCESS') return job
+    if (job.status === 'FAILED') throw new Error(job.message || '任务失败')
+  }
+  throw new Error('任务超时')
+}
+
 async function refreshSatellites() {
   satRefreshing.value = true
   try {
-    const d = await api.post('/admin/refdata/satellite/refresh')
-    ElMessage.success(d.message || '卫星数据已更新')
+    const job = await api.post('/admin/refdata/satellite/refresh')
+    const done = await pollJob(job.id)
+    ElMessage.success(done.result?.message || '卫星数据已更新')
     await loadRefdata()
+  } catch (e) {
+    ElMessage.error(e.message || '卫星更新失败')
   } finally {
     satRefreshing.value = false
   }
@@ -535,9 +562,12 @@ async function refreshSatellites() {
 async function refreshPota() {
   potaRefreshing.value = true
   try {
-    const d = await api.post('/admin/refdata/pota/refresh')
-    ElMessage.success(d.message || 'POTA 数据已更新')
+    const job = await api.post('/admin/refdata/pota/refresh')
+    const done = await pollJob(job.id)
+    ElMessage.success(done.result?.message || 'POTA 数据已更新')
     await loadRefdata()
+  } catch (e) {
+    ElMessage.error(e.message || 'POTA 更新失败')
   } finally {
     potaRefreshing.value = false
   }
@@ -563,7 +593,9 @@ async function loadDxcc() {
 async function checkDxcc(force) {
   dxccChecking.value = true
   try {
-    const data = await api.post('/admin/dxcc/update', null, { params: { force } })
+    const job = await api.post('/admin/dxcc/update', null, { params: { force } })
+    const done = await pollJob(job.id)
+    const data = done.result || {}
     dxcc.value = data
     if (data.status === 'FAILED') {
       ElMessage.error(data.message || '更新失败')
@@ -572,6 +604,9 @@ async function checkDxcc(force) {
     } else {
       ElMessage.success(data.message || '已更新')
     }
+    await loadDxcc()
+  } catch (e) {
+    ElMessage.error(e.message || 'DXCC 更新失败')
   } finally {
     dxccChecking.value = false
   }
@@ -723,6 +758,15 @@ function searchAudit() {
 
 <style scoped>
 .asset-row { display: flex; gap: 8px; width: 100%; align-items: center; }
+
+.intro-editor { width: 100%; }
+.intro-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
+}
 
 .update-notes { white-space: pre-wrap; max-height: 260px; overflow: auto; margin-top: 12px; font-size: 12px; }
 
