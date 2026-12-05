@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.zip.GZIPOutputStream;
 
+import xyz.mlxkj.gbqlog.util.ChinaProvinces;
 import static xyz.mlxkj.gbqlog.util.Texts.hasText;
 import static xyz.mlxkj.gbqlog.util.Texts.orEmpty;
 import static xyz.mlxkj.gbqlog.util.Texts.upper;
@@ -131,6 +132,7 @@ public final class LotwSigner {
         }
         // 各省/州字段按 DXCC 实体区分（与签名串保持一致）
         Integer dxcc = s.dxcc();
+        String province = chinaProvinceCode(s);
         if (dxcc != null && hasText(s.state())) {
             String st = upper(s.state());
             switch (dxcc) {
@@ -142,7 +144,12 @@ public final class LotwSigner {
                 }
                 case 1 -> sb.append(line("CA_PROVINCE", st));
                 case 15, 54, 61, 125, 151 -> sb.append(line("RU_OBLAST", st));
-                case 318 -> sb.append(line("CN_PROVINCE", st));
+                case 318 -> {
+                    // TQSL 的 CN_PROVINCE 认 ADIF 两字母代码（HE/JX…），不认中文省名
+                    if (province != null) {
+                        sb.append(line("CN_PROVINCE", province));
+                    }
+                }
                 case 150 -> sb.append(line("AU_STATE", st));
                 case 339 -> {
                     if (hasText(s.county())) {
@@ -154,6 +161,9 @@ public final class LotwSigner {
                 default -> {
                 }
             }
+        } else if (dxcc != null && dxcc == 318 && province != null) {
+            // 账号/台站没填省份时，按呼号区号推断，保证 TQSL 仍能带 CN_PROVINCE
+            sb.append(line("CN_PROVINCE", province));
         }
         sb.append("<eor>\n\n");
         return sb.toString();
@@ -196,6 +206,18 @@ public final class LotwSigner {
 
     // ------------------------------------------------------------------ 签名
 
+    /** 中国省份 → ADIF CN_PROVINCE 代码；优先取台站 state，缺失时按呼号推断。 */
+    static String chinaProvinceCode(StationInfo s) {
+        if (s == null || s.dxcc() == null || s.dxcc() != 318) {
+            return null;
+        }
+        String code = ChinaProvinces.adifCode(s.state());
+        if (code == null) {
+            code = ChinaProvinces.adifCode(ChinaProvinces.of(s.callsign()));
+        }
+        return code;
+    }
+
     /**
      * 构造签名串。字段顺序严格照搬 wavelog，拼接后整体转大写。
      * 少一个字段或多一个字段都会导致 LoTW 校验失败。
@@ -204,6 +226,12 @@ public final class LotwSigner {
         StringBuilder b = new StringBuilder();
         Integer dxcc = s.dxcc();
         String state = hasText(s.state()) ? upper(s.state()) : null;
+        if (dxcc != null && dxcc == 318) {
+            String code = chinaProvinceCode(s);
+            if (code != null) {
+                state = code;
+            }
+        }
         String county = hasText(s.county()) ? upper(s.county()) : null;
 
         if (dxcc != null && state != null) {

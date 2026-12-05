@@ -61,7 +61,7 @@ class LotwSignerTest {
     void buildsWellFormedTq8() throws Exception {
         KeyPair kp = keyPair();
         LotwSigner.StationInfo station =
-                new LotwSigner.StationInfo("BG2ABC/5", 318, "OL78WS", 43, 24, null, "江西", null);
+                new LotwSigner.StationInfo("BG2ABC/5", 318, "OL78WS", 44, 24, null, "江西", null);
 
         byte[] tq8 = LotwSigner.buildTq8(fakeCertPem(), kp.getPrivate(), station, List.of(contact()));
         assertTrue(tq8.length > 2 && (tq8[0] & 0xFF) == 0x1f && (tq8[1] & 0xFF) == 0x8b, "应为 gzip 头");
@@ -75,7 +75,7 @@ class LotwSignerTest {
         assertTrue(body.contains("<BAND:3>15M"), "波段应大写");
         assertTrue(body.contains("<MODE:3>FT8"));
         assertTrue(body.contains("<FREQ:6>21.074"), "频率应为 21.074 而非长尾小数");
-        assertTrue(body.contains("<CN_PROVINCE:6>江西"), "中国实体应带省份字段");
+        assertTrue(body.contains("<CN_PROVINCE:2>JX"), "中国实体应带 ADIF 省份代码");
     }
 
     @Test
@@ -83,7 +83,7 @@ class LotwSignerTest {
     void signatureVerifiesWithPublicKey() throws Exception {
         KeyPair kp = keyPair();
         LotwSigner.StationInfo station =
-                new LotwSigner.StationInfo("BG2ABC/5", 318, "OL78WS", 43, 24, null, "江西", null);
+                new LotwSigner.StationInfo("BG2ABC/5", 318, "OL78WS", 44, 24, null, "江西", null);
 
         String body = gunzip(LotwSigner.buildTq8(fakeCertPem(), kp.getPrivate(), station, List.of(contact())));
 
@@ -119,12 +119,12 @@ class LotwSignerTest {
     void signStringMatchesTqslOrder() throws Exception {
         KeyPair kp = keyPair();
         LotwSigner.StationInfo station =
-                new LotwSigner.StationInfo("BG2ABC/5", 318, "OL78WS", 43, 24, null, "江西", null);
+                new LotwSigner.StationInfo("BG2ABC/5", 318, "OL78WS", 44, 24, null, "江西", null);
 
-        String expected = "江西"      // CN 省份（DXCC 318）
+        String expected = "JX"        // CN 省份代码（DXCC 318）
                 + "24"                // CQ 区
                 + "OL78WS"            // 网格
-                + "43"                // ITU 区
+                + "44"                // ITU 区
                 + "15M"               // 波段
                 + "BG8TFN"            // 对方呼号
                 + "21.074"            // 频率

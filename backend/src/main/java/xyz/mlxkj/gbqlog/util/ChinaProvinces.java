@@ -125,6 +125,70 @@ public final class ChinaProvinces {
         EN.put("中国台湾", "Taiwan");
     }
 
+    /** 中文省名 / 英文名 → ADIF CN_PROVINCE 两字母代码（TQSL/LoTW 使用代码，不写中文）。 */
+    private static final Map<String, String> ADIF = new LinkedHashMap<>();
+
+    static {
+        ADIF.put("北京市", "BJ"); ADIF.put("北京", "BJ");
+        ADIF.put("天津市", "TJ"); ADIF.put("天津", "TJ");
+        ADIF.put("上海市", "SH"); ADIF.put("上海", "SH");
+        ADIF.put("重庆市", "CQ"); ADIF.put("重庆", "CQ");
+        ADIF.put("河北省", "HE"); ADIF.put("河北", "HE");
+        ADIF.put("山西省", "SX"); ADIF.put("山西", "SX");
+        ADIF.put("辽宁省", "LN"); ADIF.put("辽宁", "LN");
+        ADIF.put("吉林省", "JL"); ADIF.put("吉林", "JL");
+        ADIF.put("黑龙江省", "HL"); ADIF.put("黑龙江", "HL");
+        ADIF.put("江苏省", "JS"); ADIF.put("江苏", "JS");
+        ADIF.put("浙江省", "ZJ"); ADIF.put("浙江", "ZJ");
+        ADIF.put("安徽省", "AH"); ADIF.put("安徽", "AH");
+        ADIF.put("福建省", "FJ"); ADIF.put("福建", "FJ");
+        ADIF.put("江西省", "JX"); ADIF.put("江西", "JX");
+        ADIF.put("山东省", "SD"); ADIF.put("山东", "SD");
+        ADIF.put("河南省", "HA"); ADIF.put("河南", "HA");
+        ADIF.put("湖北省", "HB"); ADIF.put("湖北", "HB");
+        ADIF.put("湖南省", "HN"); ADIF.put("湖南", "HN");
+        ADIF.put("广东省", "GD"); ADIF.put("广东", "GD");
+        ADIF.put("海南省", "HI"); ADIF.put("海南", "HI");
+        ADIF.put("四川省", "SC"); ADIF.put("四川", "SC");
+        ADIF.put("贵州省", "GZ"); ADIF.put("贵州", "GZ");
+        ADIF.put("云南省", "YN"); ADIF.put("云南", "YN");
+        ADIF.put("陕西省", "SN"); ADIF.put("陕西", "SN");
+        ADIF.put("甘肃省", "GS"); ADIF.put("甘肃", "GS");
+        ADIF.put("青海省", "QH"); ADIF.put("青海", "QH");
+        ADIF.put("内蒙古自治区", "NM"); ADIF.put("内蒙古", "NM");
+        ADIF.put("广西壮族自治区", "GX"); ADIF.put("广西", "GX");
+        ADIF.put("西藏自治区", "XZ"); ADIF.put("西藏", "XZ");
+        ADIF.put("宁夏回族自治区", "NX"); ADIF.put("宁夏", "NX");
+        ADIF.put("新疆维吾尔自治区", "XJ"); ADIF.put("新疆", "XJ");
+        ADIF.put("中国香港", "HK"); ADIF.put("香港", "HK"); ADIF.put("Hong Kong", "HK");
+        ADIF.put("中国澳门", "MO"); ADIF.put("澳门", "MO"); ADIF.put("Macao", "MO");
+        ADIF.put("中国台湾", "TW"); ADIF.put("台湾", "TW"); ADIF.put("Taiwan", "TW");
+        // 英文短名也接受（Station 表单可能由用户填英文）
+        EN.forEach((zh, en) -> ADIF.putIfAbsent(en, ADIF.get(zh)));
+    }
+
+    /** 中国省份 → ADIF CN_PROVINCE 代码；无法识别或跨区（“5 区”）返回 null。 */
+    public static String adifCode(String province) {
+        if (province == null || province.isBlank()) {
+            return null;
+        }
+        String key = province.trim();
+        if (key.matches("[A-Za-z]{2}")) {
+            String code = key.toUpperCase(Locale.ROOT);
+            return ADIF.containsValue(code) ? code : null;
+        }
+        return ADIF.get(key);
+    }
+
+    /** 中国（DXCC 318）的默认 CQ / ITU 分区。cty.dat China 记录为 24/44。 */
+    public static int chinaCqZone() {
+        return 24;
+    }
+
+    public static int chinaItuZone() {
+        return 44;
+    }
+
     private ChinaProvinces() {
     }
 
