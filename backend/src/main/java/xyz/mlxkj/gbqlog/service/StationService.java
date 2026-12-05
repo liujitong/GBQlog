@@ -180,6 +180,10 @@ public class StationService {
         station.setState(req.state());
         station.setIota(req.iota());
         station.setPotaRef(req.potaRef() == null || req.potaRef().isBlank() ? null : req.potaRef().trim().toUpperCase(java.util.Locale.ROOT));
+        station.setDefaultDeviceId(req.defaultDeviceId());
+        station.setDefaultAntenna(req.defaultAntenna() == null || req.defaultAntenna().isBlank()
+                ? null : req.defaultAntenna().trim());
+        station.setDefaultPowerWatts(req.defaultPowerWatts());
         // 用完整呼号解析：带 /5 这类后缀时，省级行政区要按后缀所在分区判定
         DxccService.DxccInfo info = dxccService.resolve(affix.full());
         station.setCountry(info.entity());

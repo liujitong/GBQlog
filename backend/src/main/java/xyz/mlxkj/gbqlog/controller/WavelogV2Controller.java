@@ -52,7 +52,9 @@ import java.util.Map;
  */
 @Slf4j
 @RestController
-@RequestMapping({"/index.php/api/v2", "/wavelog/api/v2", "/api/v2"})
+@RequestMapping({"/index.php/api/v2", "/wavelog/api/v2", "/api/v2",
+        "/index.php/api/v2/index.php/api/v2", "/wavelog/api/v2/index.php/api/v2",
+        "/wavelog/api/v2/wavelog/api/v2", "/index.php/api/v2/wavelog/api/v2"})
 @RequiredArgsConstructor
 public class WavelogV2Controller {
 
@@ -77,6 +79,57 @@ public class WavelogV2Controller {
         data.put("status", "ok");
         data.put("version", wavelog.version());
         return ok(data, null);
+    }
+
+    // ==================================================================
+    // Token（whoami）
+    // ==================================================================
+
+    /** {@code GET /api/v2/token}：返回当前 Bearer/API Key 的元数据。 */
+    @GetMapping("/token")
+    public ResponseEntity<String> tokenInfo(HttpServletRequest request) {
+        WavelogAuthService.Credential credential = auth.authenticate(
+                WavelogAuthService.extractKey(request, null));
+        if (credential == null) {
+            return error(401, "unauthorized", "Missing API token");
+        }
+        return ok(tokenData(credential), null);
+    }
+
+    /**
+     * {@code POST /api/v2/token}：兼容部分客户端把 token 当“登录”调用。
+     *
+     * <p>Wavelog 的 v2 令牌只能在网页端创建，不存在用户名/密码换 token 的接口；
+     * 这里仍然要求 Bearer/API Key，并返回同样的 token 元数据，避免客户端在保存配置时
+     * 因 405/404 直接判为不兼容。</p>
+     */
+    @PostMapping("/token")
+    public ResponseEntity<String> tokenPost(@RequestBody(required = false) String raw,
+                                            HttpServletRequest request) {
+        JsonNode body = WavelogBody.parse(raw, request);
+        String key = WavelogAuthService.extractKey(request, body);
+        WavelogAuthService.Credential credential = auth.authenticate(key);
+        if (credential == null) {
+            return error(401, "unauthorized", "Missing API token");
+        }
+        return ok(tokenData(credential), null);
+    }
+
+    private Map<String, Object> tokenData(WavelogAuthService.Credential credential) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", credential.tokenId());
+        data.put("name", "GBQlog API");
+        data.put("owner", credential.username());
+        data.put("user_id", credential.userId());
+        List<String> scopes = new ArrayList<>();
+        scopes.add("qso:read");
+        scopes.add("station:read");
+        if (credential.writable()) {
+            scopes.add("qso:write");
+        }
+        data.put("scopes", scopes);
+        data.put("expires_at", null);
+        return data;
     }
 
     // ==================================================================

@@ -22,7 +22,6 @@ import xyz.mlxkj.gbqlog.service.SetupService;
 public class SetupController {
 
     private final SetupService setupService;
-    private final xyz.mlxkj.gbqlog.service.LegacyDumpService legacyDumpService;
 
     @GetMapping("/status")
     public ApiResponse<SetupDtos.StatusResponse> status() {
@@ -67,7 +66,7 @@ public class SetupController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "callsign", required = false) String callsign,
             @RequestParam(value = "suffixStations", required = false) String suffixStations) {
-        return ApiResponse.ok(legacyDumpService.importOldDump(file, callsign, suffixStations,
+        return ApiResponse.ok(setupService.importLegacy(file, callsign, suffixStations,
                 xyz.mlxkj.gbqlog.security.SecurityUtils.requireUser()));
     }
 }

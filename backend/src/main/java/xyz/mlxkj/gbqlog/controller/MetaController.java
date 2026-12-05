@@ -105,6 +105,7 @@ public class MetaController {
             base = base.substring(0, base.length() - 1);
         }
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("siteBaseUrl", base + "/");
         m.put("v1BaseUrl", base + "/index.php/api");
         m.put("v2BaseUrl", base + "/index.php/api/v2");
         m.put("v2ShortUrl", base + "/api/v2");

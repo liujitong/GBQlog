@@ -685,9 +685,9 @@ async function showAddress(row) {
 
 async function resetPassword(row) {
   const { value } = await ElMessageBox.prompt(
-    `为 ${row.nickname || row.username} 设置新密码（至少 6 位）`,
+    `为 ${row.nickname || row.username} 设置新密码（至少 8 位）`,
     '重置密码',
-    { inputPlaceholder: '新密码', inputValidator: (v) => (v && v.length >= 6) || '至少 6 位' }
+    { inputPlaceholder: '新密码', inputValidator: (v) => (v && v.length >= 8) || '至少 8 位' }
   )
   await api.post(`/admin/users/${row.id}/reset-password`, { password: value })
   ElMessage.success('密码已重置')

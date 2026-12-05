@@ -53,6 +53,13 @@ public class Station {
     /** POTA 激活编号，如 CN-0954；使用该台站的 QSO 自动继承 */
     private String potaRef;
 
+    /** 该台站默认使用的设备（device.id） */
+    private Long defaultDeviceId;
+    /** 该台站默认天线 */
+    private String defaultAntenna;
+    /** 该台站默认功率（W） */
+    private java.math.BigDecimal defaultPowerWatts;
+
     public String getPotaRef() { return potaRef; }
     public void setPotaRef(String potaRef) { this.potaRef = potaRef; }
     private String note;

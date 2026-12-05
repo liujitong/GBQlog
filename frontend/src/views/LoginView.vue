@@ -68,7 +68,7 @@
               </el-form-item>
               <el-form-item :label="t('auth.password')">
                 <el-input v-model="registerForm.password" type="password" show-password size="large"
-                          placeholder="至少 6 位" />
+                          placeholder="至少 8 位" />
               </el-form-item>
               <el-button type="primary" size="large" class="submit" :loading="loading" @click="doRegister">
                 {{ t('auth.register') }}

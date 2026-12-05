@@ -14,19 +14,21 @@ public final class DomainDtos {
     }
 
     public record StationRequest(
-            @NotBlank(message = "台站名称不能为空") @Size(max = 64) String name,
-            @NotBlank(message = "呼号不能为空") @Size(max = 32) String callsign,
+            @NotBlank(message = "台站名称不能为空")
+            @Size(max = 64, message = "台站名称最多 64 个字符") String name,
+            @NotBlank(message = "呼号不能为空")
+            @Size(max = 32, message = "呼号最多 32 个字符") String callsign,
             /**
              * 执照呼号本体（不含前后缀）。留空时从 {@code callsign} 里剥出来。
              *
              * <p>日志簿按本体归一本，所以本体才是台站的身份；
              * 前后缀只是「这次在哪里操作」的配置。</p>
              */
-            @Size(max = 32) String baseCallsign,
+            @Size(max = 32, message = "执照呼号最多 32 个字符") String baseCallsign,
             /** 呼号前缀，如 {@code 5}；留空表示不加 */
-            @Size(max = 16) String callsignPrefix,
+            @Size(max = 16, message = "呼号前缀最多 16 个字符") String callsignPrefix,
             /** 呼号后缀，如 {@code 5} / {@code P} / {@code /5}；留空表示不加 */
-            @Size(max = 16) String callsignSuffix,
+            @Size(max = 16, message = "呼号后缀最多 16 个字符") String callsignSuffix,
             String grid,
             BigDecimal latitude,
             BigDecimal longitude,
@@ -38,7 +40,13 @@ public final class DomainDtos {
             /** IOTA 编号，如 AS-131 */
             String iota,
             /** POTA 激活编号，如 CN-0954 */
-            String potaRef
+            String potaRef,
+            /** 该台站默认设备 id */
+            Long defaultDeviceId,
+            /** 该台站默认天线 */
+            String defaultAntenna,
+            /** 该台站默认功率 W */
+            java.math.BigDecimal defaultPowerWatts
     ) {
     }
 
@@ -50,9 +58,10 @@ public final class DomainDtos {
              * 同一呼号的多台各记各的。同一个台站重复建簿会被拒绝。</p>
              */
             Long stationId,
-            @NotBlank(message = "日志簿名称不能为空") @Size(max = 64) String name,
+            @NotBlank(message = "日志簿名称不能为空")
+            @Size(max = 64, message = "日志簿名称最多 64 个字符") String name,
             /** 描述；留空就是空，后端不再补默认文案 */
-            @Size(max = 255) String description,
+            @Size(max = 255, message = "描述最多 255 个字符") String description,
             String visibility
     ) {
     }
@@ -65,7 +74,8 @@ public final class DomainDtos {
      *
      * @param userId 归属账号，留空则归属于当前管理员本人
      */
-    public record CallsignRequest(@NotBlank(message = "呼号不能为空") @Size(max = 32) String callsign,
+    public record CallsignRequest(@NotBlank(message = "呼号不能为空")
+                                  @Size(max = 32, message = "呼号最多 32 个字符") String callsign,
                                   Long userId) {
     }
 
@@ -86,8 +96,10 @@ public final class DomainDtos {
     }
 
     public record DeviceRequest(
-            @NotBlank(message = "设备编号不能为空") @Size(max = 16) String dno,
-            @NotBlank(message = "设备名称不能为空") @Size(max = 64) String name,
+            @NotBlank(message = "设备编号不能为空")
+            @Size(max = 16, message = "设备编号最多 16 个字符") String dno,
+            @NotBlank(message = "设备名称不能为空")
+            @Size(max = 64, message = "设备名称最多 64 个字符") String name,
             String serialNo,
             String deviceType,
             String antenna,

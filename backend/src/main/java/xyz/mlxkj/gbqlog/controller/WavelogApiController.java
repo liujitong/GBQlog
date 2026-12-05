@@ -60,7 +60,9 @@ import java.util.Map;
  */
 @Slf4j
 @RestController
-@RequestMapping({"/index.php/api", "/wavelog/api"})
+@RequestMapping({"/index.php/api", "/wavelog/api",
+        "/index.php/api/index.php/api", "/wavelog/api/index.php/api",
+        "/wavelog/api/wavelog/api", "/index.php/api/wavelog/api"})
 @RequiredArgsConstructor
 public class WavelogApiController {
 

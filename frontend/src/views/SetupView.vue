@@ -107,11 +107,62 @@
       <!-- 第四步：数据 -->
       <section v-else-if="step === 3" class="step-body">
         <el-alert type="info" :closable="false" show-icon class="hint">
-          <p>安装向导只创建空库。已有历史数据请在安装完成后前往「系统管理 → 数据迁移」导入。</p>
+          <p>选择这台服务器的起点：从空库重新开始，或把旧系统的数据一并带进来。</p>
+          <p class="hint-sub">
+            导入会清空现有业务数据（此刻仍是空库），账号、呼号与 QSL 地址保留。
+            文件较大时请耐心等待，中途失败会整体回滚，不会留下「导了一半」的库。
+          </p>
         </el-alert>
+
+        <el-radio-group v-model="dataMode" class="mode-group">
+          <el-radio value="fresh">重新开始：空库，之后自己录入或用 ADIF / QLog 导入</el-radio>
+          <el-radio value="import">导入旧库：把这个站已有的数据带进来</el-radio>
+        </el-radio-group>
+
+        <template v-if="dataMode === 'import'">
+          <el-radio-group v-model="importKind" class="mode-group sub">
+            <el-radio value="new">
+              新版本数据包 / mysqldump（.sql，含 <code class="mono">SET @admin</code> 的仅数据脚本）
+            </el-radio>
+            <el-radio value="legacy">
+              老版本 hamlogbook 整库备份（.sql，老的 <code class="mono">log</code> / <code class="mono">station</code> / <code class="mono">mail</code> 表）
+            </el-radio>
+          </el-radio-group>
+
+          <el-upload class="sql-upload" drag :auto-upload="false" :limit="1" accept=".sql"
+                     :on-change="onDataFile" :on-remove="() => (dataFile = null)">
+            <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+            <div class="el-upload__text">把 .sql 文件拖到这里，或 <em>点击选择</em></div>
+            <template #tip>
+              <span class="file-tip">{{ dataFile ? dataFile.name : '未选择文件（最大 64MB）' }}</span>
+            </template>
+          </el-upload>
+
+          <el-form v-if="importKind === 'legacy'" label-position="top" class="legacy-form" @submit.prevent>
+            <el-form-item label="本台呼号（老库只存对方呼号，本台呼号要你补）" required>
+              <el-input v-model="legacyCallsign" class="mono" placeholder="例如 BG2GBQ" />
+            </el-form-item>
+            <el-form-item label="需要记成 /5 的老台站 id（可选，默认 1,16）">
+              <el-input v-model="legacySuffix" class="mono" placeholder="留空使用老系统约定" />
+            </el-form-item>
+            <p class="hint-sub">呼号还没登记也没关系，导入时会自动登记到当前管理员名下。</p>
+          </el-form>
+
+          <div class="btn-row">
+            <el-button type="primary" :loading="importing" :disabled="!dataFile" @click="runImport">
+              开始导入
+            </el-button>
+          </div>
+
+          <el-alert v-if="importResult" :title="importResult" type="success" :closable="false" show-icon
+                    class="hint" />
+          <el-alert v-if="importError" :title="importError" type="error" :closable="false" show-icon
+                    class="hint" />
+        </template>
+
         <div class="btn-row">
           <el-button @click="step = 2">上一步</el-button>
-          <el-button type="primary" @click="step = 4">下一步</el-button>
+          <el-button type="primary" @click="nextFromData">下一步</el-button>
         </div>
       </section>
 
@@ -140,7 +191,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { CircleCheckFilled, WarningFilled } from '@element-plus/icons-vue'
+import { CircleCheckFilled, WarningFilled, UploadFilled } from '@element-plus/icons-vue'
 import api from '@/api'
 import { useAuthStore } from '@/store/auth'
 
@@ -157,6 +208,17 @@ const creating = ref(false)
 const accountMode = ref('single')
 const operators = ref([])
 const savingOperators = ref(false)
+
+// 第四步：数据（重新开始 / 导入旧库）
+const dataMode = ref('fresh')
+const importKind = ref('new')
+const dataFile = ref(null)
+const legacyCallsign = ref('')
+const legacySuffix = ref('')
+const importing = ref(false)
+const importResult = ref('')
+const importError = ref('')
+const imported = ref(false)
 
 
 const dxcc = ref(null)
@@ -249,6 +311,57 @@ async function saveAccounts() {
     savingOperators.value = false
   }
 }
+
+function onDataFile(file) {
+  dataFile.value = file?.raw || null
+  importResult.value = ''
+  importError.value = ''
+}
+
+
+async function runImport() {
+  if (!dataFile.value) {
+    ElMessage.warning('请先选择 .sql 文件')
+    return
+  }
+  if (importKind.value === 'legacy' && !legacyCallsign.value.trim()) {
+    ElMessage.warning('请填写老数据对应的本台呼号')
+    return
+  }
+  importing.value = true
+  importResult.value = ''
+  importError.value = ''
+  try {
+    const fd = new FormData()
+    fd.append('file', dataFile.value)
+    if (importKind.value === 'legacy') {
+      fd.append('callsign', legacyCallsign.value.trim())
+      if (legacySuffix.value.trim()) fd.append('suffixStations', legacySuffix.value.trim())
+      const r = await api.post('/setup/import-legacy', fd, { timeout: 900000 })
+      importResult.value = r?.message
+        || `导入完成：台站 ${r?.stations ?? 0} 个，QSO ${r?.qsoCount ?? 0} 条，卡片 ${r?.qslCards ?? 0} 张`
+    } else {
+      const r = await api.post('/setup/import-sql', fd, { timeout: 900000 })
+      importResult.value = r?.message || `导入完成（通联 ${r?.qsoCount ?? 0} 条）`
+    }
+    imported.value = true
+    ElMessage.success('数据导入完成')
+  } catch (e) {
+    importError.value = e?.response?.data?.message || e.message || '导入失败'
+  } finally {
+    importing.value = false
+  }
+}
+
+
+function nextFromData() {
+  if (dataMode.value === 'import' && !imported.value) {
+    ElMessage.warning('还没有完成导入；想跳过的话请改选「重新开始」')
+    return
+  }
+  step.value = 4
+}
+
 
 async function loadDxcc() {
   try {
@@ -411,6 +524,28 @@ watch(step, (s) => {
   flex-direction: column;
   gap: 10px;
   margin: 4px 0 16px;
+}
+.mode-group.sub {
+  margin-left: 18px;
+  padding-left: 12px;
+  border-left: 2px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+.mode-group.sub .el-radio {
+  height: auto;
+  white-space: normal;
+  align-items: flex-start;
+}
+.sql-upload {
+  margin-bottom: 14px;
+}
+.file-tip {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.legacy-form {
+  max-width: 420px;
+  margin-bottom: 4px;
 }
 .op-row {
   display: grid;

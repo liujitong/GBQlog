@@ -22,9 +22,12 @@ public final class AuthDtos {
     }
 
     public record RegisterRequest(
-            @NotBlank(message = "用户名不能为空") @Size(min = 3, max = 32) String username,
-            @NotBlank(message = "密码不能为空") @Size(min = 6, max = 64) String password,
-            @NotBlank(message = "昵称不能为空") @Size(max = 32) String nickname,
+            @NotBlank(message = "用户名不能为空")
+            @Size(min = 3, max = 32, message = "用户名长度必须在 3 到 32 个字符之间") String username,
+            @NotBlank(message = "密码不能为空")
+            @Size(min = 8, max = 64, message = "密码长度必须在 8 到 64 个字符之间") String password,
+            @NotBlank(message = "昵称不能为空")
+            @Size(max = 32, message = "昵称最多 32 个字符") String nickname,
             @Email(message = "邮箱格式不正确") String email,
             String code,
             boolean encrypted
@@ -50,19 +53,21 @@ public final class AuthDtos {
     }
 
     public record ProfileRequest(
-            @NotBlank(message = "昵称不能为空") @Size(max = 32) String nickname,
+            @NotBlank(message = "昵称不能为空")
+            @Size(max = 32, message = "昵称最多 32 个字符") String nickname,
             @Email(message = "邮箱格式不正确") String email
     ) {
     }
 
     public record PasswordRequest(
-            @NotBlank String oldPassword,
-            @NotBlank @Size(min = 6, max = 64) String newPassword,
+            @NotBlank(message = "原密码不能为空") String oldPassword,
+            @NotBlank(message = "新密码不能为空")
+            @Size(min = 8, max = 64, message = "新密码长度必须在 8 到 64 个字符之间") String newPassword,
             boolean encrypted
     ) {
     }
 
-    public record CodeRequest(@NotBlank @Email String email, String purpose) {
+    public record CodeRequest(@NotBlank(message = "邮箱不能为空") @Email(message = "邮箱格式不正确") String email, String purpose) {
     }
 
     public record AddressRequest(

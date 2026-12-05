@@ -37,9 +37,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ApiResponse<Void> handleValidation(MethodArgumentNotValidException e) {
+        // 只回给用户看得懂的文案，不再拼 "newPassword: xxx" 这种字段名前缀
         String msg = e.getBindingResult().getFieldErrors().stream()
-                .map(f -> f.getField() + ": " + f.getDefaultMessage())
-                .collect(Collectors.joining("; "));
+                .map(f -> f.getDefaultMessage() == null ? f.getField() + " 不合法" : f.getDefaultMessage())
+                .distinct()
+                .collect(Collectors.joining("；"));
         return ApiResponse.error(400, msg.isEmpty() ? "参数校验失败" : msg);
     }
 
