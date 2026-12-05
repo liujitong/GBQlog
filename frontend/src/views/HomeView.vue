@@ -21,7 +21,7 @@
         </div>
       </header>
 
-      <section class="hero">
+      <section class="hero" :style="{ ...heroStyle, '--hero-text': site.heroTextColor || '#ffffff', '--hero-sub': site.heroTextColor || '#cbd5e1' }">
         <div class="hero-copy">
           <h1>{{ site.title }}</h1>
           <p>{{ site.subtitle }}</p>
@@ -67,7 +67,7 @@
         <el-empty v-else-if="!books.length" description="还没有公开的日志簿" />
         <div v-else class="book-grid">
           <article v-for="b in books" :key="b.id" class="book-card" @click="openBook(b)">
-            <div class="book-cover">
+            <div class="book-cover" :style="bookCoverStyle">
               <span class="book-spine"></span>
               <span class="book-cover-mark">{{ (b.callsign || b.name || 'G').slice(0, 1).toUpperCase() }}</span>
               <span class="book-cover-badge">{{ b.qsoCount || 0 }} QSO</span>
@@ -166,7 +166,7 @@ const version = ref('')
 const spots = ref([])
 let spotTimer = null
 onBeforeUnmount(() => { if (spotTimer) clearInterval(spotTimer) })
-const site = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,vucc', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
+const site = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', heroBgColor: '', heroBgImage: '', heroTextColor: '', bookBgColor: '', bookBgImage: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,vucc', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
 const loading = ref(true)
 
 const homeStyle = computed(() => {
@@ -178,6 +178,35 @@ const homeStyle = computed(() => {
     backgroundPosition: 'center',
     backgroundRepeat: 'no-repeat',
     backgroundAttachment: 'fixed'
+  }
+})
+
+const heroStyle = computed(() => {
+  const color = site.value.heroBgColor
+  const image = site.value.heroBgImage
+  if (!color && !image) return {}
+  return {
+    backgroundColor: color || '#0f172a',
+    backgroundImage: image
+      ? `linear-gradient(rgba(15,23,42,.42), rgba(15,23,42,.42)), url("${image}")`
+      : 'none',
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat'
+  }
+})
+
+const bookCoverStyle = computed(() => {
+  const color = site.value.bookBgColor
+  const image = site.value.bookBgImage
+  if (!color && !image) return {}
+  return {
+    backgroundColor: color || '#0f172a',
+    backgroundImage: image
+      ? `linear-gradient(rgba(15,23,42,.38), rgba(15,23,42,.38)), url("${image}")`
+      : 'none',
+    backgroundSize: 'cover',
+    backgroundPosition: 'center'
   }
 })
 
@@ -334,6 +363,7 @@ function openBook(b) {
   gap: 8px;
 }
 .hero {
+  color: var(--hero-text, #fff);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 30px;
@@ -341,7 +371,7 @@ function openBook(b) {
   padding: 46px 34px;
   border-radius: 22px;
   background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0e7490 100%);
-  color: #fff;
+  color: var(--hero-text, #fff);
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
 }
 .hero-copy h1 {
@@ -351,7 +381,7 @@ function openBook(b) {
 }
 .hero-copy p {
   margin: 0 0 20px;
-  color: #cbd5e1;
+  color: var(--hero-sub, #cbd5e1);
   line-height: 1.7;
   max-width: 560px;
 }
@@ -391,7 +421,7 @@ function openBook(b) {
   bottom: 0;
   font-size: 12px;
   letter-spacing: 2px;
-  color: #93c5fd;
+  color: var(--hero-sub, #93c5fd);
 }
 @keyframes spin {
   to { transform: rotate(360deg); }

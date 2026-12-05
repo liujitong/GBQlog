@@ -28,6 +28,11 @@ public class SiteSettingsService {
         m.put("mapProvider", get("mapProvider", "gaode"));
         m.put("icon", get("icon", ""));
         m.put("background", get("background", ""));
+        m.put("heroBgColor", get("heroBgColor", ""));
+        m.put("heroBgImage", get("heroBgImage", ""));
+        m.put("heroTextColor", get("heroTextColor", ""));
+        m.put("bookBgColor", get("bookBgColor", ""));
+        m.put("bookBgImage", get("bookBgImage", ""));
         m.put("markdown", get("markdown", ""));
         m.put("qrzUrl", get("qrzUrl", ""));
         m.put("spotCallsigns", get("spotCallsigns", ""));
@@ -46,7 +51,8 @@ public class SiteSettingsService {
 
     @Transactional
     public void save(Map<String, String> body) {
-        for (String key : new String[]{"name", "title", "subtitle", "brandSubtitle", "timezone", "mapProvider", "icon", "background", "markdown",
+        for (String key : new String[]{"name", "title", "subtitle", "brandSubtitle", "timezone", "mapProvider", "icon", "background",
+                "heroBgColor", "heroBgImage", "heroTextColor", "bookBgColor", "bookBgImage", "markdown",
                 "qrzUrl", "spotCallsigns", "spotSources", "openTime", "filingNo", "homeStats", "autoUpdate"}) {
             if (body.containsKey(key)) {
                 settings.put(K + key, trim(body.get(key)));

@@ -82,6 +82,36 @@
               <el-image :src="siteForm.background" fit="cover" style="width: 220px; height: 100px; border-radius: 6px"
                         :preview-src-list="[siteForm.background]" preview-teleported />
             </el-form-item>
+            <el-form-item label="首页横幅背景色">
+              <el-color-picker v-model="siteForm.heroBgColor" clearable />
+              <span class="muted small" style="margin-left: 8px">留空使用默认深蓝渐变</span>
+            </el-form-item>
+            <el-form-item label="首页横幅背景图">
+              <div class="asset-row">
+                <el-input v-model="siteForm.heroBgImage" placeholder="图片 URL，或点右侧上传" />
+                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                           :on-change="(f) => uploadSiteAsset('heroBgImage', f)">
+                  <el-button :loading="siteUploading === 'heroBgImage'">上传</el-button>
+                </el-upload>
+              </div>
+            </el-form-item>
+            <el-form-item label="横幅文字颜色">
+              <el-color-picker v-model="siteForm.heroTextColor" clearable />
+              <span class="muted small" style="margin-left: 8px">留空使用白色</span>
+            </el-form-item>
+            <el-form-item label="日志卡片背景色">
+              <el-color-picker v-model="siteForm.bookBgColor" clearable />
+              <span class="muted small" style="margin-left: 8px">公开日志封面主色</span>
+            </el-form-item>
+            <el-form-item label="日志卡片背景图">
+              <div class="asset-row">
+                <el-input v-model="siteForm.bookBgImage" placeholder="图片 URL，或点右侧上传" />
+                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                           :on-change="(f) => uploadSiteAsset('bookBgImage', f)">
+                  <el-button :loading="siteUploading === 'bookBgImage'">上传</el-button>
+                </el-upload>
+              </div>
+            </el-form-item>
             <el-form-item label="开站时间">
               <el-date-picker v-model="siteForm.openTime" type="datetime"
                               value-format="YYYY-MM-DDTHH:mm:ss" placeholder="用于首页稳定运行时间" />
@@ -461,7 +491,7 @@ import { utcToLocal } from '@/utils/format'
 const { t } = useI18n()
 
 const siteTimezones = ['Asia/Shanghai','Asia/Taipei','Asia/Hong_Kong','Asia/Tokyo','Asia/Seoul','UTC','Europe/London','Europe/Berlin','America/New_York','America/Los_Angeles']
-const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', brandSubtitle:'Amateur Radio Logbook', timezone:'Asia/Shanghai', mapProvider:'gaode', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
+const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', brandSubtitle:'Amateur Radio Logbook', timezone:'Asia/Shanghai', mapProvider:'gaode', background:'', heroBgColor:'', heroBgImage:'', heroTextColor:'', bookBgColor:'', bookBgImage:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
 const homeStatKeys = ref(['uptime','qso','dxcc','vucc'])
 const siteSaving = ref(false)
 const siteUploading = ref('')
