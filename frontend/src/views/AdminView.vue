@@ -58,6 +58,10 @@
                 </el-upload>
               </div>
             </el-form-item>
+            <el-form-item v-if="siteForm.background" label="背景预览">
+              <el-image :src="siteForm.background" fit="cover" style="width: 220px; height: 100px; border-radius: 6px"
+                        :preview-src-list="[siteForm.background]" preview-teleported />
+            </el-form-item>
             <el-form-item label="开站时间">
               <el-date-picker v-model="siteForm.openTime" type="datetime"
                               value-format="YYYY-MM-DDTHH:mm:ss" placeholder="用于首页稳定运行时间" />
@@ -142,6 +146,10 @@
             <el-button type="primary" :loading="updateLoading" :icon="Refresh" @click="checkUpdate">
               检查更新
             </el-button>
+            <el-switch v-model="autoUpdateEnabled" active-text="自动更新"
+                       @change="saveAutoUpdate" style="margin-left: 14px" />
+            <el-button type="warning" :loading="updateApplying" :disabled="!updateInfo?.updateAvailable"
+                       @click="applyUpdate">立即更新</el-button>
             <el-link v-if="updateInfo?.url" :href="updateInfo.url" target="_blank" type="primary">
               打开发布页
             </el-link>
@@ -170,9 +178,8 @@
           </div>
           <p v-if="updateInfo?.message" class="muted" style="margin-top: 12px">{{ updateInfo.message }}</p>
           <p v-if="updateInfo?.updateAvailable" class="muted" style="margin-top: 12px">
-            自动更新：服务器已配置每日 04:00 检查 GitHub / Gitee Release，取较新版本热更新。
-            手动更新：在服务器执行
-            <code class="mono">APP_DIR=/opt/gbqlog-release sh deploy/auto-update.sh</code>。
+            软件内置自动更新：开启后后端会定期检查 GitHub / Gitee，取较新版本下载并自动替换前后端；
+            也可以点上方「立即更新」。更新时服务会短暂重启，完成后刷新页面即可。
           </p>
           <pre v-if="updateInfo?.notes" class="muted update-notes">{{ updateInfo.notes }}</pre>
         </div>
@@ -413,7 +420,8 @@ async function uploadSiteAsset(field, file) {
     fd.append('file', raw)
     const url = await api.post('/qsl-images/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     siteForm.value[field] = typeof url === 'string' ? url : (url?.url || '')
-    ElMessage.success('图片已上传，记得保存站点设置')
+    await saveSite()
+    ElMessage.success('图片已上传并保存')
   } catch (e) {
     ElMessage.error(e?.message || '上传失败')
   } finally {
@@ -423,6 +431,7 @@ async function uploadSiteAsset(field, file) {
 
 async function loadSite() {
   siteForm.value = { ...siteForm.value, ...(await api.get('/admin/site-settings').catch(() => ({}))) }
+  autoUpdateEnabled.value = String(siteForm.value.autoUpdate ?? 'true') !== 'false'
   homeStatKeys.value = String(siteForm.value.homeStats || 'uptime,qso,dxcc,vucc').split(',').filter(Boolean)
   const src = String(siteForm.value.spotSources || 'pota,pskreporter').toLowerCase()
   spotPota.value = src.includes('pota')
@@ -442,6 +451,8 @@ async function saveSite() {
 }
 
 const updateInfo = ref(null)
+const autoUpdateEnabled = ref(true)
+const updateApplying = ref(false)
 const updateLoading = ref(false)
 
 async function checkUpdate() {
@@ -450,6 +461,28 @@ async function checkUpdate() {
     updateInfo.value = await api.get('/meta/update', { params: { force: true } })
   } finally {
     updateLoading.value = false
+  }
+}
+
+async function saveAutoUpdate() {
+  await api.put('/admin/site-settings', { autoUpdate: autoUpdateEnabled.value })
+  ElMessage.success(autoUpdateEnabled.value ? '已开启自动更新' : '已关闭自动更新')
+}
+
+async function applyUpdate() {
+  updateApplying.value = true
+  try {
+    const r = await api.post('/admin/update/apply')
+    if (!r.started) {
+      ElMessage.info(r.message || '当前已是最新版本')
+      return
+    }
+    ElMessage.success(r.message || '更新已开始，服务即将重启')
+    setTimeout(() => window.location.reload(), 30000)
+  } catch (e) {
+    ElMessage.error(e.message || '更新启动失败')
+  } finally {
+    updateApplying.value = false
   }
 }
 

@@ -22,6 +22,7 @@ import xyz.mlxkj.gbqlog.service.SiteSettingsService;
 import xyz.mlxkj.gbqlog.service.SpotService;
 import xyz.mlxkj.gbqlog.service.StatService;
 import xyz.mlxkj.gbqlog.service.SubdivisionService;
+import xyz.mlxkj.gbqlog.service.UpdateApplyService;
 
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ public class AdminController {
     private final SiteSettingsService siteSettingsService;
     private final SpotService spotService;
     private final AsyncJobService asyncJobService;
+    private final UpdateApplyService updateApplyService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
 
     @GetMapping("/users")
@@ -178,6 +180,12 @@ public class AdminController {
         return ApiResponse.ok(asyncJobService.start("DXCC_UPDATE",
                 xyz.mlxkj.gbqlog.security.SecurityUtils.requireUser(),
                 () -> dxccUpdateService.update(force)));
+    }
+
+    /** 软件内立即更新：下载 Release 资产、写前端目录、替换自身 jar 后重启。 */
+    @PostMapping("/update/apply")
+    public ApiResponse<java.util.Map<String, Object>> applyUpdate() {
+        return ApiResponse.ok(updateApplyService.applyNow());
     }
 
     // ------------------------------------------------------------------

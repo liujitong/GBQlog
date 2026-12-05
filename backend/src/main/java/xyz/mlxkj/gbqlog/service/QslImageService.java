@@ -76,8 +76,8 @@ public class QslImageService {
         if (!contentType.startsWith("image/")) {
             throw new BizException(400, "只允许上传图片文件");
         }
-        if (file.getSize() > 5 * 1024 * 1024) {
-            throw new BizException(400, "图片不能超过 5MB");
+        if (file.getSize() > 20 * 1024 * 1024) {
+            throw new BizException(400, "图片不能超过 20MB");
         }
         String ext = switch (contentType) {
             case "image/png" -> ".png";
