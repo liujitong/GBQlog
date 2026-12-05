@@ -1,5 +1,5 @@
 <template>
-  <div class="home-page pub-wrap" :style="site.background ? { backgroundImage: `linear-gradient(rgba(248,250,252,.86), rgba(248,250,252,.94)), url(${site.background})`, backgroundSize: 'cover' } : null">
+  <div class="home-page pub-wrap" :style="site.background ? { backgroundImage: `linear-gradient(rgba(248,250,252,.58), rgba(248,250,252,.76)), url(${site.background})`, backgroundSize: 'cover' } : null">
     <div class="home-wrap">
       <PublicLangBar />
 
