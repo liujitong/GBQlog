@@ -12,6 +12,7 @@ import xyz.mlxkj.gbqlog.dto.DomainDtos;
 import xyz.mlxkj.gbqlog.security.SecurityUtils;
 import xyz.mlxkj.gbqlog.service.AdminService;
 import xyz.mlxkj.gbqlog.service.AppSettingService;
+import xyz.mlxkj.gbqlog.service.AsyncJobService;
 import xyz.mlxkj.gbqlog.service.AuditService;
 import xyz.mlxkj.gbqlog.service.DxccUpdateService;
 import xyz.mlxkj.gbqlog.service.LogbookService;
@@ -42,6 +43,7 @@ public class AdminController {
     private final SatelliteDataService satelliteDataService;
     private final SiteSettingsService siteSettingsService;
     private final SpotService spotService;
+    private final AsyncJobService asyncJobService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
 
     @GetMapping("/users")
@@ -132,13 +134,28 @@ public class AdminController {
     }
 
     @PostMapping("/refdata/satellite/refresh")
-    public ApiResponse<Map<String, Object>> refreshSatellites() {
-        return ApiResponse.ok(satelliteDataService.refreshSatellites());
+    public ApiResponse<AsyncJobService.Job> refreshSatellites() {
+        return ApiResponse.ok(asyncJobService.start("SATELLITE_UPDATE",
+                xyz.mlxkj.gbqlog.security.SecurityUtils.requireUser(),
+                satelliteDataService::refreshSatellites));
     }
 
     @PostMapping("/refdata/pota/refresh")
-    public ApiResponse<Map<String, Object>> refreshPota() {
-        return ApiResponse.ok(satelliteDataService.refreshPota());
+    public ApiResponse<AsyncJobService.Job> refreshPota() {
+        return ApiResponse.ok(asyncJobService.start("POTA_UPDATE",
+                xyz.mlxkj.gbqlog.security.SecurityUtils.requireUser(),
+                satelliteDataService::refreshPota));
+    }
+
+    @GetMapping("/jobs")
+    public ApiResponse<List<AsyncJobService.Job>> jobs(
+            @RequestParam(defaultValue = "20") int limit) {
+        return ApiResponse.ok(asyncJobService.recent(limit));
+    }
+
+    @GetMapping("/jobs/{id}")
+    public ApiResponse<AsyncJobService.Job> job(@PathVariable Long id) {
+        return ApiResponse.ok(asyncJobService.get(id));
     }
 
     // DXCC 前缀库
@@ -156,9 +173,11 @@ public class AdminController {
      * @param force true 时忽略 ETag / If-Modified-Since 强制重新下载
      */
     @PostMapping("/dxcc/update")
-    public ApiResponse<Map<String, Object>> updateDxcc(
+    public ApiResponse<AsyncJobService.Job> updateDxcc(
             @RequestParam(defaultValue = "false") boolean force) {
-        return ApiResponse.ok(dxccUpdateService.update(force));
+        return ApiResponse.ok(asyncJobService.start("DXCC_UPDATE",
+                xyz.mlxkj.gbqlog.security.SecurityUtils.requireUser(),
+                () -> dxccUpdateService.update(force)));
     }
 
     // ------------------------------------------------------------------

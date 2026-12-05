@@ -133,6 +133,54 @@ public class WavelogV2Controller {
     }
 
     // ==================================================================
+    // 台站（station profile）
+    // ==================================================================
+
+    /**
+     * {@code GET /api/v2/station}：列出当前密钥可见的台站。
+     *
+     * <p>Wavelog v2 客户端（TX5DR / WLGate 等）在保存配置时第一步就是拉台站列表，
+     * 缺这个端点会直接 404，客户端就判定「服务端不支持 v2」。
+     * 返回结构与 v1 的 {@code /station_info} 一致，外面套 v2 的 {@code data} 信封。</p>
+     */
+    @GetMapping("/station")
+    public ResponseEntity<String> stations(HttpServletRequest request) {
+        WavelogAuthService.Credential credential = auth.authenticate(
+                WavelogAuthService.extractKey(request, null));
+        if (credential == null) {
+            return error(401, "unauthorized", "Missing API token");
+        }
+        auth.touch(credential);
+        return ok(wavelog.stationInfo(credential.userId()), null);
+    }
+
+    /** {@code GET /api/v2/station/{id}}：单个台站。 */
+    @GetMapping("/station/{id}")
+    public ResponseEntity<String> station(@PathVariable String id, HttpServletRequest request) {
+        WavelogAuthService.Credential credential = auth.authenticate(
+                WavelogAuthService.extractKey(request, null));
+        if (credential == null) {
+            return error(401, "unauthorized", "Missing API token");
+        }
+        Long wanted = numericQuiet(id);
+        if (wanted == null || wavelog.stationOf(credential.userId(), wanted) == null) {
+            return error(404, "not_found", "Station not found");
+        }
+        auth.touch(credential);
+        Map<String, Object> hit = null;
+        for (Map<String, Object> row : wavelog.stationInfo(credential.userId())) {
+            if (wanted.equals(row.get("station_id"))) {
+                hit = row;
+                break;
+            }
+        }
+        if (hit == null) {
+            return error(404, "not_found", "Station not found");
+        }
+        return ok(hit, null);
+    }
+
+    // ==================================================================
     // QSO 列表 / 导出
     // ==================================================================
 
@@ -169,6 +217,7 @@ public class WavelogV2Controller {
 
         List<Station> stations = resolveStations(credential.userId(), stationId);
         List<Long> logbookIds = wavelog.logbookIdsOf(stations);
+        List<Long> stationIds = wavelog.stationIdsOf(stations);
 
         int maxPerPage = 5000;
         int defaultPerPage = adif ? 1000 : 50;
@@ -187,8 +236,8 @@ public class WavelogV2Controller {
         long floor = sinceId == null ? 0 : sinceId;
         String bandFilter = normalizeBand(band);
 
-        List<Qso> rows = wavelog.qsoList(logbookIds, callsign, bandFilter, mode, floor, size, offset, ascending);
-        long total = wavelog.countQso(logbookIds, callsign, bandFilter, mode, floor);
+        List<Qso> rows = wavelog.qsoList(logbookIds, stationIds, callsign, bandFilter, mode, floor, size, offset, ascending);
+        long total = wavelog.countQso(logbookIds, stationIds, callsign, bandFilter, mode, floor);
         Map<String, Object> meta = meta(currentPage, size, rows.size(), total);
 
         if (adif) {

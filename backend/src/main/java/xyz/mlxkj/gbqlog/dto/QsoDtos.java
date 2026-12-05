@@ -183,7 +183,15 @@ public final class QsoDtos {
             /** 默认本台天线 */
             String antenna,
             /** 默认发射功率（W） */
-            java.math.BigDecimal txPower
+            java.math.BigDecimal txPower,
+            /**
+             * 强制用所选台站覆盖文件里的 {@code STATION_CALLSIGN} / {@code MY_*}。
+             *
+             * <p>Wavelog 兼容接口（WLGate / TX5DR 等）按 {@code station_profile_id}
+             * 上传时必须为 true：调用方在客户端选的「台站配置」才是权威值，
+             * 文件里自带的呼号/网格往往来自客户端自己的默认值，照抄会把数据记到别的台站上。</p>
+             */
+            boolean forceStation
     ) {
     }
 

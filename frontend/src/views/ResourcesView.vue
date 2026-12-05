@@ -149,6 +149,35 @@
           </div>
         </div>
       </el-tab-pane>
+      <el-tab-pane label="卡片图片" name="qslImages">
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 12px">
+            <span class="count-hint">统一管理 QSL 卡面图片，发卡时按编号选择</span>
+            <div class="spacer"></div>
+            <el-button @click="loadQslImages">刷新</el-button>
+            <el-button type="primary" @click="openQslImage()">新增图片</el-button>
+          </div>
+          <el-table :data="qslImages" size="small" style="width: 100%">
+            <el-table-column label="预览" width="120">
+              <template #default="{ row }">
+                <el-image v-if="row.imageUrl" :src="row.imageUrl" fit="cover"
+                          style="width: 92px; height: 58px; border-radius: 4px"
+                          :preview-src-list="[row.imageUrl]" preview-teleported />
+                <span v-else class="muted">无图</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="code" label="编号" width="130" />
+            <el-table-column prop="name" label="名称" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="note" label="备注" min-width="180" show-overflow-tooltip />
+            <el-table-column label="操作" width="150">
+              <template #default="{ row }">
+                <el-button text size="small" @click="openQslImage(row)">编辑</el-button>
+                <el-button text type="danger" size="small" @click="removeQslImage(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 呼号转移归属（仅系统管理员） -->
@@ -310,6 +339,29 @@
       </template>
     </el-dialog>
   </div>
+
+    <el-dialog v-model="qslImageVisible" :title="qslImageForm.id ? '编辑卡片图片' : '新增卡片图片'" width="540px">
+      <el-form :model="qslImageForm" label-width="80px">
+        <el-form-item label="编号"><el-input v-model="qslImageForm.code" class="mono" placeholder="如 240701" /></el-form-item>
+        <el-form-item label="名称"><el-input v-model="qslImageForm.name" placeholder="缺省同编号" /></el-form-item>
+        <el-form-item label="图片">
+          <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                     :on-change="uploadQslImage">
+            <el-button>上传图片</el-button>
+          </el-upload>
+          <el-input v-model="qslImageForm.imageUrl" placeholder="上传后自动填入，也可填 URL"
+                    style="margin-top: 8px" />
+          <el-image v-if="qslImageForm.imageUrl" :src="qslImageForm.imageUrl" fit="contain"
+                    style="max-height: 160px; margin-top: 8px"
+                    :preview-src-list="[qslImageForm.imageUrl]" preview-teleported />
+        </el-form-item>
+        <el-form-item label="备注"><el-input v-model="qslImageForm.note" type="textarea" :rows="2" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="qslImageVisible = false">取消</el-button>
+        <el-button type="primary" :loading="qslImageSaving" @click="saveQslImage">保存</el-button>
+      </template>
+    </el-dialog>
 </template>
 
 <script setup>
@@ -398,7 +450,7 @@ const usernameOf = (userId) => {
 
 onMounted(async () => {
   await app.loadMeta()
-  await Promise.all([loadStations(), loadDevices(), loadPresets(), loadCallsigns()])
+  await Promise.all([loadStations(), loadDevices(), loadPresets(), loadCallsigns(), loadQslImages()])
   if (auth.isAdmin) {
     try {
       const page = await api.get('/admin/users', { params: { page: 1, size: 200 } })
@@ -406,6 +458,60 @@ onMounted(async () => {
     } catch { /* 拿不到就只显示呼号，不影响主要功能 */ }
   }
 })
+
+const qslImages = ref([])
+const qslImageVisible = ref(false)
+const qslImageSaving = ref(false)
+const qslImageForm = reactive({ id: null, code: '', name: '', imageUrl: '', note: '' })
+
+async function loadQslImages() {
+  qslImages.value = await api.get('/qsl-images').catch(() => [])
+}
+
+function openQslImage(row) {
+  Object.assign(qslImageForm, row || { id: null, code: '', name: '', imageUrl: '', note: '' })
+  qslImageVisible.value = true
+}
+
+async function uploadQslImage(file) {
+  const raw = file?.raw || file
+  if (!raw) return
+  const fd = new FormData()
+  fd.append('file', raw)
+  try {
+    const data = await api.post('/qsl-images/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    qslImageForm.imageUrl = typeof data === 'string' ? data : (data.url || data.imageUrl || '')
+    ElMessage.success('图片已上传，记得保存')
+  } catch (e) {
+    ElMessage.error(e.message || '上传失败')
+  }
+}
+
+async function saveQslImage() {
+  if (!qslImageForm.code) {
+    ElMessage.warning('请填写编号')
+    return
+  }
+  qslImageSaving.value = true
+  try {
+    const payload = { code: qslImageForm.code, name: qslImageForm.name,
+      imageUrl: qslImageForm.imageUrl, note: qslImageForm.note }
+    if (qslImageForm.id) await api.put(`/qsl-images/${qslImageForm.id}`, payload)
+    else await api.post('/qsl-images', payload)
+    ElMessage.success('已保存')
+    qslImageVisible.value = false
+    await loadQslImages()
+  } finally {
+    qslImageSaving.value = false
+  }
+}
+
+async function removeQslImage(row) {
+  await ElMessageBox.confirm(`删除卡片图片「${row.code}」？`, '删除确认', { type: 'warning' })
+  await api.delete(`/qsl-images/${row.id}`)
+  ElMessage.success('已删除')
+  await loadQslImages()
+}
 
 async function loadStations() {
   loadingStation.value = true

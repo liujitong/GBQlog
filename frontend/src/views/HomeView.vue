@@ -50,8 +50,8 @@
         </div>
       </section>
 
-      <section v-if="site.showMarkdown && site.markdown" class="home-custom panel panel-pad">
-        <div class="markdown-body" v-html="renderedMarkdown"></div>
+      <section v-if="site.showMarkdown && site.markdown" class="home-custom panel panel-pad intro-panel">
+        <IntroFrame :html="site.markdown" />
       </section>
 
       <section v-if="site.showPublicLogs" class="logbooks">
@@ -75,7 +75,10 @@
         <div class="section-head">
           <h2>呼号 Spot</h2>
           <span v-if="onAir" class="on-air">● 目前 ON AIR · {{ lastSpotText }}</span>
-          <span v-else class="muted">最近没有新的聚合 Spot</span>
+          <a v-else-if="spotList.length" class="spot-hamalert"
+             :href="`https://hamalert.org/spot?callsign=${encodeURIComponent(spotList[0])}`"
+             target="_blank" rel="noopener">最近没有新的聚合 Spot，去 HamAlert 查看 →</a>
+          <span v-else class="muted">还没有配置 Spot 呼号</span>
         </div>
         <div v-if="spots.length" class="spot-table">
           <div v-for="s in spots" :key="s.id" class="spot-row">
@@ -90,13 +93,17 @@
           </div>
         </div>
         <div v-else class="spot-list">
-          <a v-for="c in spotList" :key="c" class="spot-item"
-             :href="`https://hamalert.org/spot?callsign=${encodeURIComponent(c)}`"
-             target="_blank" rel="noopener">
-            <span class="mono">{{ c }}</span>
-            <span class="muted">暂无聚合数据，去 HamAlert 查询 →</span>
-          </a>
-          <span v-if="!spotList.length" class="muted">在系统管理 → 站点设置中填写 Spot 呼号并刷新。</span>
+          <template v-if="spotList.length">
+            <a v-for="c in spotList" :key="c" class="spot-item"
+               :href="`https://hamalert.org/spot?callsign=${encodeURIComponent(c)}`"
+               target="_blank" rel="noopener">
+              <span class="mono">{{ c }}</span>
+              <span class="muted">暂无聚合数据，去 HamAlert 查询 →</span>
+            </a>
+          </template>
+          <el-alert v-else type="info" :closable="false" show-icon
+                    title="还没有配置 Spot 呼号，无法跳转 HamAlert"
+                    description="请在管理员后台「系统管理 → 站点设置 → Spot 呼号」里填写本站呼号（多个用逗号分隔），保存后这里会自动显示聚合 Spot，并提供 HamAlert 查询链接。" />
         </div>
       </section>
 
@@ -113,13 +120,12 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import { useRouter } from 'vue-router'
 import api from '@/api'
 import { useAuthStore } from '@/store/auth'
 import { utcToLocal } from '@/utils/format'
 import PublicLangBar from '@/components/PublicLangBar.vue'
+import IntroFrame from '@/components/IntroFrame.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
 
 usePublicLang()
@@ -194,7 +200,7 @@ const lastSpotText = computed(() => {
   return `${formatSpotTime(s0.spottedAt)} · ${s0.spotter || ''}`
 })
 
-const renderedMarkdown = computed(() => DOMPurify.sanitize(marked.parse(site.value.markdown || '')))
+
 
 async function loadSpots() {
   if (!site.value.showSpots) return
@@ -416,6 +422,8 @@ function openBook(b) {
 .brand-mark img { width: 100%; height: 100%; object-fit: cover; border-radius: 11px; }
 .home-custom { margin-top: 18px; }
 .markdown-body { line-height: 1.8; color: #334155; }
+.spot-hamalert { font-size: 12px; color: #2563eb; text-decoration: none; }
+.spot-hamalert:hover { text-decoration: underline; }
 .spot-list { display: flex; flex-wrap: wrap; gap: 10px; }
 .spot-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; text-decoration: none; color: inherit; }
 .spot-item:hover { border-color: #93c5fd; color: #2563eb; }

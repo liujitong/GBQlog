@@ -106,6 +106,12 @@ const routes = [
         meta: { title: 'LoTW 同步' }
       },
       {
+        path: 'wavelog-compat',
+        name: 'wavelog',
+        component: () => import('@/views/WavelogView.vue'),
+        meta: { title: 'Wavelog 兼容' }
+      },
+      {
         path: 'profile',
         name: 'profile',
         component: () => import('@/views/ProfileView.vue'),

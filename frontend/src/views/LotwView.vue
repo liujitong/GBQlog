@@ -434,11 +434,24 @@ async function removeCert(row) {
   await loadCerts()
 }
 
+async function pollJob(jobId) {
+  for (let i = 0; i < 600; i++) {
+    await new Promise((r) => setTimeout(r, 1500))
+    const job = await api.get(`/jobs/${jobId}`).catch(() => null)
+    if (!job) continue
+    if (job.status === 'SUCCESS') return job
+    if (job.status === 'FAILED') throw new Error(job.message || '任务失败')
+  }
+  throw new Error('任务超时')
+}
+
 async function doUpload() {
   uploading.value = true
   uploadResult.value = null
   try {
-    uploadResult.value = await api.post('/lotw/upload', null, { timeout: 300000 })
+    const job = await api.post('/lotw/upload', null, { timeout: 30000 })
+    const done = await pollJob(job.id)
+    uploadResult.value = done.result || {}
     if (uploadResult.value.uploaded > 0) {
       ElMessage.success(uploadResult.value.message)
     } else {
@@ -496,10 +509,12 @@ async function doDownload() {  downloading.value = true
   downloadResult.value = null
   try {
     await api.post('/lotw/account', { login: account.login, password: account.password || null })
-    downloadResult.value = await api.post('/lotw/download', null, {
+    const job = await api.post('/lotw/download', null, {
       params: downloadAll.value ? { all: true } : { sinceDays: sinceDays.value },
-      timeout: 600000
+      timeout: 30000
     })
+    const done = await pollJob(job.id)
+    downloadResult.value = done.result || {}
     ElMessage.success(downloadResult.value.message)
     await loadMismatches()
     account.password = ''

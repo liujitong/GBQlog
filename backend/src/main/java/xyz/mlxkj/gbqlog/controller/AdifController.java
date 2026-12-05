@@ -43,7 +43,7 @@ public class AdifController {
         }
         QsoDtos.ImportOptions defaults = new QsoDtos.ImportOptions(
                 logbookId, skipDuplicates, "ADIF", stationId, deviceId,
-                stationCallsign, operatorCallsign, antenna, txPower);
+                stationCallsign, operatorCallsign, antenna, txPower, false);
         return ApiResponse.ok(adifService.importAdif(text, logbookId, skipDuplicates,
                 SecurityUtils.requireUser(), defaults));
     }
