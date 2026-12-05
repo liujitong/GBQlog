@@ -120,7 +120,7 @@ const gridSize = ref(4)
 const tab = ref('dxcc')
 const loading = ref(false)
 const mapError = ref('')
-const provider = ref(localStorage.getItem('gbq_map_provider') || 'gaode')
+const provider = ref('gaode')
 let gridLayer = null
 let stationLayer = null
 let geoChart = null
@@ -322,6 +322,8 @@ async function load() {
   loading.value = true
   mapError.value = ''
   try {
+    const site = await api.get('/meta/site').catch(() => ({}))
+    provider.value = site.mapProvider || 'gaode'
     const [cfg, d] = await Promise.all([
       api.get('/stats/map-config', { params: { provider: provider.value } }).catch(() => ({ configured: false })),
       api.get('/stats/gridmap')
