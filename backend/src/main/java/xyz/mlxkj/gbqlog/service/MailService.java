@@ -3,7 +3,9 @@ package xyz.mlxkj.gbqlog.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
+import jakarta.mail.internet.MimeMessage;
 import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Service;
 import xyz.mlxkj.gbqlog.common.BizException;
@@ -104,6 +106,31 @@ public class MailService {
             throw e;
         } catch (Exception e) {
             log.error("邮件发送失败 -> {}（{}:{}）", to, c.host(), c.port(), e);
+            throw new BizException(500, "邮件发送失败：" + rootMessage(e));
+        }
+    }
+
+    /** 发送 HTML 邮件（模板正文支持 <style> 与内联 CSS）。 */
+    public void sendHtml(String to, String subject, String html) {
+        SmtpConfig c = resolve().orElseThrow(() -> new BizException(503,
+                "邮件服务尚未配置：请在「系统管理 → SMTP 邮件」填写，或在部署环境变量里设置 "
+                        + ENV_HOST + " / " + ENV_USERNAME + " / " + ENV_PASSWORD));
+        try {
+            JavaMailSenderImpl sender = buildSender(c);
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+            if (hasText(c.from())) {
+                helper.setFrom(c.from());
+            }
+            helper.setTo(to);
+            helper.setSubject(subject == null ? "" : subject.replaceAll("[\r\n]+", " "));
+            helper.setText(html == null ? "" : html, true);
+            sender.send(message);
+            log.info("HTML 邮件已发送 -> {}（{}）", to, subject);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("HTML 邮件发送失败 -> {}（{}:{}）", to, c.host(), c.port(), e);
             throw new BizException(500, "邮件发送失败：" + rootMessage(e));
         }
     }

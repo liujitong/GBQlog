@@ -157,6 +157,20 @@
   font-size: 12px;
   margin-top: 8px;
 }
+
+.placeholder-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 180px;
+  overflow: auto;
+}
+.placeholder-list .el-button { margin: 0; }
+.placeholder-key {
+  margin-left: 4px;
+  opacity: .65;
+  font-size: 10px;
+}
 </style>" />
                 <p class="muted hint">
                   支持完整 HTML、CSS（&lt;style&gt;）与 JavaScript（&lt;script&gt;），不再使用 Markdown。
@@ -427,6 +441,43 @@
             <el-form-item>
               <el-button type="primary" :loading="mailSaving" @click="saveMail">保存配置</el-button>
               <el-button :loading="mailTesting" @click="testMail">发送测试邮件</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <div class="panel panel-pad" style="margin-top: 16px">
+          <h3 class="section-title">邮件模板</h3>
+          <p class="muted hint">
+            正文按 HTML 发送，可以写内联 CSS 或 <code>&lt;style&gt;</code>。占位符写成
+            <code v-pre>{{key}}</code>，点击下面的按钮插入到光标处；未识别的占位符发送时会被清空。
+          </p>
+
+          <el-form label-width="110px" style="max-width: 920px">
+            <el-form-item label="模板">
+              <el-select v-model="templateType" style="width: 280px" @change="applyTemplate">
+                <el-option v-for="t in mailTemplates" :key="t.type" :label="t.label" :value="t.type" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="邮件主题">
+              <el-input v-model="templateForm.subject" class="mono" />
+            </el-form-item>
+            <el-form-item label="可用占位符">
+              <div class="placeholder-list">
+                <el-button v-for="ph in mailPlaceholders" :key="ph.key" size="small" plain
+                           :title="ph.label" @click="insertPlaceholder(ph.key)">
+                  {{ ph.label }}
+                  <span class="mono placeholder-key">{{ placeholderToken(ph.key) }}</span>
+                </el-button>
+              </div>
+            </el-form-item>
+            <el-form-item label="正文 HTML / CSS">
+              <el-input ref="templateBodyRef" v-model="templateForm.body" type="textarea"
+                        :rows="20" class="mono" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="templateSaving" @click="saveTemplate">保存模板</el-button>
+              <el-button :loading="templateSaving" @click="resetTemplate">恢复默认</el-button>
+              <span class="muted small" style="margin-left: 10px">保存后立即生效，无需重启。</span>
             </el-form-item>
           </el-form>
         </div>
@@ -720,7 +771,7 @@ const actions = [
 onMounted(reloadAll)
 
 async function reloadAll() {
-  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadRefdata(), loadSite()])
+  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadMailTemplates(), loadRefdata(), loadSite()])
 }
 
 const dxcc = ref({})
@@ -816,6 +867,91 @@ const mail = ref({ source: 'NONE' })
 const mailForm = ref({ host: '', port: '', username: '', password: '', from: '', ssl: true, testTo: '' })
 const mailSaving = ref(false)
 const mailTesting = ref(false)
+const mailTemplates = ref([])
+const mailPlaceholders = ref([])
+const templateType = ref('confirm')
+const templateForm = ref({ subject: '', body: '' })
+const templateSaving = ref(false)
+const templateBodyRef = ref(null)
+
+async function loadMailTemplates() {
+  try {
+    const r = await api.get('/admin/mail-templates')
+    mailTemplates.value = r?.templates || []
+    mailPlaceholders.value = r?.placeholders || []
+    if (!mailTemplates.value.some(t => t.type === templateType.value)) {
+      templateType.value = mailTemplates.value[0]?.type || 'confirm'
+    }
+    applyTemplate()
+  } catch (e) {
+    ElMessage.error(e?.message || '邮件模板加载失败')
+  }
+}
+
+function applyTemplate() {
+  const t = mailTemplates.value.find(x => x.type === templateType.value)
+  if (t) {
+    templateForm.value.subject = t.subject || ''
+    templateForm.value.body = t.body || ''
+  }
+}
+
+function placeholderToken(key) {
+  return '{{' + key + '}}'
+}
+
+function insertPlaceholder(key) {
+  const token = `{{${key}}}`
+  const el = templateBodyRef.value?.$el?.querySelector('textarea')
+  if (!el) {
+    templateForm.value.body += token
+    return
+  }
+  const start = el.selectionStart ?? templateForm.value.body.length
+  const end = el.selectionEnd ?? templateForm.value.body.length
+  templateForm.value.body = templateForm.value.body.slice(0, start)
+    + token + templateForm.value.body.slice(end)
+  requestAnimationFrame(() => {
+    el.focus()
+    el.setSelectionRange(start + token.length, start + token.length)
+  })
+}
+
+async function saveTemplate() {
+  templateSaving.value = true
+  try {
+    await api.put(`/admin/mail-templates/${templateType.value}`, {
+      subject: templateForm.value.subject,
+      body: templateForm.value.body
+    })
+    const t = mailTemplates.value.find(x => x.type === templateType.value)
+    if (t) {
+      t.subject = templateForm.value.subject
+      t.body = templateForm.value.body
+    }
+    ElMessage.success('邮件模板已保存并生效')
+  } catch (e) {
+    ElMessage.error(e?.message || '模板保存失败')
+  } finally {
+    templateSaving.value = false
+  }
+}
+
+async function resetTemplate() {
+  try {
+    await ElMessageBox.confirm('恢复该模板的默认主题和正文？当前自定义内容会被删除。', '恢复默认模板', { type: 'warning' })
+  } catch (e) { return }
+  templateSaving.value = true
+  try {
+    await api.post(`/admin/mail-templates/${templateType.value}/reset`)
+    await loadMailTemplates()
+    ElMessage.success('已恢复默认模板')
+  } catch (e) {
+    ElMessage.error(e?.message || '恢复失败')
+  } finally {
+    templateSaving.value = false
+  }
+}
 
 async function loadMail() {
   try {
@@ -1079,5 +1215,19 @@ function searchAudit() {
   color: #dc2626;
   font-size: 12px;
   margin-top: 8px;
+}
+
+.placeholder-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 180px;
+  overflow: auto;
+}
+.placeholder-list .el-button { margin: 0; }
+.placeholder-key {
+  margin-left: 4px;
+  opacity: .65;
+  font-size: 10px;
 }
 </style>

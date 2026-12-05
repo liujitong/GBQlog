@@ -10,6 +10,8 @@ import xyz.mlxkj.gbqlog.domain.entity.EmailCode;
 import xyz.mlxkj.gbqlog.mapper.EmailCodeMapper;
 
 import java.security.SecureRandom;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 
 @Slf4j
@@ -21,6 +23,7 @@ public class EmailService {
 
     private final EmailCodeMapper emailCodeMapper;
     private final MailService mailService;
+    private final MailTemplateService mailTemplateService;
 
     /**
      * 生成验证码并尝试发送。返回 devCode 仅用于未配置 SMTP 的开发环境
@@ -41,8 +44,10 @@ public class EmailService {
             log.warn("未配置 SMTP，验证码 {} 仅打印在日志中（{}）", code, email);
             return code;
         }
-        mailService.sendText(email, "[GBQlog] 邮箱验证码",
-                "您的验证码是：" + code + "，" + validMinutes + " 分钟内有效。如非本人操作请忽略。");
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("emailCode", code);
+        vars.put("validMinutes", String.valueOf(validMinutes));
+        mailTemplateService.send("verify", email, vars);
         return null;
     }
 

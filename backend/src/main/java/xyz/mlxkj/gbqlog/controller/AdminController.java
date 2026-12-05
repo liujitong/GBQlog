@@ -17,6 +17,7 @@ import xyz.mlxkj.gbqlog.service.AuditService;
 import xyz.mlxkj.gbqlog.service.DxccUpdateService;
 import xyz.mlxkj.gbqlog.service.LogbookService;
 import xyz.mlxkj.gbqlog.service.MailService;
+import xyz.mlxkj.gbqlog.service.MailTemplateService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.SiteSettingsService;
 import xyz.mlxkj.gbqlog.service.SpotService;
@@ -37,6 +38,7 @@ public class AdminController {
     private final StatService statService;
     private final DxccUpdateService dxccUpdateService;
     private final MailService mailService;
+    private final MailTemplateService mailTemplateService;
     private final AppSettingService settings;
     private final AuditService auditService;
     private final LogbookService logbookService;
@@ -285,13 +287,39 @@ public class AdminController {
     }
 
     /** 用当前配置发一封测试邮件，验证 SMTP 是否真的可用。 */
+    /** 邮件模板列表（含占位符清单）。 */
+    @GetMapping("/mail-templates")
+    public ApiResponse<Map<String, Object>> mailTemplates() {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("templates", mailTemplateService.list());
+        m.put("placeholders", mailTemplateService.placeholders());
+        return ApiResponse.ok(m);
+    }
+
+    /** 保存一个邮件模板。 */
+    @PutMapping("/mail-templates/{type}")
+    public ApiResponse<Void> saveMailTemplate(@PathVariable String type,
+                                              @RequestBody Map<String, String> body) {
+        mailTemplateService.save(type, body.get("subject"), body.get("body"));
+        auditService.log("MAIL_TEMPLATE_UPDATE", "app_setting", null, "邮件模板 " + type);
+        return ApiResponse.ok(null);
+    }
+
+    /** 恢复一个邮件模板的默认内容。 */
+    @PostMapping("/mail-templates/{type}/reset")
+    public ApiResponse<Void> resetMailTemplate(@PathVariable String type) {
+        mailTemplateService.reset(type);
+        auditService.log("MAIL_TEMPLATE_RESET", "app_setting", null, "邮件模板 " + type);
+        return ApiResponse.ok(null);
+    }
+
     @PostMapping("/mail-settings/test")
     public ApiResponse<Void> testMail(@RequestBody Map<String, String> body) {
         String to = body.getOrDefault("email", "").trim();
         if (to.isEmpty()) {
             throw new xyz.mlxkj.gbqlog.common.BizException(400, "请填写测试收件邮箱");
         }
-        mailService.testSend(to, SecurityUtils.requireUser());
+        mailTemplateService.sendTest(to, SecurityUtils.requireUser().username());
         return ApiResponse.ok();
     }
 

@@ -576,6 +576,7 @@ public class QsoService {
         m.put("signed", q.getSignedAt() != null);
         m.put("signedAt", q.getSignedAt());
         m.put("qslSent", nvl(q.getQslSent(), ""));
+        m.put("qslSentVia", nvl(q.getQslSentVia(), ""));
         m.put("qslSentDate", q.getQslSentDate());
         m.put("qslRcvd", nvl(q.getQslRcvd(), ""));
         m.put("qslRcvdDate", q.getQslRcvdDate());
@@ -645,12 +646,22 @@ public class QsoService {
         }
 
         LocalDateTime now = Times.now();
+        // 只有我方已登记发卡方式时，才把它沿用到收卡渠道；
+        // 否则保持旧语义：签收不碰 qsl_rcvd_via（那是"我收到对方的卡"）。
+        String sentVia = normalizeVia(q.getQslSentVia());
+        String via = hasText(sentVia) ? sentVia : normalizeVia(req.qslVia());
+        boolean changed = false;
         if (q.getSignedAt() == null) {
             q.setSignedAt(now);
+            changed = true;
+        }
+        if (hasText(sentVia) && !sentVia.equals(q.getQslRcvdVia())) {
+            q.setQslRcvdVia(sentVia);
+            changed = true;
+        }
+        if (changed) {
             qsoMapper.updateById(q);
         }
-        // 注意：这里不碰 qsl_rcvd / qsl_rcvd_date / qsl_rcvd_via，
-        // 那是"我收到对方的卡"，与"对方收到我寄出的卡"不是同一件事。
 
         // 卡片层面：只同步寄出卡（OUT）
         List<xyz.mlxkj.gbqlog.domain.entity.QslCard> cards = qslCardMapper.selectList(
@@ -672,6 +683,8 @@ public class QsoService {
             }
             if (hasText(req.qslVia())) {
                 c.setQslVia(normalizeVia(req.qslVia()));
+            } else if (hasText(q.getQslSentVia())) {
+                c.setQslVia(normalizeVia(q.getQslSentVia()));
             }
             if (hasText(req.note())) {
                 c.setNote(trimTo(req.note(), 255));
@@ -684,7 +697,13 @@ public class QsoService {
 
     /** ADIF QSL_RCVD_VIA 取值：B=bureau D=direct E=electronic M=manager */
     private static String normalizeVia(String v) {
+        if (v == null) {
+            return null;
+        }
         String s = v.trim().toUpperCase(Locale.ROOT);
+        if (s.isEmpty()) {
+            return null;
+        }
         return switch (s) {
             case "B", "BUREAU", "卡片局" -> "B";
             case "D", "DIRECT", "直邮" -> "D";
