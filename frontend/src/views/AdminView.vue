@@ -121,10 +121,12 @@
       <el-tab-pane label="数据更新" name="refdata">
         <div class="panel panel-pad">
           <h3 class="section-title">DXCC 实体</h3>
-          <el-descriptions :column="3" border size="small" style="margin-bottom: 10px">
+          <el-descriptions :column="2" border size="small" style="margin-bottom: 10px">
             <el-descriptions-item label="前缀条目">{{ dxcc.prefixCount ?? '—' }}</el-descriptions-item>
             <el-descriptions-item label="实体数">{{ dxcc.entityCount ?? '—' }}</el-descriptions-item>
-            <el-descriptions-item label="最后更新">{{ dxcc.lastUpdateAt || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="最后检查">{{ utcToLocal(dxcc.lastCheckedAt) || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="最后更新">{{ utcToLocal(dxcc.lastUpdateAt) || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="状态" :span="2">{{ dxcc.status || '—' }} {{ dxcc.message || '' }}</el-descriptions-item>
           </el-descriptions>
           <el-button type="primary" :loading="dxccChecking" @click="checkDxcc(true)">更新 DXCC</el-button>
 

@@ -152,6 +152,11 @@ public class DxccUpdateService {
         out.put("entityCount", dxccService.entityCount());
         out.put("prefixCount", dxccService.prefixCount());
         out.putAll(meta);
+        // 数据库列是 snake_case，管理页按 camelCase 读取
+        out.put("lastUpdateAt", meta.get("updated_at"));
+        out.put("lastCheckedAt", meta.get("checked_at"));
+        out.put("status", meta.get("status"));
+        out.put("message", meta.get("message"));
         return out;
     }
 
