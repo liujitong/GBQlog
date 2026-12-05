@@ -19,6 +19,7 @@ public class StatController {
 
     private final StatService statService;
     private final AppProperties props;
+    private final xyz.mlxkj.gbqlog.service.SiteSettingsService siteSettings;
 
     @GetMapping("/overview")
     public ApiResponse<Map<String, Object>> overview() {
@@ -77,7 +78,11 @@ public class StatController {
     public ApiResponse<Map<String, Object>> mapConfig(
             @RequestParam(required = false) String provider) {
         AppProperties.MapConfig m = props.getMap();
-        String configured = m.getProvider() == null ? "gaode" : m.getProvider().trim().toLowerCase();
+        String configured = String.valueOf(siteSettings.publicView().getOrDefault("mapProvider", "gaode"))
+                .trim().toLowerCase();
+        if (configured.isBlank()) {
+            configured = m.getProvider() == null ? "gaode" : m.getProvider().trim().toLowerCase();
+        }
         String selected = configured;
         // 个人设置里可临时切换底图；卫星图仍走高德同一套瓦片配置
         if (provider != null && !provider.isBlank()) {

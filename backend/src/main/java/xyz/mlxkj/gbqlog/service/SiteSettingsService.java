@@ -24,6 +24,8 @@ public class SiteSettingsService {
         m.put("title", get("title", "业余无线电通联日志"));
         m.put("subtitle", get("subtitle", "记录每一通 QSO、管理 QSL 卡片与 LoTW 确认，支持 ADIF 导入导出、地图与统计分析。"));
         m.put("brandSubtitle", get("brandSubtitle", "Amateur Radio Logbook"));
+        m.put("timezone", get("timezone", "Asia/Shanghai"));
+        m.put("mapProvider", get("mapProvider", "gaode"));
         m.put("icon", get("icon", ""));
         m.put("background", get("background", ""));
         m.put("markdown", get("markdown", ""));
@@ -44,7 +46,7 @@ public class SiteSettingsService {
 
     @Transactional
     public void save(Map<String, String> body) {
-        for (String key : new String[]{"name", "title", "subtitle", "brandSubtitle", "icon", "background", "markdown",
+        for (String key : new String[]{"name", "title", "subtitle", "brandSubtitle", "timezone", "mapProvider", "icon", "background", "markdown",
                 "qrzUrl", "spotCallsigns", "spotSources", "openTime", "filingNo", "homeStats", "autoUpdate"}) {
             if (body.containsKey(key)) {
                 settings.put(K + key, trim(body.get(key)));

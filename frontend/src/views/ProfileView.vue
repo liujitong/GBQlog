@@ -173,22 +173,6 @@
                   <el-option label="English" value="en" />
                 </el-select>
               </el-form-item>
-              <el-form-item label="时区">
-                <el-select v-model="settingForm.timezone" filterable style="width: 240px">
-                  <el-option v-for="tz in timezones" :key="tz" :label="tz" :value="tz" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="地图底图">
-            <el-select v-model="settingForm.mapProvider" style="width: 260px">
-              <el-option label="高德街道（免 key）" value="gaode" />
-              <el-option label="高德卫星（免 key）" value="gaode-satellite" />
-              <el-option label="腾讯街道（免 key）" value="tencent" />
-              <el-option label="天地图（需管理员配置 key）" value="tianditu" />
-            </el-select>
-            <p class="muted small" style="margin: 4px 0 0">
-              仅影响当前浏览器；保存后打开「地图」页生效。境内底图均来自持牌服务商。
-            </p>
-          </el-form-item>
           <el-form-item label="默认日志簿">
                 <el-select v-model="settingForm.defaultLogbookId" clearable style="width: 280px">
                   <el-option v-for="lb in app.logbooks" :key="lb.id" :label="lb.callsign || lb.name" :value="lb.id" />
@@ -238,13 +222,7 @@ const savingSetting = ref(false)
 const profileForm = reactive({ nickname: '', email: '' })
 const addressForm = reactive({ name: '', address: '', telephone: '', zipCode: '', country: '', province: '', city: '' })
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
-const settingForm = reactive({ locale: 'zh-CN', theme: 'light', timezone: 'Asia/Shanghai', defaultLogbookId: null, publicQso: true,
-  mapProvider: localStorage.getItem('gbq_map_provider') || 'gaode' })
-
-const timezones = [
-  'Asia/Shanghai', 'Asia/Taipei', 'Asia/Hong_Kong', 'Asia/Tokyo', 'Asia/Seoul',
-  'UTC', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles'
-]
+const settingForm = reactive({ locale: 'zh-CN', theme: 'light', timezone: 'Asia/Shanghai', defaultLogbookId: null, publicQso: true })
 
 const initials = computed(() => {
   const name = info.value.user?.nickname || info.value.user?.username || 'G'
@@ -386,7 +364,6 @@ async function removeToken(row) {
 async function saveSetting() {
   savingSetting.value = true
   try {
-    localStorage.setItem('gbq_map_provider', settingForm.mapProvider || 'gaode')
     await api.put('/me/settings', { ...settingForm })
     ElMessage.success('设置已保存')
     await loadProfile()
