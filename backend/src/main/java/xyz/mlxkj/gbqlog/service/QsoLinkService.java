@@ -5,9 +5,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.config.AppProperties;
+import xyz.mlxkj.gbqlog.domain.entity.AppUser;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.dto.QsoDtos;
+import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
@@ -43,6 +45,9 @@ public class QsoLinkService {
     private final AccessService accessService;
     private final QsoTokenService tokenService;
     private final MailService mailService;
+    private final MailTemplateService mailTemplateService;
+    private final SiteSettingsService siteSettings;
+    private final AppUserMapper appUserMapper;
     private final AuditService auditService;
     private final AppProperties props;
 
@@ -83,32 +88,40 @@ public class QsoLinkService {
         String confirmUrl = base + "/public/qso/" + token;
         String signUrl = base + "/public/qso/" + token + "/card";
 
-        StringBuilder body = new StringBuilder();
-        if (hasText(req.note())) {
-            body.append(req.note().trim()).append("\n\n");
-        }
-        if ("sign".equals(kind)) {
-            body.append("老朋友你好：\n Hello OM,\n\n");
-            body.append(" 你的 QSL 卡片已经寄出").append(hasText(time) ? "（通联：" : "（通联：")
-                    .append(nvl(q.getCallsign())).append(' ').append(time)
-                    .append(bandMode.isEmpty() ? "" : " " + bandMode).append("）。\n");
-            body.append(" 收到卡片后，麻烦你在下面这个页面点一下签收：\n   ").append(signUrl).append('\n');
-            body.append(" 如果还没确认过这次通联，也可以顺便确认一下：\n   ").append(confirmUrl).append('\n');
-        } else {
-            body.append("老朋友你好：\n Hello OM,\n\n");
-            body.append(" 我的日志里记录了这次通联：").append(stationCallsign).append(" ⇄ ")
-                    .append(nvl(q.getCallsign())).append(' ').append(time)
-                    .append(bandMode.isEmpty() ? "" : " " + bandMode).append('\n');
-            body.append(" 麻烦你确认一下这次通联是否真实发生：\n   ").append(confirmUrl).append('\n');
-            body.append(" 收到实寄 QSL 卡片后，也可以在这里签收：\n   ").append(signUrl).append('\n');
-        }
-        body.append("\n 两个链接各自独立，确认通联与签收卡片互不影响。\n\n 73!\n ")
-                .append(stationCallsign);
+        AppUser operator = q.getOperatorUserId() == null ? null
+                : appUserMapper.selectById(q.getOperatorUserId());
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("operatorNickname", operator == null ? stationCallsign
+                : (hasText(operator.getNickname()) ? operator.getNickname() : operator.getUsername()));
+        vars.put("operatorUsername", operator == null ? "" : nvl(operator.getUsername()));
+        vars.put("operatorCallsign", stationCallsign);
+        vars.put("stationCallsign", stationCallsign);
+        vars.put("stationName", st == null ? "" : nvl(st.getName()));
+        vars.put("stationQth", st == null ? "" : nvl(st.getQth()));
+        vars.put("stationAddress", st == null ? "" : nvl(hasText(st.getAddress()) ? st.getAddress() : st.getQth()));
+        vars.put("stationGrid", st == null ? "" : nvl(st.getGrid()));
+        vars.put("stationProvince", st == null ? "" : nvl(st.getState()));
+        vars.put("stationCountry", st == null ? "" : nvl(st.getCountry()));
+        vars.put("stationCqZone", st == null || st.getCqZone() == null ? "" : String.valueOf(st.getCqZone()));
+        vars.put("stationItuZone", st == null || st.getItuZone() == null ? "" : String.valueOf(st.getItuZone()));
+        vars.put("qsoCallsign", nvl(q.getCallsign()));
+        vars.put("qsoDate", q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString());
+        vars.put("qsoTimeUtc", time);
+        vars.put("qsoBand", nvl(q.getBand()));
+        vars.put("qsoMode", nvl(q.getMode()));
+        vars.put("qsoRstSent", nvl(q.getRstSent()));
+        vars.put("qsoRstRecv", nvl(q.getRstRecv()));
+        vars.put("qsoSatName", nvl(q.getSatName()));
+        vars.put("qsoNote", nvl(q.getRemark()));
+        vars.put("qsoExtra", hasText(q.getSatName()) ? " · 卫星 " + q.getSatName() : "");
+        vars.put("confirmUrl", confirmUrl);
+        vars.put("signUrl", signUrl);
+        vars.put("customNote", hasText(req.note())
+                ? "<div style=\"margin-top:16px;padding:12px 14px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#9a3412\">"
+                + escapeNote(req.note().trim()) + "</div>" : "");
+        vars.put("siteName", String.valueOf(siteSettings.publicView().getOrDefault("name", "GBQlog")));
 
-        mailService.sendText(to,
-                "[GBQlog] " + ("sign".equals(kind) ? "QSL 卡片签收" : "通联确认")
-                        + " - " + stationCallsign + " ⇄ " + q.getCallsign(),
-                body.toString());
+        mailTemplateService.send("sign".equals(kind) ? "sign" : "confirm", to, vars);
         auditService.log("QSO_LINK_SEND", "qso", id,
                 ("sign".equals(kind) ? "签收链接" : "确认链接") + "发送至 " + MailService.maskEmail(to));
 
@@ -117,6 +130,11 @@ public class QsoLinkService {
         out.put("kind", kind);
         out.put("to", MailService.maskEmail(to));
         return out;
+    }
+
+    private static String escapeNote(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;");
     }
 
     private Qso require(Long id, AuthUser user) {

@@ -150,7 +150,13 @@
                 <el-input v-model="signForm.callsign" class="mono" placeholder="默认你的呼号" />
               </el-form-item>
               <el-form-item label="收卡方式">
-                <el-select v-model="signForm.qslVia" placeholder="选择">
+                <template v-if="qso.qslSentVia">
+                  <el-input :model-value="viaText(qso.qslSentVia)" disabled />
+                  <div class="muted small" style="margin-top: 4px">
+                    按我方登记的发卡方式，无需选择
+                  </div>
+                </template>
+                <el-select v-else v-model="signForm.qslVia" placeholder="选择">
                   <el-option label="卡片局 (Bureau)" value="B" />
                   <el-option label="直邮 (Direct)" value="D" />
                   <el-option label="电子 (Electronic)" value="E" />
@@ -304,7 +310,10 @@ async function reload() {
     confirmForm.rstRecv = qso.value.rstSent || '59'
     confirmForm.antenna = qso.value.peerAntenna || ''
     confirmForm.cardNeed = qso.value.cardNeed || '1'
+    signForm.qslVia = qso.value.qslSentVia || signForm.qslVia
     signForm.callsign = signForm.callsign || qso.value.callsign || ''
+    signForm.qslVia = qso.value.qslSentVia || signForm.qslVia
+    signForm.qslVia = qso.value.qslSentVia || signForm.qslVia
   } catch (e) {
     // 拦截器抛出的是普通 Error（message 就是后端原文），response 里没有东西可读
     error.value = e?.message || e?.response?.data?.message || '无法读取该通联记录'

@@ -8,9 +8,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import xyz.mlxkj.gbqlog.common.BizException;
+import xyz.mlxkj.gbqlog.domain.entity.AppUser;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
+import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
@@ -67,6 +69,8 @@ public class PublicLogService {
     private final DxccNames dxccNames;
     private final QsoTokenService tokenService;
     private final EmailService emailService;
+    private final MailTemplateService mailTemplateService;
+    private final AppUserMapper appUserMapper;
     private final AuditService auditService;
 
     private final Map<String, Deque<LocalDateTime>> mailHits = new ConcurrentHashMap<>();
@@ -199,25 +203,34 @@ public class PublicLogService {
             throw new BizException(400, "本台尚未填写通信地址，请直接与操作员联系");
         }
 
-        StringBuilder body = new StringBuilder();
-        body.append("老朋友你好：\n");
-        body.append(" Hello OM,\n\n");
-        body.append(" 非常感谢你与我通联，我的通信地址如下\n");
-        body.append(" Thank you for your QSO. This is my address:\n\n");
-        body.append("   ").append(address).append(' ').append(st.getCallsign()).append("<收>\n");
-        if (hasText(st.getName())) {
-            body.append("   ").append(st.getName()).append('\n');
-        }
-        body.append('\n');
-        body.append(" 你我的通联记录：").append(nvl(q.getCallsign()))
-                .append("  ").append(q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toString().replace('T', ' '))
-                .append(" UTC  ").append(nvl(q.getBand()))
-                .append(' ').append(nvl(q.getMode())).append('\n');
-        body.append(" 如需 QSL 卡片，请来信注明你的呼号与邮寄地址。\n\n");
-        body.append(" 73!\n");
-        body.append(' ').append(st.getCallsign()).append('\n');
+        AppUser operator = st.getOwnerUserId() == null ? null
+                : appUserMapper.selectById(st.getOwnerUserId());
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("operatorNickname", operator == null ? st.getCallsign()
+                : (hasText(operator.getNickname()) ? operator.getNickname() : operator.getUsername()));
+        vars.put("operatorUsername", operator == null ? "" : nvl(operator.getUsername()));
+        vars.put("operatorCallsign", nvl(st.getCallsign()));
+        vars.put("stationCallsign", nvl(st.getCallsign()));
+        vars.put("stationName", nvl(st.getName()));
+        vars.put("stationQth", nvl(st.getQth()));
+        vars.put("stationAddress", address);
+        vars.put("stationGrid", nvl(st.getGrid()));
+        vars.put("stationProvince", nvl(st.getState()));
+        vars.put("stationCountry", nvl(st.getCountry()));
+        vars.put("stationCqZone", st.getCqZone() == null ? "" : String.valueOf(st.getCqZone()));
+        vars.put("stationItuZone", st.getItuZone() == null ? "" : String.valueOf(st.getItuZone()));
+        vars.put("qsoCallsign", nvl(q.getCallsign()));
+        vars.put("qsoDate", q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString());
+        vars.put("qsoTimeUtc", q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toString().replace('T', ' ') + " UTC");
+        vars.put("qsoBand", nvl(q.getBand()));
+        vars.put("qsoMode", nvl(q.getMode()));
+        vars.put("qsoRstSent", nvl(q.getRstSent()));
+        vars.put("qsoRstRecv", nvl(q.getRstRecv()));
+        vars.put("qsoSatName", nvl(q.getSatName()));
+        vars.put("qsoNote", nvl(q.getRemark()));
+        vars.put("qsoExtra", hasText(q.getSatName()) ? " · 卫星 " + q.getSatName() : "");
 
-        emailService.sendText(to, "我的通信地址 / My QSL address - " + st.getCallsign(), body.toString());
+        mailTemplateService.send("address", to, vars);
         auditService.log("PUBLIC_ADDRESS_MAIL", "qso", q.getId(),
                 "访客索取通信地址，已发送至 " + maskEmail(to));
 
