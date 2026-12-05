@@ -27,8 +27,10 @@ fail() { printf '[hot-update][ERROR] %s\n' "$*" >&2; exit 1; }
 wait_api() {
   local tries="${1:-40}"
   for _ in $(seq 1 "$tries"); do
-    if curl -fsS --max-time 3 "$BASE/api/meta/config" >/dev/null 2>&1; then
-      return 0
+    if command -v curl >/dev/null 2>&1; then
+      curl -fsS --max-time 3 "$BASE/api/meta/config" >/dev/null 2>&1 && return 0
+    else
+      wget -q -T 3 -O /dev/null "$BASE/api/meta/config" >/dev/null 2>&1 && return 0
     fi
     sleep 1
   done
@@ -52,7 +54,7 @@ if [ -n "$JAR" ]; then
     wait_api 60 || true
     fail "后端更新失败，已回滚"
   fi
-  log "后端更新成功：$(curl -fsS "$BASE/api/meta/config" | head -c 200)"
+  log "后端更新成功"
 fi
 
 if [ -n "$DIST" ]; then
