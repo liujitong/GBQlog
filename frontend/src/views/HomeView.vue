@@ -57,7 +57,7 @@
         <IntroFrame :html="site.markdown" />
       </section>
 
-      <section v-if="site.showPublicLogs" id="home-logs" class="logbooks">
+      <section v-if="site.showPublicLogs" id="home-logs" class="logbooks panel panel-pad">
         <div class="section-head">
           <h2>公开日志簿</h2>
           <span class="muted">无需登录即可浏览</span>
@@ -459,6 +459,9 @@ function openBook(b) {
 .section-head h2 {
   margin: 0;
   font-size: 20px;
+}
+.logbooks {
+  margin: 18px 0;
 }
 .book-grid {
   display: grid;
