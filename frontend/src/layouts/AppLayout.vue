@@ -59,9 +59,11 @@
       </el-menu>
 
       <div class="sidebar-foot" v-show="!collapsed">
-        <span>v{{ app.meta?.version || '1.0.0' }}</span>
+        <a class="author-link" href="https://github.com/liujitong" target="_blank" rel="noopener">
+          作者刘纪彤（BG2GBQ）
+        </a>
         <span class="dot"></span>
-        <span>{{ app.currentLogbook?.stationCallsign || app.currentLogbook?.callsign || 'GBQlog' }}</span>
+        <span>v{{ app.meta?.version || '1.0.0' }}</span>
       </div>
     </aside>
 
@@ -277,6 +279,13 @@ async function onUserCommand(cmd) {
   font-weight: 650;
 }
 
+.author-link {
+  color: inherit;
+  text-decoration: none;
+}
+.author-link:hover {
+  color: var(--primary);
+}
 .sidebar-foot {
   padding: 14px 18px;
   color: var(--muted);
