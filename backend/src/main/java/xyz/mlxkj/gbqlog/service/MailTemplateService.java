@@ -89,6 +89,12 @@ public class MailTemplateService {
                         + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
                         + "</div></div></div>"));
 
+        Definition signDef = DEFAULTS.get("sign");
+        String signConfirmedBody = signDef.body().replaceAll(
+                "<a href=\"\\{\\{confirmUrl}}[^>]*>.*?</a>", "");
+        DEFAULTS.put("signConfirmed", new Definition("signConfirmed", "卡片签收（通联已确认）",
+                signDef.subject(), signConfirmedBody));
+
         DEFAULTS.put("address", new Definition("address", "通信地址邮件",
                 "我的通信地址 / My QSL address - {{stationCallsign}}",
                 "<div style=\"background:#f1f5f9;padding:28px\">"
