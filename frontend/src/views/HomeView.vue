@@ -1,11 +1,11 @@
 <template>
-  <div class="home-page pub-wrap" :style="site.background ? { backgroundImage: `linear-gradient(rgba(248,250,252,.58), rgba(248,250,252,.76)), url(${site.background})`, backgroundSize: 'cover' } : null">
+  <div class="home-page pub-wrap" :style="homeStyle">
     <div class="home-wrap">
       <PublicLangBar />
 
       <header class="home-nav">
         <div class="brand">
-          <span class="brand-mark">
+          <span class="brand-mark" :class="{ 'brand-has-icon': site.icon }">
             <img v-if="site.icon" :src="site.icon" alt="" />
             <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
           </span>
@@ -37,8 +37,8 @@
           </div>
         </div>
         <div class="hero-mark">
-          <span class="mark-ring"></span>
-          <span class="mark-core mark-icon">
+          <span v-if="!site.icon" class="mark-ring"></span>
+          <span class="mark-core mark-icon" :class="{ 'mark-has-icon': site.icon }">
             <img v-if="site.icon" :src="site.icon" alt="" />
             <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
           </span>
@@ -66,11 +66,22 @@
         <el-skeleton v-if="loading" :rows="3" animated />
         <el-empty v-else-if="!books.length" description="还没有公开的日志簿" />
         <div v-else class="book-grid">
-          <div v-for="b in books" :key="b.id" class="book-card" @click="openBook(b)">
-            <div class="book-title">{{ b.name }}</div>
-            <div class="book-count">{{ b.qsoCount || 0 }} 条通联</div>
-            <div class="book-link">查看公开日志 →</div>
-          </div>
+          <article v-for="b in books" :key="b.id" class="book-card" @click="openBook(b)">
+            <div class="book-cover">
+              <span class="book-spine"></span>
+              <span class="book-cover-mark">{{ (b.callsign || b.name || 'G').slice(0, 1).toUpperCase() }}</span>
+              <span class="book-cover-badge">{{ b.qsoCount || 0 }} QSO</span>
+            </div>
+            <div class="book-body">
+              <div class="book-title">{{ b.name }}</div>
+              <div class="book-meta">
+                <span>{{ b.callsign || '公开日志簿' }}</span>
+                <span class="book-dot">·</span>
+                <span>{{ b.qsoCount || 0 }} 条通联</span>
+              </div>
+              <div class="book-link">查看公开日志 <span class="book-arrow">→</span></div>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -138,6 +149,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/api'
+import { applySiteFavicon } from '@/utils/favicon'
 import { useAuthStore } from '@/store/auth'
 import { utcToLocal } from '@/utils/format'
 import PublicLangBar from '@/components/PublicLangBar.vue'
@@ -156,6 +168,18 @@ let spotTimer = null
 onBeforeUnmount(() => { if (spotTimer) clearInterval(spotTimer) })
 const site = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,vucc', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
 const loading = ref(true)
+
+const homeStyle = computed(() => {
+  const bg = site.value.background
+  if (!bg) return {}
+  return {
+    backgroundImage: `linear-gradient(rgba(248,250,252,.22), rgba(248,250,252,.46)), url("${bg}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat',
+    backgroundAttachment: 'fixed'
+  }
+})
 
 onMounted(async () => {
   loggedIn.value = auth.isLoggedIn
@@ -249,7 +273,10 @@ function openBook(b) {
 <style scoped>
 .home-page {
   min-height: 100vh;
-  background: radial-gradient(1200px 600px at 50% -10%, #dbeafe 0%, #f8fafc 55%, #f1f5f9 100%);
+  background-color: #f1f5f9;
+  background-image: radial-gradient(1200px 600px at 50% -10%, #dbeafe 0%, #f8fafc 55%, #f1f5f9 100%);
+  background-size: cover;
+  background-position: center;
   color: #0f172a;
 }
 .home-wrap {
@@ -280,6 +307,18 @@ function openBook(b) {
   font-size: 20px;
   background: linear-gradient(145deg, #2563eb, #0ea5e9);
   box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+}
+/* 上传了 logo 就不再套一层渐变底纹，图标本身是什么背景就显示什么 */
+.brand-mark.brand-has-icon {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.brand-mark.brand-has-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 9px;
 }
 .brand b {
   display: block;
@@ -393,21 +432,76 @@ function openBook(b) {
 }
 .book-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
 }
 .book-card {
   background: #fff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 16px;
+  border-radius: 18px;
+  overflow: hidden;
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
 }
 .book-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-4px);
   border-color: #93c5fd;
-  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 18px 38px rgba(37, 99, 235, 0.16);
+}
+.book-cover {
+  position: relative;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 82% 18%, rgba(255, 255, 255, 0.28), transparent 30%),
+    linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0e7490 100%);
+}
+.book-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255,255,255,.22) 1px, transparent 1px);
+  background-size: 14px 14px;
+  opacity: .28;
+}
+.book-spine {
+  position: absolute;
+  left: 12px;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: rgba(255, 255, 255, 0.34);
+  border-radius: 0 4px 4px 0;
+}
+.book-cover-mark {
+  position: relative;
+  z-index: 1;
+  color: #fff;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, .28);
+}
+.book-cover-badge {
+  position: absolute;
+  z-index: 1;
+  right: 12px;
+  top: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #eff6ff;
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+.book-body {
+  padding: 14px 16px 15px;
 }
 .book-title {
   font-size: 16px;
@@ -415,15 +509,25 @@ function openBook(b) {
   margin-bottom: 6px;
   word-break: break-all;
 }
-.book-count {
+.book-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: #64748b;
   font-size: 12px;
   margin-bottom: 12px;
 }
+.book-dot { color: #cbd5e1; }
 .book-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   color: #2563eb;
   font-size: 12px;
+  font-weight: 600;
 }
+.book-arrow { transition: transform .18s ease; }
+.book-card:hover .book-arrow { transform: translateX(3px); }
 .home-foot {
   display: flex;
   justify-content: space-between;
@@ -508,11 +612,17 @@ function openBook(b) {
 
 .mark-icon {
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.16);
 }
-.mark-icon img {
+.mark-icon.mark-has-icon {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.mark-icon.mark-has-icon img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  border-radius: 26px;
 }
 </style>
