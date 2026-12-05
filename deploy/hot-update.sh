@@ -27,6 +27,11 @@ fail() { printf '[hot-update][ERROR] %s\n' "$*" >&2; exit 1; }
 wait_api() {
   local tries="${1:-40}"
   for _ in $(seq 1 "$tries"); do
+    # 优先在容器内自检：生产编排里后端 8080 不发布到宿主机，
+    # 宿主机 curl 打不通是正常的，不能据此判定更新失败。
+    if docker exec "$BACKEND" wget -q -T 3 -O /dev/null http://127.0.0.1:8080/api/meta/config >/dev/null 2>&1; then
+      return 0
+    fi
     if command -v curl >/dev/null 2>&1; then
       curl -fsS --max-time 3 "$BASE/api/meta/config" >/dev/null 2>&1 && return 0
     else
