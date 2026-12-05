@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">{{ t('nav.qso') }}</h2>
-        <p class="page-sub">{{ logbook ? `${logbook.stationCallsign} · ${logbook.name}` : '请先创建日志簿' }}</p>
+        <p class="page-sub">{{ logbook ? logbook.name : '请先创建日志簿' }}</p>
       </div>
       <div class="toolbar">
         <el-button :icon="Upload" @click="importVisible = true" :disabled="!canWrite">导入 ADIF / QLog</el-button>
@@ -78,11 +78,19 @@
           </template>
         </el-table-column>
         <el-table-column prop="operatorName" label="操作员" width="100" show-overflow-tooltip />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="122" fixed="right">
           <template #default="{ row }">
-            <el-button text type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button text size="small" @click="showQr(row)">二维码</el-button>
-            <el-button text type="danger" size="small" @click="remove(row)">删除</el-button>
+            <div class="row-actions">
+              <el-tooltip content="编辑" placement="top">
+                <el-button circle size="small" :icon="Edit" @click="openEdit(row)" />
+              </el-tooltip>
+              <el-tooltip content="二维码" placement="top">
+                <el-button circle size="small" :icon="Picture" @click="showQr(row)" />
+              </el-tooltip>
+              <el-tooltip content="删除" placement="top">
+                <el-button circle size="small" type="danger" plain :icon="Delete" @click="remove(row)" />
+              </el-tooltip>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -345,7 +353,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Upload, Download, Search, Refresh, UploadFilled, Document } from '@element-plus/icons-vue'
+import { Plus, Upload, Download, Search, Refresh, UploadFilled, Document, Edit, Picture, Delete } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import api, { downloadFile } from '@/api'
 import { useAppStore } from '@/store/app'
@@ -839,7 +847,15 @@ async function exportCsv() {
   margin-bottom: 14px;
 }
 .table-panel {
-  overflow: hidden;
+  overflow-x: auto;
+}
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.row-actions .el-button + .el-button {
+  margin-left: 0;
 }
 .pager {
   display: flex;
@@ -970,4 +986,23 @@ async function exportCsv() {
   box-shadow: 0 0 0 1px rgb(0 0 0 / 12%);
 }
 
+
+@media (max-width: 1000px) {
+  .page-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .page-head .toolbar,
+  .filter-panel .toolbar {
+    flex-wrap: wrap;
+    width: 100%;
+    row-gap: 8px;
+  }
+  .filter-panel .toolbar :deep(.el-input),
+  .filter-panel .toolbar :deep(.el-select),
+  .filter-panel .toolbar :deep(.el-date-editor) {
+    width: 100% !important;
+  }
+}
 </style>
