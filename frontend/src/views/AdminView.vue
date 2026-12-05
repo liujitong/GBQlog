@@ -40,6 +40,9 @@
             <el-form-item label="站点名称"><el-input v-model="siteForm.name" placeholder="GBQlog" /></el-form-item>
             <el-form-item label="首页标题"><el-input v-model="siteForm.title" /></el-form-item>
             <el-form-item label="首页标语"><el-input v-model="siteForm.subtitle" type="textarea" :rows="2" /></el-form-item>
+            <el-form-item label="品牌副标题">
+              <el-input v-model="siteForm.brandSubtitle" placeholder="如 Amateur Radio Logbook，也会显示在首页大图标下方" />
+            </el-form-item>
             <el-form-item label="站点图标">
               <div class="asset-row">
                 <el-input v-model="siteForm.icon" placeholder="图片 URL，或点右侧上传" />
@@ -48,6 +51,10 @@
                   <el-button :loading="siteUploading === 'icon'">上传</el-button>
                 </el-upload>
               </div>
+            </el-form-item>
+            <el-form-item v-if="siteForm.icon" label="图标预览">
+              <el-image :src="siteForm.icon" fit="contain" style="width: 72px; height: 72px; border-radius: 12px"
+                        :preview-src-list="[siteForm.icon]" preview-teleported />
             </el-form-item>
             <el-form-item label="首页背景图">
               <div class="asset-row">
@@ -393,7 +400,7 @@ import { utcToLocal } from '@/utils/format'
 
 const { t } = useI18n()
 
-const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
+const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', brandSubtitle:'Amateur Radio Logbook', background:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
 const homeStatKeys = ref(['uptime','qso','dxcc','vucc'])
 const siteSaving = ref(false)
 const siteUploading = ref('')

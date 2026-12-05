@@ -2,10 +2,13 @@
   <div class="layout" :class="{ collapsed }">
     <aside class="sidebar">
       <div class="brand" @click="$router.push('/dashboard')">
-        <div class="brand-mark">G</div>
+        <div class="brand-mark">
+          <img v-if="siteBrand.icon" :src="siteBrand.icon" alt="" />
+          <template v-else>{{ (siteBrand.name || 'G').slice(0, 1) }}</template>
+        </div>
         <div v-show="!collapsed" class="brand-text">
-          <strong>GBQlog</strong>
-          <span>Amateur Radio Logbook</span>
+          <strong>{{ siteBrand.name || 'GBQlog' }}</strong>
+          <span>{{ siteBrand.brandSubtitle || 'Amateur Radio Logbook' }}</span>
         </div>
       </div>
 
@@ -139,6 +142,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
 import { useAppStore } from '@/store/app'
 import { useAuthStore } from '@/store/auth'
+import api from '@/api'
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -146,6 +150,7 @@ const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
 const collapsed = ref(window.innerWidth < 1100)
+const siteBrand = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', icon: '' })
 
 const activePath = computed(() => route.path)
 const titleKeys = {
@@ -167,6 +172,7 @@ const initials = computed(() => {
 onMounted(async () => {
   try {
     await Promise.all([app.loadMeta(), app.loadLogbooks()])
+    siteBrand.value = { ...siteBrand.value, ...(await api.get('/meta/site').catch(() => ({}))) }
   } catch (e) {
     /* 错误已由拦截器提示 */
   }
@@ -225,6 +231,12 @@ async function onUserCommand(cmd) {
   cursor: pointer;
 }
 
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 11px;
+}
 .brand-mark {
   width: 36px;
   height: 36px;

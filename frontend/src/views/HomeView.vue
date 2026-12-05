@@ -7,11 +7,11 @@
         <div class="brand">
           <span class="brand-mark">
             <img v-if="site.icon" :src="site.icon" alt="" />
-            <template v-else>G</template>
+            <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
           </span>
           <div>
             <b>{{ site.name }}</b>
-            <span>Amateur Radio Logbook</span>
+            <span>{{ site.brandSubtitle || 'Amateur Radio Logbook' }}</span>
           </div>
         </div>
         <div class="nav-actions">
@@ -38,8 +38,11 @@
         </div>
         <div class="hero-mark">
           <span class="mark-ring"></span>
-          <span class="mark-core">G</span>
-          <span class="mark-caption">QSO · QSL · LoTW</span>
+          <span class="mark-core mark-icon">
+            <img v-if="site.icon" :src="site.icon" alt="" />
+            <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
+          </span>
+          <span v-if="site.brandSubtitle" class="mark-caption">{{ site.brandSubtitle }}</span>
         </div>
       </section>
 
@@ -151,7 +154,7 @@ const version = ref('')
 const spots = ref([])
 let spotTimer = null
 onBeforeUnmount(() => { if (spotTimer) clearInterval(spotTimer) })
-const site = ref({ name: 'GBQlog', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,vucc', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
+const site = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,vucc', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
 const loading = ref(true)
 
 onMounted(async () => {
@@ -501,5 +504,15 @@ function openBook(b) {
     padding: 8px 10px;
     font-size: 11px;
   }
+}
+
+.mark-icon {
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.16);
+}
+.mark-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 </style>
