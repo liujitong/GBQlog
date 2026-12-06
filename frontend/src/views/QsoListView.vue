@@ -273,8 +273,7 @@
                 :disabled="isQlogDb(importFile)" />
       <el-divider>导入时统一套用（可选）</el-divider>
       <p class="muted import-tip">
-        历史文件里的 MY_* 字段常常是空的。在这里指定后，缺失的台站地址、设备、呼号等会被自动补全；
-        文件里本来就有的值不会被覆盖。
+        选择台站、设备、呼号等默认值；文件中的值优先。
       </p>
       <div class="grid-2">
         <el-form-item label="台站地址">
