@@ -185,8 +185,9 @@ public final class LotwSigner {
             if (c.freqRxMhz() != null && c.freqRxMhz().signum() > 0) {
                 sb.append(line("FREQ_RX", mhz(c.freqRxMhz())));
             }
-            if (hasText(c.propMode())) {
-                sb.append(line("PROP_MODE", upper(c.propMode())));
+            String propMode = lotwPropMode(c);
+            if (hasText(propMode)) {
+                sb.append(line("PROP_MODE", propMode));
             }
             if (hasText(c.satName())) {
                 sb.append(line("SAT_NAME", xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(upper(c.satName()))));
@@ -304,8 +305,9 @@ public final class LotwSigner {
         if (hasText(c.mode())) {
             b.append(lotwMode(c.mode(), c.submode()));
         }
-        if (hasText(c.propMode())) {
-            b.append(upper(c.propMode()));
+        String propMode = lotwPropMode(c);
+        if (hasText(propMode)) {
+            b.append(propMode);
         }
         b.append(c.qsoTimeUtc().format(QSO_DATE));
         b.append(c.qsoTimeUtc().format(QSO_TIME)).append('Z');
@@ -355,6 +357,14 @@ public final class LotwSigner {
      * TQSL 只认固定的模式枚举，个别 ADIF 模式需要映射。
      * 与 wavelog 的 mode_map 对齐，未命中时原样返回。
      */
+    /** ARRL：填了卫星名就是卫星 QSO，PROP_MODE 必须为 SAT。 */
+    static String lotwPropMode(Contact c) {
+        if (c != null && hasText(c.propMode())) {
+            return upper(c.propMode());
+        }
+        return c != null && hasText(c.satName()) ? "SAT" : null;
+    }
+
     static String lotwMode(String mode, String submode) {
         String m = upper(mode);
         String sm = upper(submode);

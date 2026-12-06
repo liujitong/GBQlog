@@ -2,6 +2,13 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.41.6] - 2026-12-06
+
+- ADIF 导出升级到 3.1.8，统一 BAND/MODE/SUBMODE/QSL/VIA/PROP_MODE 枚举写法。
+- 中国台站 STATE 导出两字母省份代码，新增 MY_DXCC/MY_COUNTRY/MY_CQ_ZONE/MY_ITU_ZONE/MY_STATE。
+- 卫星 QSO 未填 PROP_MODE 时自动按 ARRL 要求补 SAT。
+- 导入 QSO 同样按 ADIF 枚举归一化。
+
 ## [1.41.5] - 2026-12-06
 
 - 新增/编辑 QSO 不再自动套用台站默认设备/天馈/功率；默认配置只用于 Wavelog 兼容导入。

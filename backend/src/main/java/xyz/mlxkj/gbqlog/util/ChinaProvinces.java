@@ -182,6 +182,13 @@ public final class ChinaProvinces {
             }
             return ADIF.containsValue(code) ? code : null;
         }
+        // 英文省名可能来自外部 ADIF（JIANGXI），按忽略大小写查
+        for (Map.Entry<String, String> e : ADIF.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(key)) {
+                String c = e.getValue();
+                return ("HK".equals(c) || "MO".equals(c) || "TW".equals(c)) ? null : c;
+            }
+        }
         String code = ADIF.get(key);
         if ("HK".equals(code) || "MO".equals(code) || "TW".equals(code)) {
             return null;
