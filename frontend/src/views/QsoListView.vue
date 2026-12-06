@@ -620,7 +620,15 @@ async function openEdit(row) {
     remark: data.remark || '',
     notes: data.notes || ''
   })
-  detail.value = { subdivision: data.subdivision, subdivisionEn: data.subdivisionEn }
+  detail.value = {
+      subdivision: data.subdivision,
+      subdivisionEn: data.subdivisionEn,
+      state: data.state,
+      cqz: data.cqz,
+      ituz: data.ituz,
+      lotwRcvd: data.lotwRcvd,
+      lotwSent: data.lotwSent
+    }
   editorVisible.value = true
 }
 

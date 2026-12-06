@@ -431,14 +431,20 @@ public class QsoService {
         } else {
             qso.setCountry(DxccService.canonicalEntity(info.entity()));
             qso.setCont(info.continent());
-            qso.setCqz(info.cqZone());
-            qso.setItuz(info.ituZone());
             if (qso.getLat() == null) {
                 qso.setLat(info.latitude());
             }
             if (qso.getLon() == null) {
                 qso.setLon(info.longitude());
             }
+        }
+        // CQ / ITU 区：无论文件里是否带国家，缺失时都按 DXCC 实体补齐；
+        // 中国记录随后再按省份覆盖为 TQSL 允许的组合。
+        if (qso.getCqz() == null) {
+            qso.setCqz(info.cqZone());
+        }
+        if (qso.getItuz() == null) {
+            qso.setItuz(info.ituZone());
         }
         if (qso.getDxcc() == null && info.code() != null) {
             qso.setDxcc(info.code());
@@ -486,6 +492,24 @@ public class QsoService {
             Logbook lb = logbooks.get(q.getLogbookId());
             Station st = stations.get(q.getStationId());
             AppUser op = users.get(q.getOperatorUserId());
+            Integer viewCqz = q.getCqz();
+            Integer viewItuz = q.getItuz();
+            if ((viewCqz == null || viewItuz == null) && hasText(q.getCallsign())) {
+                DxccService.DxccInfo zoneInfo = dxccService.resolve(q.getCallsign());
+                if (viewCqz == null) {
+                    viewCqz = zoneInfo.cqZone();
+                }
+                if (viewItuz == null) {
+                    viewItuz = zoneInfo.ituZone();
+                }
+            }
+            if (ChinaProvinces.isChinaFamily(q.getCountry()) && hasText(q.getState())) {
+                var zone = ChinaProvinces.chooseZone(q.getState(), viewItuz, viewCqz);
+                if (zone != null) {
+                    viewCqz = zone.cq();
+                    viewItuz = zone.itu();
+                }
+            }
             out.add(new QsoDtos.QsoView(
                     q.getId(), q.getLogbookId(), lb == null ? null : lb.getName(),
                     q.getStationId(), st == null ? null : st.getName(),
@@ -494,7 +518,7 @@ public class QsoService {
                     q.getBand(), q.getFreqMhz(), q.getMode(), q.getSubmode(), q.getQsoTimeUtc(),
                     q.getRstSent(), q.getRstRecv(), q.getTxPower(), q.getGrid(), q.getCountry(),
                     dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
-                    q.getCont(), q.getDxcc(), q.getCqz(), q.getItuz(),
+                    q.getCont(), q.getDxcc(), viewCqz, viewItuz,
                     q.getState(), q.getSubdivision(), q.getSubdivisionEn(),
                     Flags.ofEntity(q.getCountry()),
                     iso2Lower(Flags.iso2Of(q.getCountry())),

@@ -56,6 +56,7 @@ public class AdifService {
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
     private final AuditService auditService;
     private final DxccNames dxccNames;
+    private final DxccService dxccService;
 
     /**
      * 测试专用故障注入：{@code gbqlog.import.fail-after=N}（N&gt;0）时第 N 条成功后抛异常，
@@ -457,8 +458,26 @@ public class AdifService {
         append(r, "COUNTRY", dxccNames.en(q.getCountry()));
         append(r, "APP_GBQLOG_COUNTRY_ZH", dxccNames.zh(q.getCountry()));
         append(r, "CONT", q.getCont());
-        append(r, "CQZ", q.getCqz() == null ? null : q.getCqz().toString());
-        append(r, "ITUZ", q.getItuz() == null ? null : q.getItuz().toString());
+        Integer adifCqz = q.getCqz();
+        Integer adifItuz = q.getItuz();
+        if ((adifCqz == null || adifItuz == null) && q.getCallsign() != null && !q.getCallsign().isBlank()) {
+            DxccService.DxccInfo zoneInfo = dxccService.resolve(q.getCallsign());
+            if (adifCqz == null) {
+                adifCqz = zoneInfo.cqZone();
+            }
+            if (adifItuz == null) {
+                adifItuz = zoneInfo.ituZone();
+            }
+        }
+        if (xyz.mlxkj.gbqlog.util.ChinaProvinces.isChinaFamily(q.getCountry()) && q.getState() != null) {
+            var zone = xyz.mlxkj.gbqlog.util.ChinaProvinces.chooseZone(q.getState(), adifItuz, adifCqz);
+            if (zone != null) {
+                adifCqz = zone.cq();
+                adifItuz = zone.itu();
+            }
+        }
+        append(r, "CQZ", adifCqz == null ? null : adifCqz.toString());
+        append(r, "ITUZ", adifItuz == null ? null : adifItuz.toString());
         append(r, "PFX", q.getPfx());
         // 中国相关实体按 ADIF 主行政区代码导出（JX/HE…），中文省名只留在 APP_ 私有段；
         // 港澳台是独立 DXCC 实体，CN_PROVINCE 不包含它们。
