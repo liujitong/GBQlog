@@ -1,0 +1,25 @@
+# 预构建后端镜像：不在服务器上编译，直接放本地构建好的 app.jar。
+# 自动更新写入命名卷 /app/runtime/app.jar；镜像里的 /app/app.jar 只是出厂底座。
+FROM eclipse-temurin:21-jre-alpine
+LABEL org.opencontainers.image.title="gbqlog-server" \
+      org.opencontainers.image.description="GBQlog 业余无线电日志管理系统后端" \
+      org.opencontainers.image.licenses="MIT"
+
+ENV TZ=Asia/Shanghai \
+    SPRING_PROFILES_ACTIVE=prod \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75 -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai"
+
+WORKDIR /app
+COPY app.jar /app/app.jar
+COPY entrypoint.sh /usr/local/bin/gbqlog-entrypoint.sh
+RUN chmod +x /usr/local/bin/gbqlog-entrypoint.sh && \
+    addgroup -S gbqlog && adduser -S -G gbqlog gbqlog && \
+    mkdir -p /app/logs /app/uploads /app/runtime && \
+    chown -R gbqlog:gbqlog /app
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=5 \
+    CMD wget -qO- http://127.0.0.1:8080/api/meta/config >/dev/null 2>&1 || exit 1
+
+ENTRYPOINT ["/usr/local/bin/gbqlog-entrypoint.sh"]

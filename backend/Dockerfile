@@ -41,16 +41,20 @@ ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-XX:MaxRAMPercentage=75 -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai"
 
 WORKDIR /app
+# 镜像内 jar 只是“出厂底座”；实际运行版本在 /app/runtime 命名卷中，
+# 由自动更新写入。首次启动时 entrypoint 会从镜像 jar 播种。
 COPY --from=build /build/app.jar /app/app.jar
+COPY entrypoint.sh /usr/local/bin/gbqlog-entrypoint.sh
+RUN chmod +x /usr/local/bin/gbqlog-entrypoint.sh
 
-# 非 root 运行
 RUN addgroup -S gbqlog && adduser -S -G gbqlog gbqlog && \
-    mkdir -p /app/logs /app/uploads && chown -R gbqlog:gbqlog /app
-USER gbqlog
+    mkdir -p /app/logs /app/uploads /app/runtime && \
+    chown -R gbqlog:gbqlog /app
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=5 \
     CMD wget -qO- http://127.0.0.1:8080/api/meta/config >/dev/null 2>&1 || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
+# entrypoint 以 root 启动只为给卷做一次 chown，随后立刻 su 到 gbqlog 运行 Java。
+ENTRYPOINT ["/usr/local/bin/gbqlog-entrypoint.sh"]
