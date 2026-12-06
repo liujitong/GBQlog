@@ -27,6 +27,11 @@
             <el-table-column prop="grid" label="网格" width="100">
               <template #default="{ row }"><span class="mono">{{ row.grid || '—' }}</span></template>
             </el-table-column>
+            <el-table-column label="CQ / ITU" width="110">
+              <template #default="{ row }">
+                <span class="mono">{{ row.cqZone ?? '—' }} / {{ row.ituZone ?? '—' }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="经纬度" width="190">
               <template #default="{ row }">
                 <span class="mono muted">{{ fmt(row.latitude) }}, {{ fmt(row.longitude) }}</span>
@@ -253,7 +258,8 @@
         <div class="grid-2">
           <el-form-item label="省 / 州">
             <el-select v-model="stationForm.state" filterable allow-create clearable
-                       placeholder="选择中国省份，或输入其他地区" style="width: 100%">
+                       placeholder="选择中国省份，或输入其他地区" style="width: 100%"
+                       @change="applyProvinceZone">
               <el-option v-for="p in chinaProvinces" :key="p" :label="p" :value="p" />
             </el-select>
           </el-form-item>
@@ -262,6 +268,16 @@
           </el-form-item>
           <el-form-item label="POTA">
             <el-input v-model="stationForm.potaRef" class="mono" placeholder="如 CN-0954（可选）" />
+          </el-form-item>
+        </div>
+        <div class="grid-2">
+          <el-form-item label="CQ 区">
+            <el-input-number v-model="stationForm.cqZone" :min="1" :max="40" :controls="false"
+                             style="width: 100%" placeholder="如 24" />
+          </el-form-item>
+          <el-form-item label="ITU 区">
+            <el-input-number v-model="stationForm.ituZone" :min="1" :max="90" :controls="false"
+                             style="width: 100%" placeholder="如 44" />
           </el-form-item>
         </div>
         <el-divider>台站默认电台配置</el-divider>
@@ -445,6 +461,27 @@ const chinaProvinces = [
   '内蒙古自治区', '广西壮族自治区', '西藏自治区', '宁夏回族自治区', '新疆维吾尔自治区'
 ]
 
+// 中国省份 → TQSL 允许的 CQ/ITU（多分区取第一个合法值）
+const PROVINCE_ZONES = {
+  北京市: [24, 44], 天津市: [24, 44], 上海市: [24, 44], 重庆市: [24, 43],
+  河北省: [24, 44], 山西省: [24, 44], 辽宁省: [24, 44], 吉林省: [24, 33],
+  黑龙江省: [24, 33], 江苏省: [24, 44], 浙江省: [24, 44], 安徽省: [24, 44],
+  福建省: [24, 44], 江西省: [24, 44], 山东省: [24, 44], 河南省: [24, 44],
+  湖北省: [24, 43], 湖南省: [24, 43], 广东省: [24, 44], 海南省: [24, 44],
+  四川省: [24, 43], 贵州省: [24, 43], 云南省: [24, 43], 陕西省: [24, 43],
+  甘肃省: [23, 43], 青海省: [23, 43], 内蒙古自治区: [23, 33],
+  广西壮族自治区: [24, 43], 西藏自治区: [23, 42], 宁夏回族自治区: [23, 43],
+  新疆维吾尔自治区: [23, 42]
+}
+
+function applyProvinceZone() {
+  const z = PROVINCE_ZONES[stationForm.state]
+  if (z) {
+    stationForm.cqZone = z[0]
+    stationForm.ituZone = z[1]
+  }
+}
+
 const stationPage = ref(1)
 const stationPageSize = ref(10)
 const devicePage = ref(1)
@@ -487,7 +524,7 @@ const stationFullCallsign = computed(() => {
 function blankStation() {
   return {
     id: null, callsign: '', baseCallsign: '', callsignPrefix: '', callsignSuffix: '',
-    name: '', grid: '', latitude: '', longitude: '', qth: '', address: '', note: '', state: '', iota: '', potaRef: '',
+    name: '', grid: '', latitude: '', longitude: '', qth: '', address: '', note: '', state: '', cqZone: null, ituZone: null, iota: '', potaRef: '',
     defaultDeviceId: null, defaultAntenna: '', defaultPowerWatts: null
   }
 }
@@ -609,8 +646,17 @@ async function loadCallsigns() {
   }
 }
 /** 老数据只有 callsign 一列，编辑时把前后缀剥出来回填到新字段上。 */
-function splitCallsign(callsign) {
+function splitCallsign(callsign, knownBase) {
   const full = (callsign || '').trim().toUpperCase()
+  const base = (knownBase || '').trim().toUpperCase()
+  if (base && full.includes(base)) {
+    const i = full.indexOf(base)
+    return {
+      base,
+      prefix: full.substring(0, i),
+      suffix: full.substring(i + base.length)
+    }
+  }
   if (!full.includes('/')) return { base: full, prefix: '', suffix: '' }
   const i = full.indexOf('/')
   return { base: full.substring(0, i), prefix: '', suffix: full.substring(i) }
@@ -621,7 +667,7 @@ function openStation(row) {
   // 的默认设备/天馈/功率残留下来，看起来像“所有台站都被配成了同一个默认电台”。
   Object.assign(stationForm, blankStation())
   if (row) {
-    const affix = splitCallsign(row.callsign)
+    const affix = splitCallsign(row.callsign, row.baseCallsign)
     Object.assign(stationForm, {
       ...row,
       baseCallsign: row.baseCallsign || affix.base,
@@ -631,7 +677,9 @@ function openStation(row) {
       longitude: row.longitude ?? '',
       defaultDeviceId: row.defaultDeviceId ?? null,
       defaultAntenna: row.defaultAntenna || '',
-      defaultPowerWatts: row.defaultPowerWatts ?? null
+      defaultPowerWatts: row.defaultPowerWatts ?? null,
+      cqZone: row.cqZone ?? null,
+      ituZone: row.ituZone ?? null
     })
   }
   stationVisible.value = true

@@ -2,6 +2,13 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.42.3] - 2026-12-06
+
+- 台站列表显示 CQ / ITU 分区；台站编辑可手动修改。
+- 选择中国省份自动带出对应 CQ/ITU 分区。
+- 修复填写前缀后后缀被误带成 base call：显式传入 base/prefix/suffix 时不再从派生 callsign 推断后缀。
+- 编辑旧台站时按 baseCallsign 正确拆分前缀与后缀。
+
 ## [1.42.2] - 2026-12-06
 
 - LoTW 下载确认时，报告里有而本地为空的字段自动补全：COUNTRY/DXCC/GRID/CQZ/ITUZ/STATE/CNTY/IOTA/PFX/SAT_NAME/PROP_MODE。

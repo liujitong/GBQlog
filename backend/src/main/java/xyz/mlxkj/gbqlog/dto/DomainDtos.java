@@ -46,7 +46,11 @@ public final class DomainDtos {
             /** 该台站默认天线 */
             String defaultAntenna,
             /** 该台站默认功率 W */
-            java.math.BigDecimal defaultPowerWatts
+            java.math.BigDecimal defaultPowerWatts,
+            /** 台站 CQ 分区（1-40），留空按 DXCC/省份推导 */
+            Integer cqZone,
+            /** 台站 ITU 分区（1-90），留空按 DXCC/省份推导 */
+            Integer ituZone
     ) {
     }
 
