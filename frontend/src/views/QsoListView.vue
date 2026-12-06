@@ -429,9 +429,36 @@ function onSatChange(v) {
   if (v) form.propMode = form.propMode || 'SAT'
 }
 
+// 上一次自动带出的值：切换台站时只清掉这些，避免把台站 1 的默认设备
+// 带到台站 2，看起来像“所有台站都被配成同一个默认电台”
+let lastAutoDefaults = { deviceId: null, antenna: '', power: null }
+
+function clearAutoDefaults() {
+  if (form.deviceId != null && form.deviceId === lastAutoDefaults.deviceId) {
+    form.deviceId = null
+  }
+  if (form.antenna && form.antenna === lastAutoDefaults.antenna) {
+    form.antenna = ''
+  }
+  if (form.txPower !== '' && form.txPower != null
+      && lastAutoDefaults.power != null
+      && String(form.txPower) === String(lastAutoDefaults.power)) {
+    form.txPower = ''
+  }
+}
+
 function applyStationDefaults() {
+  clearAutoDefaults()
   const st = stations.value.find((x) => x.id === form.stationId)
-  if (!st) return
+  if (!st) {
+    lastAutoDefaults = { deviceId: null, antenna: '', power: null }
+    return
+  }
+  lastAutoDefaults = {
+    deviceId: st.defaultDeviceId || null,
+    antenna: st.defaultAntenna || '',
+    power: st.defaultPowerWatts == null ? null : st.defaultPowerWatts
+  }
   if (!form.deviceId && st.defaultDeviceId) form.deviceId = st.defaultDeviceId
   if (!form.antenna && st.defaultAntenna) form.antenna = st.defaultAntenna
   if ((form.txPower === '' || form.txPower == null) && st.defaultPowerWatts != null) {
@@ -570,6 +597,7 @@ function reset() {
 function openCreate() {
   Object.assign(form, blankForm())
   form.stationId = formStations.value[0]?.id ?? null
+  lastAutoDefaults = { deviceId: null, antenna: '', power: null }
   detail.value = {}
   applyStationDefaults()
   editorVisible.value = true
