@@ -124,4 +124,17 @@ public class Qso {
     private LocalDateTime createdAt;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
+
+    /**
+     * 卫星 QSO 的传播方式统一为 {@code SAT}。
+     *
+     * <p>只要填了卫星名，这次通联就是经卫星做的，{@code PROP_MODE} 必然是 SAT；
+     * 导入/手输时经常只填 {@code SAT_NAME} 不填 {@code PROP_MODE}，LoTW 会因此
+     * 把这条记录归到普通传播方式下，卫星统计也不对。这里统一兜底。</p>
+     */
+    public void normalizeSatellitePropMode() {
+        if (satName != null && !satName.isBlank()) {
+            propMode = "SAT";
+        }
+    }
 }

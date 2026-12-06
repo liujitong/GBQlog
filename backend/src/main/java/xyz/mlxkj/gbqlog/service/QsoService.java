@@ -374,6 +374,8 @@ public class QsoService {
         qso.setStx(req.stx());
         qso.setPropMode(req.propMode());
         qso.setSatName(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(req.satName()));
+        // 填了卫星名就一定是卫星通联：PROP_MODE 统一 SAT
+        qso.normalizeSatellitePropMode();
         qso.setSatMode(req.satMode());
         qso.setRig(req.rig());
         qso.setAntenna(req.antenna());
@@ -446,6 +448,15 @@ public class QsoService {
                 && ChinaProvinces.isChinaFamily(qso.getCountry())) {
             qso.setState(info.province());
         }
+        // 中国相关实体：按省份把 CQ / ITU 分区落到 QSO 上（并写入数据库），
+        // 例：黑龙江 24/33、河北 24/44；多分区省份保留已有的合法组合。
+        if (ChinaProvinces.isChinaFamily(qso.getCountry()) && hasText(qso.getState())) {
+            var zone = ChinaProvinces.chooseZone(qso.getState(), qso.getItuz(), qso.getCqz());
+            if (zone != null) {
+                qso.setCqz(zone.cq());
+                qso.setItuz(zone.itu());
+            }
+        }
         // 地区（DXCC 下一级）：中国省级行政区 / 日本呼号区；港澳台与未覆盖实体为 null。
         // 与 state 是两件事：state 继续按 ADIF 语义双写（R2），这里只写新增的两列。
         // 按呼号重新解析实体，而不是用库里已有的 dxcc：
@@ -483,7 +494,8 @@ public class QsoService {
                     q.getBand(), q.getFreqMhz(), q.getMode(), q.getSubmode(), q.getQsoTimeUtc(),
                     q.getRstSent(), q.getRstRecv(), q.getTxPower(), q.getGrid(), q.getCountry(),
                     dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
-                    q.getCont(), q.getDxcc(), q.getState(), q.getSubdivision(), q.getSubdivisionEn(),
+                    q.getCont(), q.getDxcc(), q.getCqz(), q.getItuz(),
+                    q.getState(), q.getSubdivision(), q.getSubdivisionEn(),
                     Flags.ofEntity(q.getCountry()),
                     iso2Lower(Flags.iso2Of(q.getCountry())),
                     q.getQslSent(), q.getQslRcvd(), q.getQslSentVia(),

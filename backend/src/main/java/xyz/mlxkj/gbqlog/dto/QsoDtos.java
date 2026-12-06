@@ -101,6 +101,9 @@ public final class QsoDtos {
             String countryEn,
             String cont,
             Integer dxcc,
+            /** 对方 CQ / ITU 分区（中国台站按省份自动判定） */
+            Integer cqz,
+            Integer ituz,
             /** 省级行政区（仅中国相关实体有值，如「江西省」），与 DXCC 实体无关 */
             String state,
             /** DXCC 实体之下一级地区（中国省级行政区 / 日本呼号区）；港澳台与未覆盖实体为 null */
