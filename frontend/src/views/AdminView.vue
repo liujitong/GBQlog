@@ -171,6 +171,29 @@
   opacity: .65;
   font-size: 10px;
 }
+
+.update-restart-hint {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.update-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #93c5fd;
+  border-top-color: #1d4ed8;
+  border-radius: 50%;
+  display: inline-block;
+  animation: update-spin .8s linear infinite;
+}
+@keyframes update-spin { to { transform: rotate(360deg); } }
 </style>" />
                 <p class="muted hint">
                   支持完整 HTML、CSS（&lt;style&gt;）与 JavaScript（&lt;script&gt;），不再使用 Markdown。
@@ -519,8 +542,10 @@
       <el-progress :percentage="updatePercent" :stroke-width="8" :show-text="false" style="margin-bottom: 12px" />
       <pre class="update-terminal">{{ updateLogs.join('\n') || '等待更新日志…' }}</pre>
       <div v-if="updateError" class="update-error">{{ updateError }}</div>
-      <div v-if="updateRestarting" class="muted" style="margin-top: 10px">
+      <div v-if="updateRestarting" class="update-restart-hint">
+        <span class="update-spinner"></span>
         服务正在重启，请不要关闭页面；完成后会自动刷新。
+        <span v-if="updateRestartSeconds" class="mono">已等待 {{ updateRestartSeconds }} 秒</span>
       </div>
       <template #footer>
         <el-button v-if="!updateRunning" @click="updateDialog = false">关闭</el-button>
@@ -608,6 +633,8 @@ const updatePercent = ref(0)
 const updatePhase = ref('')
 const updateLogs = ref([])
 const updateError = ref('')
+const updateRestartSeconds = ref(0)
+let restartTimer = null
 const updateRestarting = ref(false)
 let updateTimer = null
 const updateLoading = ref(false)
@@ -631,7 +658,7 @@ async function applyUpdate() {
   updateApplying.value = true
   updateError.value = ''
   try {
-    const r = await api.post('/admin/update/apply')
+    const r = await api.post('/admin/update/apply', null, { silent: true })
     if (!r.started) {
       if (r.running) {
         updateDialog.value = true
@@ -649,17 +676,54 @@ async function applyUpdate() {
     updateRunning.value = true
     pollUpdate()
   } catch (e) {
-    ElMessage.error(e.message || '更新启动失败')
+    const status = e?.response?.status || 0
+    if (!status || status >= 500) {
+      // 更新过程中后端会重启，网关短暂 502/503 是正常现象，不要弹红色报错吓人
+      updateDialog.value = true
+      updateRunning.value = true
+      updateRestarting.value = true
+      updateLogs.value = ['更新请求已发出，服务正在重启…', '通常需要 20–60 秒，请不要重复点击。']
+      updatePhase.value = '等待服务重启'
+      setTimeout(() => watchRestart(), 3000)
+      ElMessage.info('更新已开始，服务正在重启，请稍候')
+    } else {
+      ElMessage.error(e.message || '更新启动失败')
+    }
   } finally {
     updateApplying.value = false
   }
+}
+
+function watchRestart() {
+  if (restartTimer) clearInterval(restartTimer)
+  updateRestartSeconds.value = 0
+  restartTimer = setInterval(async () => {
+    updateRestartSeconds.value += 2
+    try {
+      const cfg = await api.get('/meta/config', { silent: true })
+      if (cfg?.version) {
+        clearInterval(restartTimer)
+        restartTimer = null
+        ElMessage.success('更新完成，正在刷新页面')
+        setTimeout(() => window.location.reload(), 800)
+      }
+    } catch (e) {
+      // 还在重启，继续等
+    }
+    if (updateRestartSeconds.value >= 90) {
+      clearInterval(restartTimer)
+      restartTimer = null
+      updatePhase.value = '服务重启时间较长'
+      updateLogs.value = [...updateLogs.value, '已等待 90 秒，仍未恢复；请刷新页面或稍后重试。']
+    }
+  }, 2000)
 }
 
 function pollUpdate() {
   if (updateTimer) clearInterval(updateTimer)
   updateTimer = setInterval(async () => {
     try {
-      const p = await api.get('/admin/update/progress')
+      const p = await api.get('/admin/update/progress', { silent: true })
       updatePercent.value = p.percent || 0
       updatePhase.value = p.phase || ''
       updateLogs.value = p.logs || []
@@ -675,7 +739,7 @@ function pollUpdate() {
         updateTimer = null
         setTimeout(async () => {
           try {
-            const cfg = await api.get('/meta/config')
+            const cfg = await api.get('/meta/config', { silent: true })
             if (cfg?.version && (!updateInfo.value?.current || cfg.version !== updateInfo.value.current)) {
               window.location.reload()
             }
@@ -1230,4 +1294,27 @@ function searchAudit() {
   opacity: .65;
   font-size: 10px;
 }
+
+.update-restart-hint {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.update-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #93c5fd;
+  border-top-color: #1d4ed8;
+  border-radius: 50%;
+  display: inline-block;
+  animation: update-spin .8s linear infinite;
+}
+@keyframes update-spin { to { transform: rotate(360deg); } }
 </style>
