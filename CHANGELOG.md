@@ -2,6 +2,11 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.42.2] - 2026-12-06
+
+- LoTW 下载确认时，报告里有而本地为空的字段自动补全：COUNTRY/DXCC/GRID/CQZ/ITUZ/STATE/CNTY/IOTA/PFX/SAT_NAME/PROP_MODE。
+- 只补空值，不覆盖已有记录。
+
 ## [1.42.1] - 2026-12-06
 
 - 修复 QSO 编辑页 LoTW 已确认仍显示“未确认”：详情接口只回填了地区，漏了 lotwRcvd/cqz/ituz。

@@ -689,14 +689,8 @@ public class LotwService {
                     q.setConfirmedAt(qslDate == null ? now : qslDate.atStartOfDay());
                     changed = true;
                 }
-                // 网格：本地已有就保留（本地优先）；本地缺失时用 LoTW 报告里的 GRIDSQUARE
-                if (q.getGrid() == null || q.getGrid().isBlank()) {
-                    String reportGrid = firstNonBlank(r.get("GRIDSQUARE"), r.get("GRID"));
-                    if (reportGrid != null && reportGrid.length() >= 4) {
-                        q.setGrid(reportGrid.toUpperCase(java.util.Locale.ROOT));
-                        changed = true;
-                    }
-                }
+                // LoTW 报告里带来的字段：本地为空才补，已有值一律保留
+                changed |= fillFromLotwReport(q, r);
                 // 卡片签收（qsl_rcvd / qsl_rcvd_date / qsl_rcvd_via）属于纸质卡台账，这里一概不写
                 if (changed) {
                     qsoMapper.updateById(q);
@@ -1200,6 +1194,115 @@ public class LotwService {
         }
         String s = text.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
         return "HTTP " + status + " " + (s.length() > 200 ? s.substring(0, 200) : s);
+    }
+
+    /**
+     * 用 LoTW 报告补全本地空字段；只补空，不覆盖已有值。
+     */
+    private boolean fillFromLotwReport(Qso q, Map<String, String> r) {
+        boolean changed = false;
+        String reportGrid = firstNonBlank(r.get("GRIDSQUARE"), r.get("GRID"));
+        if (blank(q.getGrid()) && reportGrid != null && reportGrid.length() >= 4) {
+            q.setGrid(reportGrid.toUpperCase(Locale.ROOT));
+            changed = true;
+        }
+        if (blank(q.getCountry())) {
+            String country = firstNonBlank(r.get("COUNTRY"));
+            if (country != null) {
+                q.setCountry(country);
+                changed = true;
+            }
+        }
+        if (q.getDxcc() == null) {
+            Integer dxcc = parseInt(firstNonBlank(r.get("DXCC")));
+            if (dxcc != null) {
+                q.setDxcc(dxcc);
+                changed = true;
+            }
+        }
+        if (blank(q.getCont())) {
+            String cont = firstNonBlank(r.get("CONT"));
+            if (cont != null) {
+                q.setCont(cont.toUpperCase(Locale.ROOT));
+                changed = true;
+            }
+        }
+        if (q.getCqz() == null) {
+            Integer cqz = parseInt(firstNonBlank(r.get("CQZ")));
+            if (cqz != null) {
+                q.setCqz(cqz);
+                changed = true;
+            }
+        }
+        if (q.getItuz() == null) {
+            Integer ituz = parseInt(firstNonBlank(r.get("ITUZ")));
+            if (ituz != null) {
+                q.setItuz(ituz);
+                changed = true;
+            }
+        }
+        if (blank(q.getState())) {
+            String state = firstNonBlank(r.get("STATE"));
+            if (state != null) {
+                String zh = xyz.mlxkj.gbqlog.util.ChinaProvinces.zhOfCode(state);
+                q.setState(zh != null ? zh : state.toUpperCase(Locale.ROOT));
+                changed = true;
+            }
+        }
+        if (blank(q.getCnty())) {
+            String cnty = firstNonBlank(r.get("CNTY"));
+            if (cnty != null) {
+                q.setCnty(cnty);
+                changed = true;
+            }
+        }
+        if (blank(q.getIota())) {
+            String iota = firstNonBlank(r.get("IOTA"));
+            if (iota != null) {
+                q.setIota(iota.toUpperCase(Locale.ROOT));
+                changed = true;
+            }
+        }
+        if (blank(q.getPfx())) {
+            String pfx = firstNonBlank(r.get("PFX"));
+            if (pfx != null) {
+                q.setPfx(pfx.toUpperCase(Locale.ROOT));
+                changed = true;
+            }
+        }
+        if (blank(q.getSatName())) {
+            String sat = firstNonBlank(r.get("SAT_NAME"));
+            if (sat != null) {
+                q.setSatName(xyz.mlxkj.gbqlog.util.AdifStandard.satName(sat));
+                changed = true;
+            }
+        }
+        if (blank(q.getPropMode())) {
+            String prop = firstNonBlank(r.get("PROP_MODE"));
+            if (prop != null) {
+                q.setPropMode(prop.toUpperCase(Locale.ROOT));
+                changed = true;
+            } else if (!blank(q.getSatName())) {
+                q.setPropMode("SAT");
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean blank(String v) {
+        return v == null || v.isBlank();
+    }
+
+    private static Integer parseInt(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(v.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static String firstNonBlank(String... values) {
