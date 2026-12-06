@@ -283,8 +283,9 @@ public class AdifService {
         if (d == null) {
             return;
         }
+        Station st = null;
         if (d.stationId() != null) {
-            Station st = stationMapper.selectById(d.stationId());
+            st = stationMapper.selectById(d.stationId());
             if (st != null) {
                 q.setStationId(st.getId());
                 // forceStation：以「调用方选的台站」为准（Wavelog 兼容接口按 station_profile_id 上传时）
@@ -312,8 +313,13 @@ public class AdifService {
                 }
             }
         }
-        if (d.deviceId() != null && q.getDeviceId() == null) {
-            q.setDeviceId(d.deviceId());
+        // 设备/天线/功率：显式传入的默认值优先，其次用台站自己的默认配置。
+        // Wavelog 兼容接口按 station_profile_id 上传时不会另传默认设备，
+        // 这里把台站默认设备带进 QSO；文件里已经写明的值不覆盖。
+        Long deviceId = d.deviceId() != null ? d.deviceId()
+                : (st == null ? null : st.getDefaultDeviceId());
+        if (deviceId != null && q.getDeviceId() == null) {
+            q.setDeviceId(deviceId);
         }
         // 显式传入的默认呼号同样只补空：文件里写明的操作呼号更可信
         if (hasText(d.stationCallsign()) && !hasText(q.getStationCallsign())) {
@@ -322,11 +328,15 @@ public class AdifService {
         if (hasText(d.operatorCallsign()) && !hasText(q.getOperatorCallsign())) {
             q.setOperatorCallsign(d.operatorCallsign().trim().toUpperCase(Locale.ROOT));
         }
-        if (hasText(d.antenna()) && q.getAntenna() == null) {
-            q.setAntenna(d.antenna().trim());
+        String antenna = hasText(d.antenna()) ? d.antenna()
+                : (st == null ? null : st.getDefaultAntenna());
+        if (hasText(antenna) && q.getAntenna() == null) {
+            q.setAntenna(antenna.trim());
         }
-        if (d.txPower() != null && q.getTxPower() == null) {
-            q.setTxPower(d.txPower());
+        java.math.BigDecimal txPower = d.txPower() != null ? d.txPower()
+                : (st == null ? null : st.getDefaultPowerWatts());
+        if (txPower != null && q.getTxPower() == null) {
+            q.setTxPower(txPower);
         }
     }
 
