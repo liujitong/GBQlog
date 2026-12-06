@@ -4,7 +4,7 @@
       <div>
         <h2 class="page-title">{{ t('nav.dashboard') }}</h2>
         <p class="page-sub" v-if="logbook">
-          {{ logbook.callsign || logbook.name }}
+          {{ logbook.name }}
           <el-tag size="small" effect="plain" class="role-tag">{{ roleText }}</el-tag>
         </p>
         <p class="page-sub" v-else>还没有可用的日志簿，先完成三步初始化</p>

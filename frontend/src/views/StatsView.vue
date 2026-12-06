@@ -31,7 +31,7 @@
           v-for="lb in logbooks"
           :key="lb.id"
           :value="lb.id"
-          :label="lb.callsign ? `${lb.name}（${lb.callsign}）` : lb.name"
+          :label="lb.name"
         />
       </el-select>
       <span v-if="scope === 'logbook' && !logbooks.length" class="muted scope-empty">
@@ -223,8 +223,7 @@ const isEmpty = computed(() => {
 const scopeSummary = computed(() => {
   if (scope.value === 'all') return `全局 · 跨 ${stats.value.logbookCount ?? 0} 本日志簿汇总`
   if (!scopeLogbook.value) return '按日志簿 · 尚未选择'
-  const call = scopeLogbook.value.callsign || scopeLogbook.value.stationCallsign
-  return `按日志簿 · ${scopeLogbook.value.name}${call ? `（${call}）` : ''}`
+  return `按日志簿 · ${scopeLogbook.value.name}`
 })
 
 const scopeTag = computed(() => (scope.value === 'all' ? '全局' : '单本日志簿'))

@@ -89,7 +89,7 @@
           >
             <template #prefix><el-icon><Notebook /></el-icon></template>
             <el-option v-for="lb in app.logbooks" :key="lb.id" :value="lb.id"
-                       :label="lb.callsign || lb.name" />
+                       :label="lb.name" />
           </el-select>
 
           <el-dropdown trigger="click" @command="onLang">
