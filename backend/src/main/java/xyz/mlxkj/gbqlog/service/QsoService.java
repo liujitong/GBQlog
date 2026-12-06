@@ -438,31 +438,12 @@ public class QsoService {
                 qso.setLon(info.longitude());
             }
         }
-        // CQ / ITU 区：无论文件里是否带国家，缺失时都按 DXCC 实体补齐；
-        // 中国记录随后再按省份覆盖为 TQSL 允许的组合。
-        if (qso.getCqz() == null) {
-            qso.setCqz(info.cqZone());
-        }
-        if (qso.getItuz() == null) {
-            qso.setItuz(info.ituZone());
-        }
         if (qso.getDxcc() == null && info.code() != null) {
             qso.setDxcc(info.code());
         }
-        // 省份只对中国相关实体有意义，避免把外国台站错标成中国省份
-        if (!hasText(qso.getState()) && info.province() != null
-                && ChinaProvinces.isChinaFamily(qso.getCountry())) {
-            qso.setState(info.province());
-        }
-        // 中国相关实体：按省份把 CQ / ITU 分区落到 QSO 上（并写入数据库），
-        // 例：黑龙江 24/33、河北 24/44；多分区省份保留已有的合法组合。
-        if (ChinaProvinces.isChinaFamily(qso.getCountry()) && hasText(qso.getState())) {
-            var zone = ChinaProvinces.chooseZone(qso.getState(), qso.getItuz(), qso.getCqz());
-            if (zone != null) {
-                qso.setCqz(zone.cq());
-                qso.setItuz(zone.itu());
-            }
-        }
+        // 省份 / CQ / ITU 不再按呼号自动写入数据库：呼号只能推测省份，
+        // 并不等于 LoTW 确认值。等 ADIF/LoTW 明确提供后再落库；
+        // 展示层会给出带“推测”标记的临时值。
         // 地区（DXCC 下一级）：中国省级行政区 / 日本呼号区；港澳台与未覆盖实体为 null。
         // 与 state 是两件事：state 继续按 ADIF 语义双写（R2），这里只写新增的两列。
         // 按呼号重新解析实体，而不是用库里已有的 dxcc：
@@ -492,9 +473,25 @@ public class QsoService {
             Logbook lb = logbooks.get(q.getLogbookId());
             Station st = stations.get(q.getStationId());
             AppUser op = users.get(q.getOperatorUserId());
+            // 展示用临时值：数据库没有 LoTW/ADIF 确认的分区时，按呼号/省份推算，
+            // 并通过 zoneInferred 标记出来，前端会显示“推测”。
             Integer viewCqz = q.getCqz();
             Integer viewItuz = q.getItuz();
-            if ((viewCqz == null || viewItuz == null) && hasText(q.getCallsign())) {
+            boolean zoneInferred = viewCqz == null || viewItuz == null;
+            String viewState = q.getState();
+            String derivedProvince = ChinaProvinces.isChinaFamily(q.getCountry())
+                    ? ChinaProvinces.of(q.getCallsign()) : null;
+            boolean lotwConfirmed = "Y".equalsIgnoreCase(q.getLotwRcvd())
+                    || "LOTW".equalsIgnoreCase(q.getConfirmSource());
+            // 老数据里 state/cqz/ituz 可能是按呼号自动写入的；未获 LoTW 确认时，
+            // 只要值与呼号推导一致，展示时仍标记为“推测”。
+            boolean stateInferred = !hasText(viewState)
+                    || (ChinaProvinces.isChinaFamily(q.getCountry()) && !lotwConfirmed
+                        && derivedProvince != null && derivedProvince.equals(viewState));
+            if (!hasText(viewState)) {
+                viewState = derivedProvince;
+            }
+            if (zoneInferred && hasText(q.getCallsign())) {
                 DxccService.DxccInfo zoneInfo = dxccService.resolve(q.getCallsign());
                 if (viewCqz == null) {
                     viewCqz = zoneInfo.cqZone();
@@ -503,9 +500,13 @@ public class QsoService {
                     viewItuz = zoneInfo.ituZone();
                 }
             }
-            if (ChinaProvinces.isChinaFamily(q.getCountry()) && hasText(q.getState())) {
-                var zone = ChinaProvinces.chooseZone(q.getState(), viewItuz, viewCqz);
+            if (ChinaProvinces.isChinaFamily(q.getCountry()) && hasText(viewState)) {
+                var zone = ChinaProvinces.chooseZone(viewState, viewItuz, viewCqz);
                 if (zone != null) {
+                    if (!lotwConfirmed && q.getCqz() != null && q.getItuz() != null
+                            && zone.cq() == q.getCqz() && zone.itu() == q.getItuz()) {
+                        zoneInferred = true;
+                    }
                     viewCqz = zone.cq();
                     viewItuz = zone.itu();
                 }
@@ -519,7 +520,8 @@ public class QsoService {
                     q.getRstSent(), q.getRstRecv(), q.getTxPower(), q.getGrid(), q.getCountry(),
                     dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
                     q.getCont(), q.getDxcc(), viewCqz, viewItuz,
-                    q.getState(), q.getSubdivision(), q.getSubdivisionEn(),
+                    stateInferred, zoneInferred,
+                    viewState, q.getSubdivision(), q.getSubdivisionEn(),
                     Flags.ofEntity(q.getCountry()),
                     iso2Lower(Flags.iso2Of(q.getCountry())),
                     q.getQslSent(), q.getQslRcvd(), q.getQslSentVia(),
