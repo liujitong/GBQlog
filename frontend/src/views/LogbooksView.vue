@@ -4,8 +4,7 @@
       <div>
         <h2 class="page-title">{{ t('nav.logbooks') }}</h2>
         <p class="page-sub">
-          日志簿是<strong>执照呼号</strong>的管理单位，一个呼号一本；台站（地址 + /5、/P 等操作呼号）
-          都挂在这本簿下面，新增台站不会拆出新簿。
+          日志簿按<strong>执照呼号</strong>建立，一个呼号一本。新增台站或呼号前后缀请到「台站与资源」配置。
         </p>
       </div>
       <div class="toolbar">
@@ -66,7 +65,7 @@
 
       <div v-if="!loading && !list.length" class="panel empty-state" style="grid-column: 1 / -1">
         <h3>还没有日志簿</h3>
-        <p>请先到「台站与资源 - 呼号」配置执照呼号，再到「台站」建一个台站，日志簿会自动出现。</p>
+        <p>请先到「台站与资源 → 呼号」添加呼号，再到「台站」新建台站。</p>
         <el-button type="primary" :icon="Plus" @click="$router.push('/resources')">去配置呼号</el-button>
       </div>
     </div>
@@ -75,7 +74,7 @@
     <el-dialog v-model="editorVisible" :title="form.id ? '编辑日志簿' : '新建日志簿'" width="560px" destroy-on-close>
       <el-form :model="form" label-width="92px">
         <el-alert v-if="!form.id" type="info" :closable="false" show-icon style="margin-bottom: 12px"
-          title="日志簿按执照呼号建立，一个呼号一本；新增台站或 /5、/P 后缀请到「台站与资源」里加，不会拆出新簿。" />
+          title="日志簿按执照呼号建立，一个呼号一本。新增台站或呼号前后缀请到「台站与资源」配置。" />
         <el-form-item label="名称" required>
           <el-input v-model="form.name" maxlength="64" show-word-limit placeholder="N0CALL 主日志" />
         </el-form-item>
@@ -87,8 +86,7 @@
         </el-form-item>
         <el-form-item v-if="form.visibility === 'PUBLIC'">
           <span class="muted" style="font-size: 12px; line-height: 1.6">
-            公开页只展示呼号、时间、波段、模式、RST、网格与确认状态，
-            <b>不会</b>展示备注、邮箱、地址、精确经纬度。
+            公开页展示呼号、时间、波段、模式、RST、网格与确认状态。
           </span>
         </el-form-item>
       </el-form>

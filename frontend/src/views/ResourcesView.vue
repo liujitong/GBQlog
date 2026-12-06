@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">{{ t('nav.resources') }}</h2>
-        <p class="page-sub">维护台站、电台设备、常用频率与呼号绑定。日志簿按<strong>执照呼号</strong>自动建一本；在异地操作时的前后缀（如 /5、/P）请在台站上配置。</p>
+        <p class="page-sub">维护台站、电台设备、常用频率与呼号绑定。呼号前后缀请在台站上配置。</p>
       </div>
     </div>
 
@@ -17,7 +17,7 @@
             <el-button :icon="Refresh" @click="loadStations">刷新</el-button>
             <el-button type="primary" :icon="Plus" @click="openStation()">新建台站</el-button>
           </div>
-          <el-table :data="stations" v-loading="loadingStation" style="width: 100%">
+          <el-table :data="pagedStations" v-loading="loadingStation" style="width: 100%">
             <el-table-column label="使用呼号" width="160">
               <template #default="{ row }">
                 <span class="mono strong">{{ row.callsign }}</span>
@@ -43,6 +43,11 @@
               </template>
             </el-table-column>
           </el-table>
+          <div v-if="stations.length" class="res-pager">
+            <el-pagination v-model:current-page="stationPage" v-model:page-size="stationPageSize"
+                           :total="stations.length" :page-sizes="[10, 20, 50, 100]"
+                           layout="total, sizes, prev, pager, next" small />
+          </div>
         </div>
       </el-tab-pane>
 
@@ -55,7 +60,7 @@
             <el-button :icon="Refresh" @click="loadDevices">刷新</el-button>
             <el-button type="primary" :icon="Plus" @click="openDevice()">新增设备</el-button>
           </div>
-          <el-table :data="devices" v-loading="loadingDevice" style="width: 100%">
+          <el-table :data="pagedDevices" v-loading="loadingDevice" style="width: 100%">
             <el-table-column prop="dno" label="编号" width="110">
               <template #default="{ row }"><span class="mono">{{ row.dno }}</span></template>
             </el-table-column>
@@ -72,6 +77,11 @@
               </template>
             </el-table-column>
           </el-table>
+          <div v-if="devices.length" class="res-pager">
+            <el-pagination v-model:current-page="devicePage" v-model:page-size="devicePageSize"
+                           :total="devices.length" :page-sizes="[10, 20, 50, 100]"
+                           layout="total, sizes, prev, pager, next" small />
+          </div>
         </div>
       </el-tab-pane>
 
@@ -84,7 +94,7 @@
             <el-button :icon="Refresh" @click="loadPresets">刷新</el-button>
             <el-button type="primary" :icon="Plus" @click="openPreset()">新增预设</el-button>
           </div>
-          <el-table :data="presets" v-loading="loadingPreset" style="width: 100%">
+          <el-table :data="pagedPresets" v-loading="loadingPreset" style="width: 100%">
             <el-table-column prop="name" label="名称" min-width="160" />
             <el-table-column label="发射频率" width="140">
               <template #default="{ row }"><span class="mono">{{ fmtFreq(row.freqTx) }}</span></template>
@@ -101,6 +111,11 @@
               </template>
             </el-table-column>
           </el-table>
+          <div v-if="presets.length" class="res-pager">
+            <el-pagination v-model:current-page="presetPage" v-model:page-size="presetPageSize"
+                           :total="presets.length" :page-sizes="[10, 20, 50, 100]"
+                           layout="total, sizes, prev, pager, next" small />
+          </div>
         </div>
       </el-tab-pane>
 
@@ -109,7 +124,7 @@
         <div class="cs-grid">
           <div class="panel panel-pad">
             <h3 class="chart-title">{{ auth.isAdmin ? '已配置呼号' : '我的呼号' }}</h3>
-            <el-table :data="callsigns" v-loading="loadingCallsign" size="small" style="width: 100%">
+            <el-table :data="pagedCallsigns" v-loading="loadingCallsign" size="small" style="width: 100%">
               <el-table-column label="呼号" width="130">
                 <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
               </el-table-column>
@@ -125,14 +140,18 @@
                 </template>
               </el-table-column>
             </el-table>
+            <div v-if="callsigns.length" class="res-pager">
+              <el-pagination v-model:current-page="callsignPage" v-model:page-size="callsignPageSize"
+                             :total="callsigns.length" :page-sizes="[10, 20, 50, 100]"
+                             layout="total, sizes, prev, pager, next" small />
+            </div>
 
             <div v-if="auth.isAdmin" class="apply-box">
               <el-input v-model="applyCallsign" placeholder="输入执照呼号，如 N0CALL" class="mono" @keyup.enter="doApply" />
               <el-button type="primary" :loading="applying" @click="doApply">添加呼号</el-button>
             </div>
             <p class="muted tip">
-              系统管理员就是这个呼号的所有者，需要先在这里配置好才能建台站。
-              异地操作的前后缀（如 /5、/P）请在台站上配置，日志簿按呼号本体自动建一本。
+              先添加呼号，再新建台站。呼号前后缀请在台站上配置。
             </p>
           </div>
 
@@ -144,7 +163,7 @@
               <li><code class="mono">N0CALL/P</code> —— 便携台；<code class="mono">/M</code> 移动台</li>
             </ul>
             <p class="muted tip">
-              前后缀只影响记录中使用的本台呼号，不会拆出新的日志簿。
+              前缀、后缀在台站里填写。
             </p>
           </div>
         </div>
@@ -152,12 +171,12 @@
       <el-tab-pane label="卡片图片" name="qslImages">
         <div class="panel panel-pad">
           <div class="toolbar" style="margin-bottom: 12px">
-            <span class="count-hint">统一管理 QSL 卡面图片，发卡时按编号选择</span>
+            <span class="count-hint">管理 QSL 卡面图片；发卡时按编号选择</span>
             <div class="spacer"></div>
             <el-button @click="loadQslImages">刷新</el-button>
             <el-button type="primary" @click="openQslImage()">新增图片</el-button>
           </div>
-          <el-table :data="qslImages" size="small" style="width: 100%">
+          <el-table :data="pagedQslImages" size="small" style="width: 100%">
             <el-table-column label="预览" width="120">
               <template #default="{ row }">
                 <el-image v-if="row.imageUrl" :src="row.imageUrl" fit="cover"
@@ -176,6 +195,11 @@
               </template>
             </el-table-column>
           </el-table>
+          <div v-if="qslImages.length" class="res-pager">
+            <el-pagination v-model:current-page="qslImagePage" v-model:page-size="qslImagePageSize"
+                           :total="qslImages.length" :page-sizes="[10, 20, 50, 100]"
+                           layout="total, sizes, prev, pager, next" small />
+          </div>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -224,7 +248,7 @@
           </el-form-item>
         </div>
         <el-form-item label="详细地址">
-          <el-input v-model="stationForm.address" placeholder="用于 QSL 卡片回邮地址" />
+          <el-input v-model="stationForm.address" placeholder="QSL 回邮地址" />
         </el-form-item>
         <div class="grid-2">
           <el-form-item label="省 / 州">
@@ -258,7 +282,7 @@
             <el-input v-model="stationForm.defaultAntenna" placeholder="如 DP 20m / Yagi" />
           </el-form-item>
         </div>
-        <el-divider>呼号前后缀（异地操作时用）</el-divider>
+        <el-divider>呼号前后缀</el-divider>
         <div class="grid-2">
           <el-form-item label="前缀">
             <el-input v-model="stationForm.callsignPrefix" class="mono" placeholder="留空表示不加，如 5" />
@@ -421,6 +445,28 @@ const chinaProvinces = [
   '内蒙古自治区', '广西壮族自治区', '西藏自治区', '宁夏回族自治区', '新疆维吾尔自治区'
 ]
 
+const stationPage = ref(1)
+const stationPageSize = ref(10)
+const devicePage = ref(1)
+const devicePageSize = ref(10)
+const presetPage = ref(1)
+const presetPageSize = ref(10)
+const callsignPage = ref(1)
+const callsignPageSize = ref(10)
+const qslImagePage = ref(1)
+const qslImagePageSize = ref(10)
+
+function pageRows(list, page, size) {
+  const start = (page - 1) * size
+  return list.slice(start, start + size)
+}
+
+const pagedStations = computed(() => pageRows(stations.value, stationPage.value, stationPageSize.value))
+const pagedDevices = computed(() => pageRows(devices.value, devicePage.value, devicePageSize.value))
+const pagedPresets = computed(() => pageRows(presets.value, presetPage.value, presetPageSize.value))
+const pagedCallsigns = computed(() => pageRows(callsigns.value, callsignPage.value, callsignPageSize.value))
+const pagedQslImages = computed(() => pageRows(qslImages.value, qslImagePage.value, qslImagePageSize.value))
+
 const stationForm = reactive(blankStation())
 const deviceForm = reactive(blankDevice())
 const presetForm = reactive(blankPreset())
@@ -477,6 +523,7 @@ const qslImageSaving = ref(false)
 const qslImageForm = reactive({ id: null, code: '', name: '', imageUrl: '', note: '' })
 
 async function loadQslImages() {
+  qslImagePage.value = 1
   qslImages.value = await api.get('/qsl-images').catch(() => [])
 }
 
@@ -526,6 +573,7 @@ async function removeQslImage(row) {
 }
 
 async function loadStations() {
+  stationPage.value = 1
   loadingStation.value = true
   try {
     stations.value = await api.get('/stations')
@@ -534,6 +582,7 @@ async function loadStations() {
   }
 }
 async function loadDevices() {
+  devicePage.value = 1
   loadingDevice.value = true
   try {
     devices.value = await api.get('/devices')
@@ -542,6 +591,7 @@ async function loadDevices() {
   }
 }
 async function loadPresets() {
+  presetPage.value = 1
   loadingPreset.value = true
   try {
     presets.value = await api.get('/frequency-presets')
@@ -550,6 +600,7 @@ async function loadPresets() {
   }
 }
 async function loadCallsigns() {
+  callsignPage.value = 1
   loadingCallsign.value = true
   try {
     callsigns.value = await api.get('/callsigns')
@@ -828,6 +879,21 @@ async function doTransfer() {
   .cs-grid,
   .grid-2 {
     grid-template-columns: 1fr;
+  }
+}
+
+.res-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  overflow-x: auto;
+}
+@media (max-width: 768px) {
+  .res-pager {
+    justify-content: center;
+  }
+  .res-pager .el-pagination__sizes {
+    display: none;
   }
 }
 </style>
