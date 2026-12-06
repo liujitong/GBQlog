@@ -694,6 +694,19 @@ async function applyUpdate() {
   }
 }
 
+function beginRestartWait() {
+  if (updateTimer) {
+    clearInterval(updateTimer)
+    updateTimer = null
+  }
+  updateRestarting.value = true
+  updateRunning.value = false
+  if (!updatePhase.value || updatePhase.value === 'idle') {
+    updatePhase.value = '服务正在重启'
+  }
+  if (!restartTimer) watchRestart()
+}
+
 function watchRestart() {
   if (restartTimer) clearInterval(restartTimer)
   updateRestartSeconds.value = 0
@@ -702,10 +715,27 @@ function watchRestart() {
     try {
       const cfg = await api.get('/meta/config', { silent: true })
       if (cfg?.version) {
-        clearInterval(restartTimer)
-        restartTimer = null
-        ElMessage.success('更新完成，正在刷新页面')
-        setTimeout(() => window.location.reload(), 800)
+        const current = updateInfo.value?.current
+        if (!current || cfg.version !== current) {
+          clearInterval(restartTimer)
+          restartTimer = null
+          updateRestarting.value = false
+          updateRunning.value = false
+          ElMessage.success('服务已更新，正在刷新页面')
+          setTimeout(() => window.location.reload(), 800)
+          return
+        }
+        // 服务恢复了但还是旧版本：可能是更新失败，也可能是旧进程还没退出，先多等一会儿
+        if (updateRestartSeconds.value >= 10) {
+          clearInterval(restartTimer)
+          restartTimer = null
+          updateRestarting.value = false
+          updateRunning.value = false
+          updatePhase.value = '服务已恢复，但版本未变化'
+          updateLogs.value = [...updateLogs.value, '版本未变化，请刷新页面后重新点击更新。']
+          ElMessage.warning('服务已恢复，但版本未变化，请刷新后重试')
+          return
+        }
       }
     } catch (e) {
       // 还在重启，继续等
@@ -729,28 +759,23 @@ function pollUpdate() {
       updateLogs.value = p.logs || []
       updateRunning.value = !!p.running
       updateError.value = p.error || ''
+      // 新进程的进度状态是 idle/0%；如果界面已经在等重启，直接转入恢复探测
+      if (!p.running && !p.error && updateRestarting.value && p.percent === 0) {
+        beginRestartWait()
+        return
+      }
       if (!p.running && p.error) {
         clearInterval(updateTimer)
         updateTimer = null
       }
       if (!p.running && !p.error && p.percent >= 100) {
-        updateRestarting.value = true
-        clearInterval(updateTimer)
-        updateTimer = null
-        setTimeout(async () => {
-          try {
-            const cfg = await api.get('/meta/config', { silent: true })
-            if (cfg?.version && (!updateInfo.value?.current || cfg.version !== updateInfo.value.current)) {
-              window.location.reload()
-            }
-          } catch (e) { /* 重启中 */ }
-          setTimeout(() => window.location.reload(), 15000)
-        }, 5000)
+        updatePhase.value = '更新完成，等待服务重启'
+        beginRestartWait()
       }
     } catch (e) {
-      // 后端重启时请求会失败，标记为重启中，稍后刷新
-      if (updateRunning.value) {
-        updateRestarting.value = true
+      // 后端重启时请求会失败：停止轮询，改由 watchRestart 探测服务恢复后刷新
+      if (updateRunning.value || updateRestarting.value) {
+        beginRestartWait()
       }
     }
   }, 1000)
