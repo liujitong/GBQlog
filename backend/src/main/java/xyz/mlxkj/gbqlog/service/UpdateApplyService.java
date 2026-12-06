@@ -200,9 +200,9 @@ public class UpdateApplyService {
             if (!Files.isDirectory(web)) {
                 throw new IllegalStateException("共享前端目录不存在：" + web);
             }
+            ensureWritable(web);
             addLog("正在替换前端文件…", 82);
-            clear(web);
-            copyTree(distDir, web);
+            replaceTree(distDir, web);
             addLog("前端文件已替换", 88);
             log.info("前端文件已写入 {}", web);
 
@@ -257,12 +257,82 @@ public class UpdateApplyService {
         }
     }
 
-    private void clear(Path dir) throws Exception {
+    /**
+     * 共享目录必须对当前进程可写，否则会在替换到一半时抛 AccessDeniedException
+     * （线上就是这么炸的：卷里的文件是 root:root，而后端以 uid 100 运行）。
+     *
+     * <p>提前探测并给出可直接执行的修复命令，比让用户看一串 Java 堆栈强。</p>
+     */
+    private void ensureWritable(Path dir) throws Exception {
+        if (!Files.isDirectory(dir)) {
+            throw new IllegalStateException("共享前端目录不存在：" + dir);
+        }
+        Path probe = dir.resolve(".gbqlog-write-probe");
+        try {
+            Files.writeString(probe, "ok");
+            Files.deleteIfExists(probe);
+        } catch (java.nio.file.AccessDeniedException e) {
+            throw new IllegalStateException("共享前端目录不可写（" + dir + "）。"
+                    + "通常是卷内文件属主是 root，而后端以 uid 100 运行；"
+                    + "在宿主机执行 docker exec -u root gbqlog-backend chown -R 100:101 /srv/gbqlog-web 后重试。");
+        }
+    }
+
+    /**
+     * 用「先落地、再清理」的方式替换前端目录，避免出现「旧文件已删、新文件没写完」
+     * 导致站点直接 404 的窗口。
+     */
+    private void replaceTree(Path from, Path to) throws Exception {
+        Path staging = to.resolve(".gbqlog-staging");
+        deleteRecursively(staging);
+        Files.createDirectories(staging);
+        copyTree(from, staging);
+
+        // 逐个覆盖到正式目录，全部成功后才清理旧文件
+        try (var walk = Files.walk(staging)) {
+            for (Path src : walk.filter(Files::isRegularFile).toList()) {
+                Path dst = to.resolve(staging.relativize(src).toString());
+                try {
+                    Files.createDirectories(dst.getParent());
+                    Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception e) {
+                    throw new IllegalStateException("写入前端文件失败：" + dst.getFileName()
+                            + "（" + e.getClass().getSimpleName() + ": " + e.getMessage() + "）");
+                }
+            }
+        }
+
+        // 删掉新版本里已不存在的旧文件（空目录一并清掉）
+        try (var walk = Files.walk(to)) {
+            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
+                if (p.equals(to) || p.startsWith(staging)) {
+                    continue;
+                }
+                try {
+                    if (Files.isDirectory(p)) {
+                        try (var children = Files.list(p)) {
+                            if (children.findAny().isEmpty()) {
+                                Files.deleteIfExists(p);
+                            }
+                        }
+                    } else if (!Files.exists(from.resolve(to.relativize(p).toString()))) {
+                        Files.deleteIfExists(p);
+                    }
+                } catch (Exception ignore) {
+                    // 清理失败不影响站点：多留一个旧文件而已
+                }
+            }
+        }
+        deleteRecursively(staging);
+    }
+
+    private void deleteRecursively(Path dir) throws Exception {
+        if (!Files.exists(dir)) {
+            return;
+        }
         try (var walk = Files.walk(dir)) {
             walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-                if (!p.equals(dir)) {
-                    try { Files.deleteIfExists(p); } catch (Exception ignore) { }
-                }
+                try { Files.deleteIfExists(p); } catch (Exception ignore) { }
             });
         }
     }

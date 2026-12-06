@@ -240,7 +240,7 @@
             <el-input v-model="stationForm.potaRef" class="mono" placeholder="如 CN-0954（可选）" />
           </el-form-item>
         </div>
-        <el-divider>该台站默认电台配置（新增 QSO 选此台站时自动带出）</el-divider>
+        <el-divider>台站默认电台配置</el-divider>
         <div class="grid-2">
           <el-form-item label="默认设备">
             <el-select v-model="stationForm.defaultDeviceId" clearable filterable
