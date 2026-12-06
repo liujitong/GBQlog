@@ -69,7 +69,7 @@ api.interceptors.response.use(
     if (body && typeof body.code === 'number') {
       if (body.code !== 200) {
         const err = new Error(body.message || '请求失败')
-        if (!onPublicPage()) {
+        if (!onPublicPage() && !response.config?.silent) {
           ElMessage.error(err.message)
           err._notified = true
         }
@@ -116,7 +116,7 @@ api.interceptors.response.use(
         location.href = '/login'
       }
     }
-    if (!publicPage) {
+    if (!publicPage && !config?.silent) {
       const message = response?.data?.message || error.message || '网络异常'
       ElMessage.error(message)
       error._notified = true

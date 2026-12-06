@@ -566,6 +566,9 @@ function splitCallsign(callsign) {
 }
 
 function openStation(row) {
+  // 先重置表单：接口对 null 字段可能直接不返回，直接合并会把上一个台站
+  // 的默认设备/天馈/功率残留下来，看起来像“所有台站都被配成了同一个默认电台”。
+  Object.assign(stationForm, blankStation())
   if (row) {
     const affix = splitCallsign(row.callsign)
     Object.assign(stationForm, {
@@ -574,10 +577,11 @@ function openStation(row) {
       callsignPrefix: row.callsignPrefix || affix.prefix,
       callsignSuffix: row.callsignSuffix || affix.suffix,
       latitude: row.latitude ?? '',
-      longitude: row.longitude ?? ''
+      longitude: row.longitude ?? '',
+      defaultDeviceId: row.defaultDeviceId ?? null,
+      defaultAntenna: row.defaultAntenna || '',
+      defaultPowerWatts: row.defaultPowerWatts ?? null
     })
-  } else {
-    Object.assign(stationForm, blankStation())
   }
   stationVisible.value = true
 }
