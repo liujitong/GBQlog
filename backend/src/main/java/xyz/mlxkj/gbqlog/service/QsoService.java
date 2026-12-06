@@ -332,10 +332,10 @@ public class QsoService {
 
     private void applyRequest(Qso qso, QsoDtos.QsoRequest req) {
         qso.setCallsign(req.callsign().trim().toUpperCase(Locale.ROOT));
-        qso.setMode(req.mode().trim().toUpperCase(Locale.ROOT));
-        qso.setSubmode(req.submode());
+        qso.setMode(xyz.mlxkj.gbqlog.util.AdifStandard.mode(req.mode()));
+        qso.setSubmode(xyz.mlxkj.gbqlog.util.AdifStandard.submode(req.submode()));
         qso.setQsoTimeUtc(req.qsoTimeUtc());
-        qso.setBand(lower(req.band()));
+        qso.setBand(xyz.mlxkj.gbqlog.util.AdifStandard.band(req.band()));
         qso.setFreqMhz(req.freqMhz());
         qso.setFreqRxMhz(req.freqRxMhz());
         qso.setRstSent(req.rstSent());
@@ -361,22 +361,22 @@ public class QsoService {
         qso.setSotaRef(upper(req.sotaRef()));
         qso.setPotaRef(upper(req.potaRef()));
         qso.setWwffRef(upper(req.wwffRef()));
-        qso.setQslSent(nvl(req.qslSent(), "N"));
-        qso.setQslRcvd(nvl(req.qslRcvd(), "N"));
-        qso.setQslSentVia(req.qslSentVia());
-        qso.setQslRcvdVia(req.qslRcvdVia());
-        qso.setLotwSent(nvl(req.lotwSent(), "N"));
-        qso.setLotwRcvd(nvl(req.lotwRcvd(), "N"));
-        qso.setEqslSent(nvl(req.eqslSent(), "N"));
-        qso.setEqslRcvd(nvl(req.eqslRcvd(), "N"));
+        qso.setQslSent(xyz.mlxkj.gbqlog.util.AdifStandard.qslStatus(req.qslSent(), "N"));
+        qso.setQslRcvd(xyz.mlxkj.gbqlog.util.AdifStandard.qslStatus(req.qslRcvd(), "N"));
+        qso.setQslSentVia(xyz.mlxkj.gbqlog.util.AdifStandard.via(req.qslSentVia()));
+        qso.setQslRcvdVia(xyz.mlxkj.gbqlog.util.AdifStandard.via(req.qslRcvdVia()));
+        qso.setLotwSent(xyz.mlxkj.gbqlog.util.AdifStandard.qslStatus(req.lotwSent(), "N"));
+        qso.setLotwRcvd(xyz.mlxkj.gbqlog.util.AdifStandard.qslStatus(req.lotwRcvd(), "N"));
+        qso.setEqslSent(xyz.mlxkj.gbqlog.util.AdifStandard.qslStatus(req.eqslSent(), "N"));
+        qso.setEqslRcvd(xyz.mlxkj.gbqlog.util.AdifStandard.qslStatus(req.eqslRcvd(), "N"));
         qso.setContestId(req.contestId());
         qso.setSrx(req.srx());
         qso.setStx(req.stx());
-        qso.setPropMode(req.propMode());
-        qso.setSatName(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(req.satName()));
+        qso.setSatName(xyz.mlxkj.gbqlog.util.AdifStandard.satName(req.satName()));
+        qso.setPropMode(xyz.mlxkj.gbqlog.util.AdifStandard.propMode(req.propMode(), qso.getSatName()));
         // 填了卫星名就一定是卫星通联：PROP_MODE 统一 SAT
         qso.normalizeSatellitePropMode();
-        qso.setSatMode(req.satMode());
+        qso.setSatMode(xyz.mlxkj.gbqlog.util.AdifStandard.submode(req.satMode()));
         qso.setRig(req.rig());
         qso.setAntenna(req.antenna());
         qso.setPeerAntenna(req.peerAntenna());

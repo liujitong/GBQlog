@@ -165,7 +165,7 @@ class SubdivisionIntegrationTest {
         assertTrue(exported.contains("<APP_GBQLOG_SUBDIVISION:"), "ADIF 导出应带 APP_GBQLOG_SUBDIVISION");
         assertTrue(exported.contains("江西省"), "字段值是中文地区名");
         assertTrue(exported.contains("关东"), "日本记录的字段值是呼号区名");
-        assertTrue(exported.contains("<STATE:7>JIANGXI"), "STATE 仍按原值导出（不写地区）");
+        assertTrue(exported.contains("<STATE:2>JX"), "中国记录的 STATE 按 ADIF 省份代码导出");
         assertFalse(exported.contains("<STATE:3>关东"), "绝不能把地区写进 STATE");
     }
 
