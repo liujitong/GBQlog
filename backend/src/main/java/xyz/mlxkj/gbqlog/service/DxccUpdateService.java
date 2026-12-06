@@ -44,6 +44,7 @@ public class DxccUpdateService {
     private final RestClient client;
     private final String sourceUrl;
     private final boolean enabled;
+    private final java.util.concurrent.atomic.AtomicBoolean running = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     public DxccUpdateService(DxccService dxccService,
                              JdbcTemplate jdbc,
@@ -82,6 +83,19 @@ public class DxccUpdateService {
      * @return 结果摘要，可直接返回给管理页
      */
     public Map<String, Object> update(boolean force) {
+        // 定时任务和手动“立即更新”可能同时触发；两个 DELETE+全量 INSERT 并发会触发
+        // 死锁/回滚失败，所以同一时间只允许一个 DXCC 导入。
+        if (!running.compareAndSet(false, true)) {
+            return status("BUSY", "DXCC 正在更新，请稍后刷新");
+        }
+        try {
+            return doUpdate(force);
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private Map<String, Object> doUpdate(boolean force) {
         Map<String, Object> meta = readMeta();
         String etag = force ? null : (String) meta.get("etag");
         String lastModified = force ? null : (String) meta.get("last_modified");
@@ -126,12 +140,19 @@ public class DxccUpdateService {
         int prefixes;
         try {
             prefixes = dxccService.importCty(new ByteArrayInputStream(body));
-        } catch (Exception e) {
-            String msg = "解析 cty.dat 失败（保留原有数据）：" + e.getMessage();
-            log.error(msg, e);
-            writeMeta(meta, etag, lastModified, meta.get("entity_count"), meta.get("prefix_count"),
-                    "FAILED", msg, false);
-            return status("FAILED", msg);
+        } catch (Exception first) {
+            // 并发/连接瞬断导致的 rollback 失败，换一个新连接重试一次；
+            // 解析文件本身有问题时第二次仍会失败，不会破坏旧数据。
+            log.warn("DXCC 首次导入失败，准备重试一次：{}", first.getMessage());
+            try {
+                prefixes = dxccService.importCty(new ByteArrayInputStream(body));
+            } catch (Exception e) {
+                String msg = "解析 cty.dat 失败（保留原有数据）：" + rootCauseMessage(e);
+                log.error(msg, e);
+                writeMeta(meta, etag, lastModified, meta.get("entity_count"), meta.get("prefix_count"),
+                        "FAILED", msg, false);
+                return status("FAILED", msg);
+            }
         }
         long entities = dxccService.entityCount();
         writeMeta(meta,
@@ -165,6 +186,15 @@ public class DxccUpdateService {
         out.put("status", status);
         out.put("message", message);
         return out;
+    }
+
+    private static String rootCauseMessage(Throwable e) {
+        Throwable cur = e;
+        while (cur.getCause() != null && cur.getCause() != cur) {
+            cur = cur.getCause();
+        }
+        String msg = cur.getMessage();
+        return msg == null ? cur.getClass().getSimpleName() : msg;
     }
 
     private Map<String, Object> readMeta() {
