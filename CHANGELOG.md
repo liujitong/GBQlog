@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.43.0] - 2026-12-06
+
+- 内置自动更新持久化修复：后端运行 jar 移入命名卷 `gbqlog-app-runtime`（`/app/runtime/app.jar`），镜像内 jar 仅作首启播种；`docker compose up -d`、重建容器、重启均不会退回旧版本。
+- entrypoint 首次启动自动播种运行卷，并在 root 启动时把卷交给 gbqlog 用户。
+- 新增 `deploy/migrate-app-runtime.sh`，用于已有部署把容器可写层中已更新的 jar 迁移进运行卷。
+- `UpdateApplyService` 写入 `/app/runtime/app.jar` 并记录版本标记；旧 compose 未挂卷时自动回退 `/app/app.jar`。
+- 更新部署运维 / 软件更新文档。
+
 ## [1.42.3] - 2026-12-06
 
 - 台站列表显示 CQ / ITU 分区；台站编辑可手动修改。

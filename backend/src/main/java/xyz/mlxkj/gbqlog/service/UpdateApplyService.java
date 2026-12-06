@@ -42,7 +42,7 @@ public class UpdateApplyService {
     @Value("${gbqlog.update.web-dir:/srv/gbqlog-web}")
     private String webDir;
 
-    @Value("${gbqlog.update.jar-path:/app/app.jar}")
+    @Value("${gbqlog.update.jar-path:/app/runtime/app.jar}")
     private String jarPath;
 
     @Value("${gbqlog.update.enabled:true}")
@@ -207,12 +207,16 @@ public class UpdateApplyService {
             log.info("前端文件已写入 {}", web);
 
             addLog("正在备份并替换后端 jar…", 92);
-            Path target = Path.of(jarPath);
+            Path target = effectiveJarPath();
+            ensureWritable(target.getParent());
             Path backup = target.resolveSibling("app.jar.bak");
             if (Files.isRegularFile(target)) {
                 Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
             }
             Files.copy(jar, target, StandardCopyOption.REPLACE_EXISTING);
+            // 运行版本标记：排障时可确认卷里的实际版本
+            Files.writeString(target.resolveSibling("version"), latest + "\n",
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
             reboot = true;
             addLog("后端 jar 已替换，准备重启服务", 100);
             writeLog("更新到 " + latest + "，准备重启");
@@ -234,6 +238,25 @@ public class UpdateApplyService {
                 running.set(false);
             }
         }
+    }
+
+    /**
+     * 实际写入的 jar 路径。新部署是命名卷 {@code /app/runtime/app.jar}；
+     * 老 compose 还没挂卷时回退到 {@code /app/app.jar}，保证升级前还能更新，
+     * 迁移完卷后再切到新路径。
+     */
+    private Path effectiveJarPath() {
+        Path preferred = Path.of(jarPath);
+        if (Files.isDirectory(preferred.getParent())) {
+            return preferred;
+        }
+        Path legacy = Path.of("/app/app.jar");
+        if (Files.isDirectory(legacy.getParent())) {
+            log.warn("运行目录 {} 不存在，回退到旧路径 {}；请迁移 app-runtime 卷",
+                    preferred.getParent(), legacy);
+            return legacy;
+        }
+        return preferred;
     }
 
     private void download(String url, Path target) throws Exception {
