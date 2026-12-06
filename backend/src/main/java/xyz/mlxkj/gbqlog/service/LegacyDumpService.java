@@ -389,6 +389,8 @@ public class LegacyDumpService {
                 q.setLon(BigDecimal.valueOf(ll[1]).setScale(6, java.math.RoundingMode.HALF_UP));
             }
             q.setSatName(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(satName));
+            // 老库只记卫星名、不记传播方式：这里统一补成 SAT
+            q.normalizeSatellitePropMode();
             q.setQslSent(qslSent(clean(r[14])));
             q.setQslRcvd(qslRcvd(clean(r[15])));
             String remark = clean(r[16]);

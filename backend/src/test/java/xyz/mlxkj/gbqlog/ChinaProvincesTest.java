@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import xyz.mlxkj.gbqlog.util.ChinaProvinces;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ChinaProvincesTest {
 
@@ -14,7 +15,9 @@ class ChinaProvincesTest {
         assertEquals("HE", ChinaProvinces.adifCode("河北省"));
         assertEquals("HE", ChinaProvinces.adifCode("Hebei"));
         assertEquals("BJ", ChinaProvinces.adifCode("北京"));
-        assertEquals("HK", ChinaProvinces.adifCode("中国香港"));
+        assertNull(ChinaProvinces.adifCode("中国香港"));
+        assertNull(ChinaProvinces.adifCode("中国澳门"));
+        assertNull(ChinaProvinces.adifCode("中国台湾"));
         assertEquals(24, ChinaProvinces.chinaCqZone());
         assertEquals(44, ChinaProvinces.chinaItuZone());
     }

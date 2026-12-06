@@ -204,6 +204,8 @@ public class AdifService {
                 q.setStx(r.get("STX"));
                 q.setPropMode(upper(r.get("PROP_MODE")));
                 q.setSatName(xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(upper(r.get("SAT_NAME"))));
+                // 填了卫星名就一定是卫星通联：PROP_MODE 统一 SAT
+                q.normalizeSatellitePropMode();
                 q.setSatMode(upper(r.get("SAT_MODE")));
                 q.setRig(first(r.get("MY_RIG"), r.get("RIG")));
                 // ADIF：MY_ANTENNA = 本台天线，ANTENNA = 对方天线，两者不可混用
@@ -436,7 +438,16 @@ public class AdifService {
         append(r, "CQZ", q.getCqz() == null ? null : q.getCqz().toString());
         append(r, "ITUZ", q.getItuz() == null ? null : q.getItuz().toString());
         append(r, "PFX", q.getPfx());
-        append(r, "STATE", q.getState());
+        // 中国相关实体按 ADIF 主行政区代码导出（JX/HE…），中文省名只留在 APP_ 私有段；
+        // 港澳台是独立 DXCC 实体，CN_PROVINCE 不包含它们。
+        String adifState = q.getState();
+        if (xyz.mlxkj.gbqlog.util.ChinaProvinces.isChinaFamily(q.getCountry())) {
+            String code = xyz.mlxkj.gbqlog.util.ChinaProvinces.adifCode(adifState);
+            if (code != null) {
+                adifState = code;
+            }
+        }
+        append(r, "STATE", adifState);
         // 地区：ADIF 无标准字段，走 APP_ 私有段（第三方解析器会忽略），
         // 绝不能写进 STATE —— 那会让 LoTW/Wavelog 收到非法的州/省值。
         append(r, "APP_GBQLOG_SUBDIVISION", q.getSubdivision());

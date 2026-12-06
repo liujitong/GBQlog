@@ -109,6 +109,10 @@
         <span class="muted">{{ t('qso.subdivision') }}</span>
         <b>{{ subdivisionText(detail) || '—' }}</b>
       </div>
+      <div class="subdivision-line">
+        <span class="muted">CQ / ITU 区</span>
+        <b>{{ detail.cqz ?? '—' }} / {{ detail.ituz ?? '—' }}</b>
+      </div>
       <div v-if="form.id" class="subdivision-line">
         <span class="muted">状态</span>
         <span>
@@ -140,7 +144,7 @@
           </el-form-item>
           <el-form-item label="台站（本台）" prop="stationId">
             <el-select v-model="form.stationId" filterable clearable style="width: 100%"
-                       placeholder="本次使用的台站" @change="applyStationDefaults">
+                       placeholder="本次使用的台站">
               <el-option v-for="s in formStations" :key="s.id"
                          :label="`${s.name}${s.callsign ? ' · ' + s.callsign : ''}`" :value="s.id" />
             </el-select>
@@ -429,43 +433,6 @@ function onSatChange(v) {
   if (v) form.propMode = form.propMode || 'SAT'
 }
 
-// 上一次自动带出的值：切换台站时只清掉这些，避免把台站 1 的默认设备
-// 带到台站 2，看起来像“所有台站都被配成同一个默认电台”
-let lastAutoDefaults = { deviceId: null, antenna: '', power: null }
-
-function clearAutoDefaults() {
-  if (form.deviceId != null && form.deviceId === lastAutoDefaults.deviceId) {
-    form.deviceId = null
-  }
-  if (form.antenna && form.antenna === lastAutoDefaults.antenna) {
-    form.antenna = ''
-  }
-  if (form.txPower !== '' && form.txPower != null
-      && lastAutoDefaults.power != null
-      && String(form.txPower) === String(lastAutoDefaults.power)) {
-    form.txPower = ''
-  }
-}
-
-function applyStationDefaults() {
-  clearAutoDefaults()
-  const st = stations.value.find((x) => x.id === form.stationId)
-  if (!st) {
-    lastAutoDefaults = { deviceId: null, antenna: '', power: null }
-    return
-  }
-  lastAutoDefaults = {
-    deviceId: st.defaultDeviceId || null,
-    antenna: st.defaultAntenna || '',
-    power: st.defaultPowerWatts == null ? null : st.defaultPowerWatts
-  }
-  if (!form.deviceId && st.defaultDeviceId) form.deviceId = st.defaultDeviceId
-  if (!form.antenna && st.defaultAntenna) form.antenna = st.defaultAntenna
-  if ((form.txPower === '' || form.txPower == null) && st.defaultPowerWatts != null) {
-    form.txPower = String(st.defaultPowerWatts)
-  }
-}
-
 function blankForm() {
   return {
     id: null, stationId: null, callsign: '', qsoTime: nowLocalInput(), mode: 'SSB', band: '', freqMhz: '',
@@ -597,9 +564,7 @@ function reset() {
 function openCreate() {
   Object.assign(form, blankForm())
   form.stationId = formStations.value[0]?.id ?? null
-  lastAutoDefaults = { deviceId: null, antenna: '', power: null }
   detail.value = {}
-  applyStationDefaults()
   editorVisible.value = true
 }
 

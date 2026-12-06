@@ -175,9 +175,18 @@ public final class ChinaProvinces {
         String key = province.trim();
         if (key.matches("[A-Za-z]{2}")) {
             String code = key.toUpperCase(Locale.ROOT);
+            // ADIF 3.1.8 的 CN_PROVINCE（DXCC 318）只列中国大陆 31 个省级行政区；
+            // 港澳台是独立 DXCC 实体，不能写进 CN_PROVINCE。
+            if ("HK".equals(code) || "MO".equals(code) || "TW".equals(code)) {
+                return null;
+            }
             return ADIF.containsValue(code) ? code : null;
         }
-        return ADIF.get(key);
+        String code = ADIF.get(key);
+        if ("HK".equals(code) || "MO".equals(code) || "TW".equals(code)) {
+            return null;
+        }
+        return code;
     }
 
     /** TQSL config.xml 里 CN_PROVINCE 的 zonemap：ITU 区在前，CQ 区在后。 */
@@ -218,6 +227,25 @@ public final class ChinaProvinces {
         ZONES.put("XZ", List.of(new Zone(42, 23), new Zone(43, 23)));
         ZONES.put("YN", List.of(new Zone(43, 24)));
         ZONES.put("ZJ", List.of(new Zone(44, 24)));
+    }
+
+    /** ADIF 省份代码 → 中文省名；港澳台或未知代码返回 null。 */
+    public static String zhOfCode(String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        String c = code.trim().toUpperCase(Locale.ROOT);
+        if ("HK".equals(c) || "MO".equals(c) || "TW".equals(c)) {
+            return null;
+        }
+        for (Map.Entry<String, String> e : ADIF.entrySet()) {
+            if (c.equals(e.getValue()) && e.getKey().endsWith("省")
+                    || c.equals(e.getValue()) && e.getKey().endsWith("市")
+                    || c.equals(e.getValue()) && e.getKey().endsWith("自治区")) {
+                return e.getKey();
+            }
+        }
+        return null;
     }
 
     /** 中国（DXCC 318）默认 CQ / ITU 分区（cty.dat China 记录为 24/44）。 */
