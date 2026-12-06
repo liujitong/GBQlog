@@ -4,7 +4,7 @@
       <div>
         <h2 class="page-title">{{ t('nav.qsl') }}</h2>
         <p class="page-sub">
-          {{ logbook ? (logbook.callsign || logbook.name) : '请先创建日志簿' }} ·
+          {{ logbook ? logbook.name : '请先创建日志簿' }} ·
           管理 QSL 卡片的收发、签收与邮寄信息
         </p>
       </div>

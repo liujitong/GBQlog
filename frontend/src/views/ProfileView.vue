@@ -175,7 +175,7 @@
               </el-form-item>
           <el-form-item label="默认日志簿">
                 <el-select v-model="settingForm.defaultLogbookId" clearable style="width: 280px">
-                  <el-option v-for="lb in app.logbooks" :key="lb.id" :label="lb.callsign || lb.name" :value="lb.id" />
+                  <el-option v-for="lb in app.logbooks" :key="lb.id" :label="lb.name" :value="lb.id" />
                 </el-select>
               </el-form-item>
               <el-form-item label="公开 QSO 链接">
