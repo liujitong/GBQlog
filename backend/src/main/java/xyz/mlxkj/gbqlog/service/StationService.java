@@ -188,8 +188,8 @@ public class StationService {
         DxccService.DxccInfo info = dxccService.resolve(affix.full());
         station.setCountry(info.entity());
         station.setDxcc(info.code());
-        station.setCqZone(info.cqZone());
-        station.setItuZone(info.ituZone());
+        station.setCqZone(req.cqZone() != null ? req.cqZone() : info.cqZone());
+        station.setItuZone(req.ituZone() != null ? req.ituZone() : info.ituZone());
         // 中国台站按呼号分区号/后缀判定省级行政区，ADIF STATE 与 LoTW 签名串都要用
         if (!hasText(station.getState()) && info.province() != null) {
             station.setState(info.province());
@@ -216,7 +216,13 @@ public class StationService {
     private static Callsigns.Affix split(DomainDtos.StationRequest req) {
         String full = Texts.upper(req.callsign());
         String base = Texts.hasText(req.baseCallsign()) ? Texts.upper(req.baseCallsign()) : Texts.baseCallsign(full);
-        String suffix = Texts.hasText(req.callsignSuffix()) ? req.callsignSuffix() : Texts.suffixOf(full);
+        // 新版表单会显式传 baseCallsign/prefix/suffix：此时空后缀就是“不加后缀”，
+        // 不能再从派生的 callsign 里剥，否则 VR2/BG2GBQ 会被误当成 /BG2GBQ 后缀。
+        boolean explicit = Texts.hasText(req.baseCallsign())
+                || Texts.hasText(req.callsignPrefix())
+                || Texts.hasText(req.callsignSuffix());
+        String suffix = Texts.hasText(req.callsignSuffix()) ? req.callsignSuffix()
+                : (explicit ? null : Texts.suffixOf(full));
         return new Callsigns.Affix(base,
                 Texts.normalizePrefix(req.callsignPrefix()),
                 Texts.normalizeSuffix(suffix));
