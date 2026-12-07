@@ -113,7 +113,7 @@ scope 取值按 Wavelog 口径解析：`*` / `wavelog:rw` / `xxx:write` / `write
 | `GET /api/setup/checks` | 免认证 | 环境自检：`{version, database, schemaVersion, userCount, initialized, publicBaseUrl, timezone, diskFreeMb, checks[]}`；`checks[]` 每项 `{key, label, ok, blocking, detail}`，只有数据库连不上是 `blocking=true` |
 | `POST /api/setup/operators` | `SYSTEM_ADMIN` | `{operators:[{username, password, nickname?, encrypted}]}`。批量创建 `role=USER` 操作员，逐条校验；返回 `{created, failures[]}`，单条失败不影响其余 |
 | `POST /api/setup/import-sql` | `SYSTEM_ADMIN` | `multipart/form-data` 字段 `file`：整段执行上传的 SQL（独立连接 `allowMultiQueries=true`）。仅支持 MySQL。自动识别两种格式：含 `SET @admin` 的「仅数据」脚本原样执行；带 `CREATE TABLE` 的完整 mysqldump 会清洗为 10 张业务表的 INSERT 并重建归属。脚本含 `USE`/`DELIMITER`/建库/授权语句会被拒绝，上限 64MB。返回 `{bytes, millis, message, format, statements, qsoCount}` |
-| `POST /api/setup/import-legacy` | `SYSTEM_ADMIN` | **1.15.0 新增**：老版本 hamlogbook 的 `mysqldump`。`multipart/form-data`：`file`（必填）+ `callsign`（本台呼号，须已登记在当前管理员名下）+ `suffixStations`（可选，逗号分隔的老台站 id，默认 `1,16` 记成 `/5`）。一个事务内清空并重建台站/日志簿/通联/卡片/设备/频率预设/地址，返回 `{format:"legacy-hamlogbook", stations, logbooks, qsoCount, devices, frequencyPresets, qslCards, cardExchange, message}` |
+| `POST /api/setup/import-legacy` | `SYSTEM_ADMIN` | **1.15.0 新增**：老版本 hamlogbook 的 `mysqldump`。`multipart/form-data`：`file`（必填）+ `callsign`（本台呼号，须已登记在当前管理员名下）+ `suffixStations`（可选，逗号分隔的老台站 id，默认 `1,16` 记成 `/5`）。一个事务内清空并重建台站/日志簿/通联/卡片/设备/地址，返回 `{format:"legacy-hamlogbook", stations, logbooks, qsoCount, devices, qslCards, cardExchange, message}` |
 
 ## 4. 账号与个人中心
 
@@ -191,7 +191,6 @@ Content-Type: application/json
 | `PUT` | `/api/stations/{id}` | 更新 |
 | `DELETE` | `/api/stations/{id}` | 删除（下方有日志簿时拒绝） |
 | `GET`/`POST`/`PUT`/`DELETE` | `/api/devices[/{id}]` | 设备台账 `{dno, name, serialNo, deviceType, antenna, note}` |
-| `GET`/`POST`/`PUT`/`DELETE` | `/api/frequency-presets[/{id}]` | 频率预设 `{name, freqTx, freqRx, mode, note}` |
 
 > 建台时 `callsign` 必须已在 `callsign` 表中登记（1.9.0 起无审批，管理员登记即生效）；
 > `N0CALL/5` 会自动回退匹配呼号本体 `N0CALL`。

@@ -65,7 +65,7 @@ public class SetupService {
     /** 允许从完整 mysqldump 里取数据的业务表；app_user / flyway / 审计等一律不导入。 */
     private static final Set<String> IMPORT_TABLES = Set.of(
             "callsign", "station", "logbook", "logbook_operator", "qso",
-            "qsl_card", "card_exchange", "device", "frequency_preset", "user_address");
+            "qsl_card", "card_exchange", "device", "user_address");
 
     private static final Pattern INSERT_HEAD = Pattern.compile(
             "(?is)^INSERT\\s+INTO\\s+`?([A-Za-z0-9_]+)`?\\s*[\\(VALUES]");
@@ -85,7 +85,6 @@ public class SetupService {
             DELETE FROM logbook_operator;
             DELETE FROM logbook;
             DELETE FROM device;
-            DELETE FROM frequency_preset;
             DELETE FROM station;
             DELETE FROM callsign;
             DELETE FROM user_address;
@@ -104,7 +103,6 @@ public class SetupService {
             INSERT INTO logbook_operator (logbook_id, user_id, role, created_at)
               SELECT id, @admin, 'OWNER', NOW() FROM logbook;
             UPDATE device SET owner_user_id = @admin;
-            UPDATE frequency_preset SET owner_user_id = @admin;
             SET @addr_name := (SELECT name FROM user_address ORDER BY user_id LIMIT 1);
             SET @addr_line := (SELECT address FROM user_address ORDER BY user_id LIMIT 1);
             SET @addr_tel := (SELECT telephone FROM user_address ORDER BY user_id LIMIT 1);

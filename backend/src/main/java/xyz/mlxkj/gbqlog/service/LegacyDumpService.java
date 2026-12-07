@@ -10,7 +10,6 @@ import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.domain.entity.Callsign;
 import xyz.mlxkj.gbqlog.domain.entity.CardExchange;
 import xyz.mlxkj.gbqlog.domain.entity.Device;
-import xyz.mlxkj.gbqlog.domain.entity.FrequencyPreset;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.QslCard;
@@ -19,7 +18,6 @@ import xyz.mlxkj.gbqlog.domain.entity.UserAddress;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.CardExchangeMapper;
 import xyz.mlxkj.gbqlog.mapper.DeviceMapper;
-import xyz.mlxkj.gbqlog.mapper.FrequencyPresetMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
@@ -57,9 +55,9 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>一个老台站 → 一个台站 + 一本日志簿（沿用「一台站一本」）；</li>
  *   <li>{@code log} → {@code qso}：本台呼号取导入时指定的呼号，频率字段允许是数字、
- *       频率预设名或卫星名；时间按北京时间 −8h 转 UTC；</li>
+ *       频率文本或卫星名；时间按北京时间 −8h 转 UTC；</li>
  *   <li>{@code confirm} → 通联确认；{@code mail}/{@code qsl} → 寄出卡与卡片图片；
- *       {@code card} → 卡片往来账；{@code device}/{@code freq} → 设备与频率预设；
+ *       {@code card} → 卡片往来账；{@code device} → 设备；{@code freq} 只用于补 QSO 频率；
  *       {@code addr} → 管理员通信地址。</li>
  * </ul>
  *
@@ -95,7 +93,6 @@ public class LegacyDumpService {
     private final StationMapper stationMapper;
     private final LogbookMapper logbookMapper;
     private final DeviceMapper deviceMapper;
-    private final FrequencyPresetMapper frequencyPresetMapper;
     private final QsoMapper qsoMapper;
     private final QslCardMapper qslCardMapper;
     private final QslImageMapper qslImageMapper;
@@ -237,7 +234,7 @@ public class LegacyDumpService {
             logbookByOldId.put(oldId, lb);
         }
 
-        // ---- 设备 / 频率预设 ----
+        // ---- 设备 / 老库频率表（只补 QSO 频率） ----
         Map<String, BigDecimal[]> presets = new HashMap<>();
         for (String[] r : rows(tables, "freq")) {
             if (r.length < 2) {
@@ -250,18 +247,9 @@ public class LegacyDumpService {
                 continue;
             }
             if (tx != null) {
+                // 老库 freq 表只用来补 QSO 的发射频率。
                 presets.put(name.toLowerCase(Locale.ROOT).replace(" ", ""), new BigDecimal[]{tx, rx});
             }
-            FrequencyPreset p = new FrequencyPreset();
-            p.setOwnerUserId(bound.getUserId());
-            p.setName(name);
-            p.setFreqTx(tx);
-            p.setFreqRx(rx);
-            p.setMode(upper(clean(r.length > 3 ? r[3] : null)));
-            p.setNote(clean(r.length > 4 ? r[4] : null));
-            p.setCreatedAt(Times.now());
-            p.setUpdatedAt(Times.now());
-            frequencyPresetMapper.insert(p);
         }
 
         // ---- 确认记录（老 logid → 确认时间/卡片需求） ----
@@ -364,7 +352,7 @@ public class LegacyDumpService {
                     satName = satKey;
                 }
             }
-            // 频率预设里也有卫星名时，频率照样取预设，但卫星名不能丢
+            // 老库频率表里有卫星名时，频率照样取表值，但卫星名不能丢
             if (isSat && satName == null) {
                 satName = satKey;
                 if (band == null) {
@@ -565,7 +553,6 @@ public class LegacyDumpService {
         out.put("logbooks", logbookByOldId.size());
         out.put("qsoCount", imported);
         out.put("devices", rows(tables, "device").size());
-        out.put("frequencyPresets", rows(tables, "freq").size());
         out.put("qslCards", cards);
         out.put("cardExchange", exchanges);
         out.put("message", "已导入老版本数据：QSO " + imported + " 条");
@@ -580,7 +567,6 @@ public class LegacyDumpService {
         jdbc.execute("DELETE FROM logbook");
         jdbc.execute("DELETE FROM station");
         jdbc.execute("DELETE FROM device");
-        jdbc.execute("DELETE FROM frequency_preset");
     }
 
     // ------------------------------------------------------------------ 解析

@@ -90,40 +90,6 @@
         </div>
       </el-tab-pane>
 
-      <!-- 频率预设 -->
-      <el-tab-pane label="频率预设" name="freq">
-        <div class="panel panel-pad">
-          <div class="toolbar" style="margin-bottom: 12px">
-            <span class="count-hint">共 {{ presets.length }} 条预设</span>
-            <div class="spacer"></div>
-            <el-button :icon="Refresh" @click="loadPresets">刷新</el-button>
-            <el-button type="primary" :icon="Plus" @click="openPreset()">新增预设</el-button>
-          </div>
-          <el-table :data="pagedPresets" v-loading="loadingPreset" style="width: 100%">
-            <el-table-column prop="name" label="名称" min-width="160" />
-            <el-table-column label="发射频率" width="140">
-              <template #default="{ row }"><span class="mono">{{ fmtFreq(row.freqTx) }}</span></template>
-            </el-table-column>
-            <el-table-column label="接收频率" width="140">
-              <template #default="{ row }"><span class="mono">{{ fmtFreq(row.freqRx) }}</span></template>
-            </el-table-column>
-            <el-table-column prop="mode" label="模式" width="110" />
-            <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right">
-              <template #default="{ row }">
-                <el-button text type="primary" size="small" @click="openPreset(row)">编辑</el-button>
-                <el-button text type="danger" size="small" @click="removePreset(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <div v-if="presets.length" class="res-pager">
-            <el-pagination v-model:current-page="presetPage" v-model:page-size="presetPageSize"
-                           :total="presets.length" :page-sizes="[10, 20, 50, 100]"
-                           layout="total, sizes, prev, pager, next" small />
-          </div>
-        </div>
-      </el-tab-pane>
-
       <!-- 呼号 -->
       <el-tab-pane label="呼号" name="callsign">
         <div class="cs-grid">
@@ -353,34 +319,6 @@
       </template>
     </el-dialog>
 
-    <!-- 频率预设表单 -->
-    <el-dialog v-model="presetVisible" :title="presetForm.id ? '编辑预设' : '新增预设'" width="520px" destroy-on-close>
-      <el-form :model="presetForm" label-width="96px">
-        <el-form-item label="名称" required>
-          <el-input v-model="presetForm.name" placeholder="FT8 20m 常用" />
-        </el-form-item>
-        <div class="grid-2">
-          <el-form-item label="发射 (MHz)">
-            <el-input v-model="presetForm.freqTx" placeholder="14.074" />
-          </el-form-item>
-          <el-form-item label="接收 (MHz)">
-            <el-input v-model="presetForm.freqRx" placeholder="14.074" />
-          </el-form-item>
-        </div>
-        <el-form-item label="模式">
-          <el-select v-model="presetForm.mode" filterable allow-create clearable style="width: 100%">
-            <el-option v-for="m in app.modes" :key="m.name" :label="m.name" :value="m.name" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="presetForm.note" type="textarea" :rows="2" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="presetVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingPreset" @click="savePreset">保存</el-button>
-      </template>
-    </el-dialog>
   </div>
 
     <el-dialog v-model="qslImageVisible" :title="qslImageForm.id ? '编辑卡片图片' : '新增卡片图片'" width="540px">
@@ -426,21 +364,17 @@ const tab = ref('station')
 
 const stations = ref([])
 const devices = ref([])
-const presets = ref([])
 const callsigns = ref([])
 // 管理员要看到呼号归属哪个账号，非管理员不需要拉这份列表
 const users = ref([])
 const loadingStation = ref(false)
 const loadingDevice = ref(false)
-const loadingPreset = ref(false)
 const loadingCallsign = ref(false)
 
 const stationVisible = ref(false)
 const deviceVisible = ref(false)
-const presetVisible = ref(false)
 const savingStation = ref(false)
 const savingDevice = ref(false)
-const savingPreset = ref(false)
 const applying = ref(false)
 const applyCallsign = ref('')
 
@@ -486,8 +420,6 @@ const stationPage = ref(1)
 const stationPageSize = ref(10)
 const devicePage = ref(1)
 const devicePageSize = ref(10)
-const presetPage = ref(1)
-const presetPageSize = ref(10)
 const callsignPage = ref(1)
 const callsignPageSize = ref(10)
 const qslImagePage = ref(1)
@@ -500,13 +432,11 @@ function pageRows(list, page, size) {
 
 const pagedStations = computed(() => pageRows(stations.value, stationPage.value, stationPageSize.value))
 const pagedDevices = computed(() => pageRows(devices.value, devicePage.value, devicePageSize.value))
-const pagedPresets = computed(() => pageRows(presets.value, presetPage.value, presetPageSize.value))
 const pagedCallsigns = computed(() => pageRows(callsigns.value, callsignPage.value, callsignPageSize.value))
 const pagedQslImages = computed(() => pageRows(qslImages.value, qslImagePage.value, qslImagePageSize.value))
 
 const stationForm = reactive(blankStation())
 const deviceForm = reactive(blankDevice())
-const presetForm = reactive(blankPreset())
 
 const verifiedCallsigns = computed(() => callsigns.value.filter((c) => c.verified))
 
@@ -531,12 +461,8 @@ function blankStation() {
 function blankDevice() {
   return { id: null, dno: '', name: '', serialNo: '', deviceType: '', note: '' }
 }
-function blankPreset() {
-  return { id: null, name: '', freqTx: '', freqRx: '', mode: 'SSB', note: '' }
-}
 
 const fmt = (v) => (v === null || v === undefined || v === '' ? '—' : Number(v).toFixed(4))
-const fmtFreq = (v) => (v === null || v === undefined || v === '' ? '—' : `${Number(v).toFixed(4)} MHz`)
 
 const usernameOf = (userId) => {
   const u = users.value.find((x) => x.id === userId)
@@ -545,7 +471,7 @@ const usernameOf = (userId) => {
 
 onMounted(async () => {
   await app.loadMeta()
-  await Promise.all([loadStations(), loadDevices(), loadPresets(), loadCallsigns(), loadQslImages()])
+  await Promise.all([loadStations(), loadDevices(), loadCallsigns(), loadQslImages()])
   if (auth.isAdmin) {
     try {
       const page = await api.get('/admin/users', { params: { page: 1, size: 200 } })
@@ -625,15 +551,6 @@ async function loadDevices() {
     devices.value = await api.get('/devices')
   } finally {
     loadingDevice.value = false
-  }
-}
-async function loadPresets() {
-  presetPage.value = 1
-  loadingPreset.value = true
-  try {
-    presets.value = await api.get('/frequency-presets')
-  } finally {
-    loadingPreset.value = false
   }
 }
 async function loadCallsigns() {
@@ -755,43 +672,6 @@ async function removeDevice(row) {
   await api.delete(`/devices/${row.id}`)
   ElMessage.success('已删除')
   await loadDevices()
-}
-
-function openPreset(row) {
-  Object.assign(presetForm, row ? { ...row, freqTx: row.freqTx ?? '', freqRx: row.freqRx ?? '' } : blankPreset())
-  presetVisible.value = true
-}
-
-async function savePreset() {
-  if (!presetForm.name) {
-    ElMessage.warning('名称不能为空')
-    return
-  }
-  savingPreset.value = true
-  try {
-    const payload = {
-      ...presetForm,
-      freqTx: presetForm.freqTx === '' ? null : Number(presetForm.freqTx),
-      freqRx: presetForm.freqRx === '' ? null : Number(presetForm.freqRx)
-    }
-    if (presetForm.id) {
-      await api.put(`/frequency-presets/${presetForm.id}`, payload)
-    } else {
-      await api.post('/frequency-presets', payload)
-    }
-    ElMessage.success('已保存')
-    presetVisible.value = false
-    await loadPresets()
-  } finally {
-    savingPreset.value = false
-  }
-}
-
-async function removePreset(row) {
-  await ElMessageBox.confirm(`删除预设「${row.name}」？`, '删除确认', { type: 'warning' })
-  await api.delete(`/frequency-presets/${row.id}`)
-  ElMessage.success('已删除')
-  await loadPresets()
 }
 
 /** 系统管理员预先配置呼号，无需审批。 */
