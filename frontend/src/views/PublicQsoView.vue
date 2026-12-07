@@ -155,9 +155,6 @@
               <el-form-item label="收卡方式">
                 <template v-if="qso.qslSentVia">
                   <el-input :model-value="viaText(qso.qslSentVia)" disabled />
-                  <div class="muted small" style="margin-top: 4px">
-                    按我方登记的发卡方式，无需选择
-                  </div>
                 </template>
                 <el-select v-else v-model="signForm.qslVia" placeholder="选择">
                   <el-option label="卡片局 (Bureau)" value="B" />
