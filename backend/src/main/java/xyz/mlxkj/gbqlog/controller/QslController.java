@@ -52,13 +52,35 @@ public class QslController {
         return ApiResponse.ok();
     }
 
+    /** 收卡管理：直接分页读取 QSO 的 QSL 收卡字段。 */
+    @GetMapping("/logbooks/{logbookId}/qsl-received")
+    public ApiResponse<java.util.Map<String, Object>> receivedPage(
+            @PathVariable Long logbookId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(qslService.receivedPage(logbookId, status, keyword, page, size,
+                SecurityUtils.requireUser()));
+    }
+
+    /** 收卡管理：标记收到/撤销收到，写回 QSO（并同步关联 IN 卡）。 */
+    @PutMapping("/qso/{id}/qsl-received")
+    public ApiResponse<java.util.Map<String, Object>> updateReceived(
+            @PathVariable Long id, @RequestBody DomainDtos.QslReceivedRequest req) {
+        return ApiResponse.ok(qslService.updateReceived(id, req, SecurityUtils.requireUser()));
+    }
+
     /**
      * 收发往来账：只读。卡片创建/寄出/收到/删除时由后端自动重算，
      * 前端不再提供手工「记录/更新」。
      */
     @GetMapping("/logbooks/{logbookId}/card-exchange")
-    public ApiResponse<List<CardExchange>> exchange(@PathVariable Long logbookId,
-                                                    @RequestParam(required = false) String keyword) {
-        return ApiResponse.ok(qslService.listExchange(logbookId, keyword, SecurityUtils.requireUser()));
+    public ApiResponse<PageResult<CardExchange>> exchange(@PathVariable Long logbookId,
+                                                          @RequestParam(required = false) String keyword,
+                                                          @RequestParam(defaultValue = "1") int page,
+                                                          @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(qslService.listExchange(logbookId, keyword, page, size,
+                SecurityUtils.requireUser()));
     }
 }

@@ -140,6 +140,10 @@ public final class DomainDtos {
                                    String qslVia, String note, String signedBy) {
     }
 
+    /** 收卡管理：直接写 QSO 的 QSL_RCVD 字段（来卡不以 qsl_card 为唯一来源）。 */
+    public record QslReceivedRequest(Boolean received, java.time.LocalDate date, String via) {
+    }
+
     /** 批量 QSL 操作：老版本「批量发送 / 批量收到 / 批量改状态」。 */
     public record QslBulkRequest(List<Long> ids, String status, String mailWay,
                                  String mailNo, String imageCode) {

@@ -16,13 +16,9 @@
     </div>
 
     <el-tabs v-model="tab">
-      <el-tab-pane label="卡片管理" name="cards">
+      <el-tab-pane label="寄卡管理" name="cards">
         <div class="panel panel-pad filter-panel">
           <div class="toolbar">
-            <el-select v-model="filters.direction" placeholder="方向" clearable style="width: 130px" @change="onFilterDirectionChange">
-              <el-option label="寄出 (OUT)" value="OUT" />
-              <el-option label="收到 (IN)" value="IN" />
-            </el-select>
             <el-select v-model="filters.status" placeholder="状态" clearable style="width: 140px" @change="search">
               <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
             </el-select>
@@ -36,8 +32,8 @@
             </el-button>
           </div>
           <p class="filter-hint">
-            收卡：本人收到即记「已收到」，无需再签收一次；寄出卡寄出后由对方签收，记「对方已签收」，
-            「寄出未签收」即是还没回卡的对象。
+            这里只管理寄出的卡片：寄出后由对方签收，记「对方已签收」；「寄出未签收」即还没回卡的对象。
+            收到的卡片请在「收卡管理」中按 QSO 登记。
           </p>
         </div>
 
@@ -153,6 +149,79 @@
         </div>
       </el-tab-pane>
 
+      <el-tab-pane label="收卡管理" name="received" lazy>
+        <div class="panel panel-pad filter-panel">
+          <div class="toolbar">
+            <el-select v-model="receivedFilters.status" placeholder="收卡状态" clearable style="width: 150px" @change="searchReceived">
+              <el-option label="已收到" value="RECEIVED" />
+              <el-option label="未收到" value="PENDING" />
+            </el-select>
+            <el-input v-model="receivedFilters.keyword" placeholder="搜索呼号" clearable
+                      style="width: 220px" @keyup.enter="searchReceived" />
+            <el-button type="primary" :icon="Search" @click="searchReceived">查询</el-button>
+            <el-button :icon="Refresh" @click="searchReceived">刷新</el-button>
+            <div class="spacer"></div>
+            <span class="muted">收卡以 QSO 的 QSL_RCVD 字段为准</span>
+          </div>
+          <div class="qsl-stats">
+            <div class="qsl-stat"><span class="muted">QSO 总数</span><b>{{ receivedStats.total }}</b></div>
+            <div class="qsl-stat"><span class="muted">已收到来卡</span><b class="ok">{{ receivedStats.received }}</b></div>
+            <div class="qsl-stat"><span class="muted">未收到</span><b>{{ receivedStats.pending }}</b></div>
+          </div>
+        </div>
+
+        <div class="panel table-panel">
+          <el-table :data="receivedRows" v-loading="loadingReceived" size="small" style="width: 100%">
+            <el-table-column label="呼号" width="140">
+              <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
+            </el-table-column>
+            <el-table-column label="通联时间" width="165">
+              <template #default="{ row }"><span class="muted">{{ utcToLocal(row.qsoTimeUtc) }}</span></template>
+            </el-table-column>
+            <el-table-column label="波段 / 模式" width="130">
+              <template #default="{ row }"><span class="mono">{{ row.band || '—' }} / {{ row.mode || '—' }}</span></template>
+            </el-table-column>
+            <el-table-column label="收卡状态" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.received ? 'success' : 'info'" effect="plain">
+                  {{ row.received ? '已收到' : '未收到' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="收卡日期" width="120">
+              <template #default="{ row }">{{ row.qslRcvdDate || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="收卡方式" width="110">
+              <template #default="{ row }">{{ row.qslRcvdVia ? viaText(row.qslRcvdVia) : '—' }}</template>
+            </el-table-column>
+            <el-table-column label="LoTW" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.lotwRcvd === 'Y' ? 'success' : 'info'" effect="plain">
+                  {{ row.lotwRcvd === 'Y' ? '已确认' : '未确认' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
+            <el-table-column label="操作" width="170" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="!row.received" text type="success" size="small" @click="markReceived(row, true)">
+                  标记收到
+                </el-button>
+                <el-button v-else text type="warning" size="small" @click="markReceived(row, false)">
+                  撤销收到
+                </el-button>
+                <el-button text type="primary" size="small" @click="openReceived(row)">编辑</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="pager">
+            <el-pagination v-model:current-page="receivedPage" v-model:page-size="receivedSize"
+                           :total="receivedTotal" layout="total, sizes, prev, pager, next"
+                           :page-sizes="[20, 50, 100]" @current-change="loadReceived" @size-change="searchReceived" />
+          </div>
+        </div>
+      </el-tab-pane>
+
       <el-tab-pane label="收发往来账" name="exchange" lazy>
         <div class="panel panel-pad">
           <div class="toolbar" style="margin-bottom: 10px">
@@ -191,6 +260,11 @@
               </span>
             </template>
           </el-table>
+          <div class="pager">
+            <el-pagination v-model:current-page="exchangePage" v-model:page-size="exchangeSize"
+                           :total="exchangeTotal" layout="total, sizes, prev, pager, next"
+                           :page-sizes="[20, 50, 100]" @current-change="loadExchange" @size-change="searchExchange" />
+          </div>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -374,6 +448,29 @@
       </template>
     </el-dialog>
 
+    <!-- 收卡编辑 -->
+    <el-dialog v-model="receivedDialogVisible" title="编辑收卡信息" width="480px" destroy-on-close>
+      <el-form :model="receivedForm" label-width="90px">
+        <el-form-item label="呼号"><span class="mono strong">{{ receivedForm.callsign }}</span></el-form-item>
+        <el-form-item label="已收到">
+          <el-switch v-model="receivedForm.received" active-text="已收到" inactive-text="未收到" />
+        </el-form-item>
+        <el-form-item label="收卡日期">
+          <el-date-picker v-model="receivedForm.date" type="date" value-format="YYYY-MM-DD"
+                          style="width: 100%" :disabled="!receivedForm.received" />
+        </el-form-item>
+        <el-form-item label="收卡方式">
+          <el-select v-model="receivedForm.via" clearable style="width: 100%" :disabled="!receivedForm.received">
+            <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="receivedDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="receivedSaving" @click="saveReceived">保存</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 发送签收链接：卡寄出后，把签收页面链接发到对方邮箱（第二步由对方完成） -->
     <el-dialog v-model="sendSignVisible" title="发送卡片签收链接" width="440px" destroy-on-close>
       <p class="muted" style="margin-top: 0">
@@ -423,12 +520,26 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const loading = ref(false)
-const filters = reactive({ direction: '', status: '', keyword: '' })
+const filters = reactive({ direction: 'OUT', status: '', keyword: '' })
 
 const exchanges = ref([])
 const loadingExchange = ref(false)
 const exchangeError = ref(false)
 const exchangeKeyword = ref('')
+const exchangePage = ref(1)
+const exchangeSize = ref(20)
+const exchangeTotal = ref(0)
+
+const receivedRows = ref([])
+const loadingReceived = ref(false)
+const receivedPage = ref(1)
+const receivedSize = ref(20)
+const receivedTotal = ref(0)
+const receivedStats = reactive({ total: 0, received: 0, pending: 0 })
+const receivedFilters = reactive({ status: '', keyword: '' })
+const receivedDialogVisible = ref(false)
+const receivedSaving = ref(false)
+const receivedForm = reactive({ id: null, callsign: '', received: false, date: '', via: '' })
 
 const editorVisible = ref(false)
 const saving = ref(false)
@@ -568,10 +679,12 @@ watch(() => app.currentLogbook?.id, () => {
   page.value = 1
   load()
   if (tab.value === 'exchange') loadExchange()
+  if (tab.value === 'received') loadReceived()
 })
 
 watch(tab, (v) => {
   if (v === 'exchange') loadExchange()
+  if (v === 'received') loadReceived()
 })
 
 async function load() {
@@ -596,7 +709,7 @@ function search() {
 }
 
 function reset() {
-  Object.assign(filters, { direction: '', status: '', keyword: '' })
+  Object.assign(filters, { direction: 'OUT', status: '', keyword: '' })
   search()
 }
 
@@ -605,18 +718,87 @@ async function loadExchange() {
   loadingExchange.value = true
   exchangeError.value = false
   try {
-    const data = await api.get(`/logbooks/${logbook.value.id}/card-exchange`, {
-      params: exchangeKeyword.value ? { keyword: exchangeKeyword.value } : {}
-    })
-    // 接口正常但没记录时返回空数组/null，交给表格空状态提示，不当成错误
-    exchanges.value = Array.isArray(data) ? data : []
+    const params = { page: exchangePage.value, size: exchangeSize.value }
+    if (exchangeKeyword.value) params.keyword = exchangeKeyword.value
+    const data = await api.get(`/logbooks/${logbook.value.id}/card-exchange`, { params })
+    exchanges.value = Array.isArray(data?.records) ? data.records : []
+    exchangeTotal.value = data?.total || 0
   } catch (e) {
-    // 不静默吞掉：标记失败并提示，表格显示错误空状态
     exchangeError.value = true
     exchanges.value = []
+    exchangeTotal.value = 0
     if (!e?._notified) ElMessage.error(e?.message || '收发往来账加载失败')
   } finally {
     loadingExchange.value = false
+  }
+}
+
+function searchExchange() {
+  exchangePage.value = 1
+  loadExchange()
+}
+
+async function loadReceived() {
+  if (!logbook.value?.id) return
+  loadingReceived.value = true
+  try {
+    const params = { page: receivedPage.value, size: receivedSize.value }
+    if (receivedFilters.status) params.status = receivedFilters.status
+    if (receivedFilters.keyword) params.keyword = receivedFilters.keyword
+    const data = await api.get(`/logbooks/${logbook.value.id}/qsl-received`, { params })
+    receivedRows.value = data?.records || []
+    receivedTotal.value = data?.total || 0
+    Object.assign(receivedStats, data?.stats || { total: 0, received: 0, pending: 0 })
+  } finally {
+    loadingReceived.value = false
+  }
+}
+
+function searchReceived() {
+  receivedPage.value = 1
+  loadReceived()
+}
+
+async function markReceived(row, received) {
+  try {
+    await api.put(`/qso/${row.id}/qsl-received`, {
+      received,
+      date: received ? new Date().toISOString().slice(0, 10) : null,
+      via: row.qslRcvdVia || null
+    })
+    ElMessage.success(received ? '已标记收到' : '已撤销收到')
+    await loadReceived()
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '操作失败')
+  }
+}
+
+function openReceived(row) {
+  Object.assign(receivedForm, {
+    id: row.id,
+    callsign: row.callsign,
+    received: !!row.received,
+    date: row.qslRcvdDate || '',
+    via: row.qslRcvdVia || ''
+  })
+  receivedDialogVisible.value = true
+}
+
+async function saveReceived() {
+  receivedSaving.value = true
+  try {
+    await api.put(`/qso/${receivedForm.id}/qsl-received`, {
+      received: receivedForm.received,
+      date: receivedForm.date || null,
+      via: receivedForm.via || null
+    })
+    ElMessage.success('已保存')
+    receivedDialogVisible.value = false
+    await loadReceived()
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '保存失败')
+  } finally {
+    receivedSaving.value = false
   }
 }
 
@@ -929,4 +1111,9 @@ async function remove(row) {
     grid-template-columns: 1fr;
   }
 }
+
+.qsl-stats { display: flex; gap: 24px; margin-top: 10px; }
+.qsl-stat { display: flex; flex-direction: column; gap: 2px; }
+.qsl-stat b { font-size: 20px; line-height: 1.2; }
+.qsl-stat b.ok { color: #16a34a; }
 </style>
