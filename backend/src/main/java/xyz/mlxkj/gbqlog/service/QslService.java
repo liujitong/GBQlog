@@ -305,6 +305,26 @@ public class QslService {
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
+    /** 该 QSO 的发卡方式：QSO 优先，缺失时回落到 OUT 卡（兼容历史数据）。 */
+    private String outgoingVia(Qso q) {
+        String via = normalizeViaOrNull(q.getQslSentVia());
+        if (via != null) {
+            return via;
+        }
+        List<QslCard> cards = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getQsoId, q.getId())
+                .eq(QslCard::getDirection, "OUT")
+                .isNotNull(QslCard::getQslVia)
+                .orderByDesc(QslCard::getId));
+        for (QslCard c : cards) {
+            String v = normalizeViaOrNull(c.getQslVia());
+            if (v != null) {
+                return v;
+            }
+        }
+        return null;
+    }
+
     /**
      * 收卡管理：以 QSO 的 {@code qsl_rcvd*} 为数据源分页。
      * 发卡管理仍然走 {@code qsl_card} 的 OUT 记录。
@@ -346,6 +366,7 @@ public class QslService {
             m.put("qslRcvd", q.getQslRcvd());
             m.put("qslRcvdDate", q.getQslRcvdDate());
             m.put("qslRcvdVia", q.getQslRcvdVia());
+            m.put("sentVia", outgoingVia(q));
             m.put("lotwRcvd", q.getLotwRcvd());
             m.put("qslSent", q.getQslSent());
             m.put("country", q.getCountry());
@@ -377,6 +398,9 @@ public class QslService {
         qso.setQslRcvd(received ? "Y" : "N");
         qso.setQslRcvdDate(received ? (req.date() != null ? req.date() : LocalDate.now()) : null);
         String via = normalizeViaOrNull(req.via());
+        if (via == null) {
+            via = outgoingVia(qso);
+        }
         if (received && via != null) {
             qso.setQslRcvdVia(via);
         }

@@ -192,7 +192,7 @@
               <template #default="{ row }">{{ row.qslRcvdDate || '—' }}</template>
             </el-table-column>
             <el-table-column label="收卡方式" width="110">
-              <template #default="{ row }">{{ row.qslRcvdVia ? viaText(row.qslRcvdVia) : '—' }}</template>
+              <template #default="{ row }">{{ viaText(row.qslRcvdVia || row.sentVia) || '—' }}</template>
             </el-table-column>
             <el-table-column label="LoTW" width="90">
               <template #default="{ row }">
@@ -460,7 +460,11 @@
                           style="width: 100%" :disabled="!receivedForm.received" />
         </el-form-item>
         <el-form-item label="收卡方式">
-          <el-select v-model="receivedForm.via" clearable style="width: 100%" :disabled="!receivedForm.received">
+          <template v-if="receivedForm.sentVia">
+            <el-input :model-value="viaText(receivedForm.sentVia)" disabled />
+            <div class="muted small" style="margin-top: 4px">按发卡方式自动对应，不可修改</div>
+          </template>
+          <el-select v-else v-model="receivedForm.via" clearable style="width: 100%" :disabled="!receivedForm.received">
             <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
           </el-select>
         </el-form-item>
@@ -539,7 +543,7 @@ const receivedStats = reactive({ total: 0, received: 0, pending: 0 })
 const receivedFilters = reactive({ status: '', keyword: '' })
 const receivedDialogVisible = ref(false)
 const receivedSaving = ref(false)
-const receivedForm = reactive({ id: null, callsign: '', received: false, date: '', via: '' })
+const receivedForm = reactive({ id: null, callsign: '', received: false, date: '', via: '', sentVia: '' })
 
 const editorVisible = ref(false)
 const saving = ref(false)
@@ -764,7 +768,7 @@ async function markReceived(row, received) {
     await api.put(`/qso/${row.id}/qsl-received`, {
       received,
       date: received ? new Date().toISOString().slice(0, 10) : null,
-      via: row.qslRcvdVia || null
+      via: row.sentVia || row.qslRcvdVia || null
     })
     ElMessage.success(received ? '已标记收到' : '已撤销收到')
     await loadReceived()
@@ -779,7 +783,8 @@ function openReceived(row) {
     callsign: row.callsign,
     received: !!row.received,
     date: row.qslRcvdDate || '',
-    via: row.qslRcvdVia || ''
+    via: row.sentVia || row.qslRcvdVia || '',
+    sentVia: row.sentVia || ''
   })
   receivedDialogVisible.value = true
 }
