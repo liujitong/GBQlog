@@ -462,7 +462,6 @@
         <el-form-item label="收卡方式">
           <template v-if="receivedForm.sentVia">
             <el-input :model-value="viaText(receivedForm.sentVia)" disabled />
-            <div class="muted small" style="margin-top: 4px">按发卡方式自动对应，不可修改</div>
           </template>
           <el-select v-else v-model="receivedForm.via" clearable style="width: 100%" :disabled="!receivedForm.received">
             <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
