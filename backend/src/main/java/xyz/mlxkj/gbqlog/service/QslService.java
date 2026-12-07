@@ -292,14 +292,114 @@ public class QslService {
                 card.getContactCallsign() + " " + card.getQslNo());
     }
 
-    public List<CardExchange> listExchange(Long logbookId, String keyword, AuthUser user) {
+    public PageResult<CardExchange> listExchange(Long logbookId, String keyword,
+                                                 int page, int size, AuthUser user) {
         accessService.requireRead(logbookId, user);
         var w = Wrappers.<CardExchange>lambdaQuery().eq(CardExchange::getLogbookId, logbookId);
         if (keyword != null && !keyword.isBlank()) {
             w.like(CardExchange::getCallsign, keyword.trim().toUpperCase(Locale.ROOT));
         }
-        return exchangeMapper.selectList(w.orderByDesc(CardExchange::getUpdatedAt)
-                .orderByAsc(CardExchange::getCallsign));
+        Page<CardExchange> result = exchangeMapper.selectPage(
+                new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)),
+                w.orderByDesc(CardExchange::getUpdatedAt).orderByAsc(CardExchange::getCallsign));
+        return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
+    }
+
+    /**
+     * 收卡管理：以 QSO 的 {@code qsl_rcvd*} 为数据源分页。
+     * 发卡管理仍然走 {@code qsl_card} 的 OUT 记录。
+     */
+    public Map<String, Object> receivedPage(Long logbookId, String status, String keyword,
+                                            int page, int size, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        var w = Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getDeleted, false);
+        if (status != null && !status.isBlank()) {
+            if ("RECEIVED".equalsIgnoreCase(status)) {
+                w.eq(Qso::getQslRcvd, "Y");
+            } else if ("PENDING".equalsIgnoreCase(status)) {
+                w.ne(Qso::getQslRcvd, "Y");
+            }
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            w.like(Qso::getCallsign, keyword.trim().toUpperCase(Locale.ROOT));
+        }
+        w.orderByDesc(Qso::getQsoTimeUtc).orderByDesc(Qso::getId);
+        Page<Qso> result = qsoMapper.selectPage(
+                new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)), w);
+
+        long total = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId).eq(Qso::getDeleted, false));
+        long received = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId).eq(Qso::getDeleted, false)
+                .eq(Qso::getQslRcvd, "Y"));
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Qso q : result.getRecords()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", q.getId());
+            m.put("callsign", q.getCallsign());
+            m.put("band", q.getBand());
+            m.put("mode", q.getMode());
+            m.put("qsoTimeUtc", q.getQsoTimeUtc());
+            m.put("qslRcvd", q.getQslRcvd());
+            m.put("qslRcvdDate", q.getQslRcvdDate());
+            m.put("qslRcvdVia", q.getQslRcvdVia());
+            m.put("lotwRcvd", q.getLotwRcvd());
+            m.put("qslSent", q.getQslSent());
+            m.put("country", q.getCountry());
+            m.put("grid", q.getGrid());
+            m.put("state", q.getState());
+            m.put("remark", q.getRemark());
+            m.put("received", "Y".equalsIgnoreCase(q.getQslRcvd()));
+            rows.add(m);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("records", rows);
+        out.put("total", result.getTotal());
+        out.put("page", result.getCurrent());
+        out.put("size", result.getSize());
+        out.put("stats", Map.of("total", total, "received", received,
+                "pending", Math.max(0, total - received)));
+        return out;
+    }
+
+    /** 收卡管理：把来卡状态写回 QSO，并同步关联的 IN 卡（若存在）。 */
+    @Transactional
+    public Map<String, Object> updateReceived(Long qsoId, DomainDtos.QslReceivedRequest req, AuthUser user) {
+        Qso qso = qsoMapper.selectById(qsoId);
+        if (qso == null || Boolean.TRUE.equals(qso.getDeleted())) {
+            throw new BizException(404, "通联不存在");
+        }
+        accessService.requireWrite(qso.getLogbookId(), user);
+        boolean received = Boolean.TRUE.equals(req.received());
+        qso.setQslRcvd(received ? "Y" : "N");
+        qso.setQslRcvdDate(received ? (req.date() != null ? req.date() : LocalDate.now()) : null);
+        String via = normalizeViaOrNull(req.via());
+        if (received && via != null) {
+            qso.setQslRcvdVia(via);
+        }
+        qsoMapper.updateById(qso);
+
+        List<QslCard> ins = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getQsoId, qsoId)
+                .eq(QslCard::getDirection, "IN"));
+        for (QslCard card : ins) {
+            card.setStatus(received ? "RECEIVED" : "EXPECTED");
+            card.setReceivedAt(received ? LocalDateTime.now() : null);
+            if (received && via != null) {
+                card.setQslVia(via);
+            }
+            cardMapper.updateById(card);
+        }
+        if (!ins.isEmpty()) {
+            syncExchange(qso.getLogbookId(), qso.getCallsign());
+        }
+        auditService.log("QSL_RECEIVED_UPDATE", "qso", qsoId,
+                qso.getCallsign() + " → " + (received ? "已收到" : "未收到"));
+        return Map.of("qsoId", qsoId, "received", received,
+                "date", qso.getQslRcvdDate() == null ? "" : qso.getQslRcvdDate().toString());
     }
 
     // ---------------- 邮寄方式 / 卡片图片 / 往来账 ----------------

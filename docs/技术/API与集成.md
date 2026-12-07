@@ -375,7 +375,9 @@ CSV 导出在 `DXCC` 之后插入第 13 列 `SUBDIVISION`（中文值，即「�
 | `POST` | `/api/qsl` | `{logbookId, qsoId, direction, status, contactCallsign, mailWay, mailNo, trackingNo, imageUrl, note}` |
 | `POST` | `/api/qsl/{id}/action` | `{status, mailWay, mailNo, trackingNo, imageUrl}` 推进状态 |
 | `DELETE` | `/api/qsl/{id}` | 删除 |
-| `GET` | `/api/logbooks/{id}/card-exchange` | 收发往来账 |
+| `GET` | `/api/logbooks/{id}/qsl-received?status=&keyword=&page=&size=` | 收卡管理分页，数据源为 QSO 的 QSL_RCVD 字段，返回 `{records,total,stats}` |
+| `PUT` | `/api/qso/{id}/qsl-received` | `{received, date, via}` 标记收到/撤销收到 |
+| `GET` | `/api/logbooks/{id}/card-exchange?keyword=&page=&size=` | 收发往来账分页 |
 | `POST` | `/api/card-exchange` | `{logbookId, callsign, receive, send, cardCount}` upsert |
 
 `action` 的状态语义：`SENT` 写入 `sentAt` 并回写 QSO `qsl_sent=Y`；
