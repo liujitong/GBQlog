@@ -161,7 +161,7 @@
             <el-button type="primary" :icon="Search" @click="searchReceived">查询</el-button>
             <el-button :icon="Refresh" @click="searchReceived">刷新</el-button>
             <div class="spacer"></div>
-            <span class="muted">收卡以 QSO 的 QSL_RCVD 字段为准</span>
+
           </div>
           <div class="qsl-stats">
             <div class="qsl-stat"><span class="muted">QSO 总数</span><b>{{ receivedStats.total }}</b></div>
