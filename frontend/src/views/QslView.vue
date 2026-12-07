@@ -194,20 +194,13 @@
             <el-table-column label="收卡方式" width="110">
               <template #default="{ row }">{{ viaText(row.qslRcvdVia || row.sentVia) || '—' }}</template>
             </el-table-column>
-            <el-table-column label="LoTW" width="90">
-              <template #default="{ row }">
-                <el-tag size="small" :type="row.lotwRcvd === 'Y' ? 'success' : 'info'" effect="plain">
-                  {{ row.lotwRcvd === 'Y' ? '已确认' : '未确认' }}
-                </el-tag>
-              </template>
-            </el-table-column>
             <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
             <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="!row.received" text type="success" size="small" @click="markReceived(row, true)">
+                <el-button v-if="!row.received" text type="success" size="small" @click="openReceived(row, true)">
                   标记收到
                 </el-button>
-                <el-button v-else text type="warning" size="small" @click="markReceived(row, false)">
+                <el-button v-else text type="warning" size="small" @click="undoReceived(row)">
                   撤销收到
                 </el-button>
                 <el-button text type="primary" size="small" @click="openReceived(row)">编辑</el-button>
@@ -449,7 +442,7 @@
     </el-dialog>
 
     <!-- 收卡编辑 -->
-    <el-dialog v-model="receivedDialogVisible" title="编辑收卡信息" width="480px" destroy-on-close>
+    <el-dialog v-model="receivedDialogVisible" :title="receivedDialogTitle" width="480px" destroy-on-close>
       <el-form :model="receivedForm" label-width="90px">
         <el-form-item label="呼号"><span class="mono strong">{{ receivedForm.callsign }}</span></el-form-item>
         <el-form-item label="已收到">
@@ -543,6 +536,7 @@ const receivedFilters = reactive({ status: '', keyword: '' })
 const receivedDialogVisible = ref(false)
 const receivedSaving = ref(false)
 const receivedForm = reactive({ id: null, callsign: '', received: false, date: '', via: '', sentVia: '' })
+const receivedDialogTitle = ref('编辑收卡信息')
 
 const editorVisible = ref(false)
 const saving = ref(false)
@@ -762,39 +756,44 @@ function searchReceived() {
   loadReceived()
 }
 
-async function markReceived(row, received) {
+async function undoReceived(row) {
   try {
-    await api.put(`/qso/${row.id}/qsl-received`, {
-      received,
-      date: received ? new Date().toISOString().slice(0, 10) : null,
-      via: row.sentVia || row.qslRcvdVia || null
-    })
-    ElMessage.success(received ? '已标记收到' : '已撤销收到')
+    await ElMessageBox.confirm(`撤销 ${row.callsign} 的收卡记录？收卡日期和方式会一起清空。`,
+      '撤销收到', { type: 'warning' })
+    await api.put(`/qso/${row.id}/qsl-received`, { received: false, date: null, via: null })
+    ElMessage.success('已撤销收到')
     await loadReceived()
   } catch (e) {
+    if (e === 'cancel' || e === 'close') return
     if (!e?._notified) ElMessage.error(e?.message || '操作失败')
   }
 }
 
-function openReceived(row) {
+function openReceived(row, markReceived = false) {
+  const today = new Date().toISOString().slice(0, 10)
   Object.assign(receivedForm, {
     id: row.id,
     callsign: row.callsign,
-    received: !!row.received,
-    date: row.qslRcvdDate || '',
+    received: markReceived ? true : !!row.received,
+    date: markReceived ? today : (row.qslRcvdDate || ''),
     via: row.sentVia || row.qslRcvdVia || '',
     sentVia: row.sentVia || ''
   })
+  receivedDialogTitle.value = markReceived ? '标记收到 QSL 卡片' : '编辑收卡信息'
   receivedDialogVisible.value = true
 }
 
 async function saveReceived() {
+  if (receivedForm.received && !receivedForm.via && !receivedForm.sentVia) {
+    ElMessage.warning('请选择收卡方式')
+    return
+  }
   receivedSaving.value = true
   try {
     await api.put(`/qso/${receivedForm.id}/qsl-received`, {
       received: receivedForm.received,
       date: receivedForm.date || null,
-      via: receivedForm.via || null
+      via: receivedForm.sentVia || receivedForm.via || null
     })
     ElMessage.success('已保存')
     receivedDialogVisible.value = false
