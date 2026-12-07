@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 审计覆盖回归：此前设备台账、频率预设、批量导入三类写操作都不写 audit_log，
+ * 审计覆盖回归：此前设备台账、批量导入两类写操作都不写 audit_log，
  * 事后无法追溯「谁改了设备 / 谁导了多少条」。这里逐个走一遍真实接口，
  * 断言 audit_log 里确实留下了对应动作，防止以后再漏。
  */
@@ -71,25 +71,6 @@ class AuditCoverageIntegrationTest {
 
         call(HttpMethod.DELETE, "/api/devices/" + id, null, token);
         assertEquals(1, countAction("DEVICE_DELETE"));
-    }
-
-    @Test
-    @DisplayName("频率预设增删改都会写审计")
-    void frequencyAudit() throws Exception {
-        String token = login();
-
-        JsonNode created = call(HttpMethod.POST, "/api/frequency-presets",
-                Map.of("name", "FT8 40m", "freqTx", 7.074, "freqRx", 7.074, "mode", "FT8"), token);
-        assertEquals(200, created.get("code").asInt(), created.toString());
-        long id = created.get("data").get("id").asLong();
-        assertEquals(1, countAction("FREQUENCY_CREATE"));
-
-        call(HttpMethod.PUT, "/api/frequency-presets/" + id,
-                Map.of("name", "FT8 40m 改", "freqTx", 7.074, "freqRx", 7.074, "mode", "FT8"), token);
-        assertEquals(1, countAction("FREQUENCY_UPDATE"));
-
-        call(HttpMethod.DELETE, "/api/frequency-presets/" + id, null, token);
-        assertEquals(1, countAction("FREQUENCY_DELETE"));
     }
 
     @Test

@@ -398,7 +398,7 @@
       <el-tab-pane label="数据迁移" name="migrate">
         <div class="panel panel-pad">
           <el-alert type="warning" :closable="false" show-icon
-                    title="导入会清空现有业务数据（通联 / 台站 / 日志簿 / 卡片 / 设备 / 频率预设），账号、呼号与地址保留。请先备份数据库。" />
+                    title="导入会清空现有业务数据（通联 / 台站 / 日志簿 / 卡片 / 设备），账号、呼号与地址保留。请先备份数据库。" />
 
           <h4 class="migrate-title">新版本数据脚本 / 交付数据包</h4>
           <p class="muted hint">

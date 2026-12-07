@@ -111,15 +111,6 @@ public final class DomainDtos {
     ) {
     }
 
-    public record FrequencyRequest(
-            @NotBlank(message = "名称不能为空") String name,
-            BigDecimal freqTx,
-            BigDecimal freqRx,
-            String mode,
-            String note
-    ) {
-    }
-
     public record QslRequest(
             @NotNull Long logbookId,
             Long qsoId,

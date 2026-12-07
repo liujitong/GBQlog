@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 老版本 hamlogbook 的 mysqldump 整库导入。
  *
- * <p>用一份最小但结构完整的老库脚本覆盖：台站/日志簿、通联（含频率预设名与卫星名）、
- * 确认、寄出卡 + 图片、卡片往来账、设备、频率预设、通信地址。</p>
+ * <p>用一份最小但结构完整的老库脚本覆盖：台站/日志簿、通联（含频率文本与卫星名）、
+ * 确认、寄出卡 + 图片、卡片往来账、设备、通信地址。</p>
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -92,7 +92,7 @@ class LegacyImportTest {
         assertEquals(ADMIN_CALL, jdbc.queryForObject(
                 "SELECT callsign FROM station WHERE name = '二号台'", String.class));
 
-        // 通联：时间 −8h、卫星名、频率预设、QSL 编码
+        // 通联：时间 −8h、卫星名、频率文本、QSL 编码
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM qso WHERE deleted = FALSE", Integer.class));
         assertEquals(java.time.LocalDateTime.of(2026, 11, 30, 12, 0), jdbc.queryForObject(
                 "SELECT qso_time_utc FROM qso WHERE callsign = 'JA1ABC'",
@@ -117,10 +117,9 @@ class LegacyImportTest {
         assertEquals("https://example.com/card.png", card.get("image_url"));
         assertTrue(String.valueOf(card.get("note")).contains("已签收"));
 
-        // 往来账 / 设备 / 频率预设 / 地址
+        // 往来账 / 设备 / 地址
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM card_exchange", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM device", Integer.class));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM frequency_preset", Integer.class));
         assertEquals("张三", jdbc.queryForObject("SELECT name FROM user_address", String.class));
 
         // 重复导入仍可执行（先清空再重建），不会出现主键冲突
