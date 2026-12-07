@@ -645,7 +645,7 @@ public class QsoService {
         m.put("signed", q.getSignedAt() != null);
         m.put("signedAt", q.getSignedAt());
         m.put("qslSent", nvl(q.getQslSent(), ""));
-        m.put("qslSentVia", nvl(q.getQslSentVia(), ""));
+        m.put("qslSentVia", nvl(resolvedSentVia(q), ""));
         m.put("qslSentDate", q.getQslSentDate());
         m.put("qslRcvd", nvl(q.getQslRcvd(), ""));
         m.put("qslRcvdDate", q.getQslRcvdDate());
@@ -655,6 +655,29 @@ public class QsoService {
         m.put("peerAntenna", nvl(q.getPeerAntenna(), ""));
         m.put("remark", nvl(q.getRemark(), ""));
         return m;
+    }
+
+    /**
+     * 签收页/收卡页展示的「发卡方式」：优先 QSO 的 QSL_SENT_VIA，
+     * 老数据可能只把方式记在关联的寄出卡上，此时回落到 OUT 卡。
+     */
+    private String resolvedSentVia(Qso q) {
+        String via = normalizeVia(q.getQslSentVia());
+        if (via != null) {
+            return via;
+        }
+        List<QslCard> cards = qslCardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getQsoId, q.getId())
+                .eq(QslCard::getDirection, "OUT")
+                .isNotNull(QslCard::getQslVia)
+                .orderByDesc(QslCard::getId));
+        for (QslCard c : cards) {
+            String cardVia = normalizeVia(c.getQslVia());
+            if (cardVia != null) {
+                return cardVia;
+            }
+        }
+        return null;
     }
 
     /**
