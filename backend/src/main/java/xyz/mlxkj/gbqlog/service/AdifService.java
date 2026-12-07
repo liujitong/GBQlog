@@ -1,6 +1,7 @@
 package xyz.mlxkj.gbqlog.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.dao.DuplicateKeyException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -145,6 +146,11 @@ public class AdifService {
                 if (band == null && freq != null) {
                     band = refDataService.bandOf(freq);
                 }
+                // 硬约束：同一秒同键重复无论如何都不新增；skipDuplicates 只控制 ±60 秒模糊判重
+                if (qsoService.exactDuplicateExists(logbookId, call, band, mode, time)) {
+                    duplicated++;
+                    continue;
+                }
                 if (skipDuplicates && qsoService.duplicateExists(logbookId, call, band, mode, time)) {
                     duplicated++;
                     continue;
@@ -268,7 +274,13 @@ public class AdifService {
                 q.setSatMode(AdifStandard.submode(q.getSatMode()));
                 q.setOperatorUserId(user.id());
                 q.setExtra(toExtra(r));
-                qsoService.insertBatchItem(q, logbook, station);
+                try {
+                    qsoService.insertBatchItem(q, logbook, station);
+                } catch (DuplicateKeyException dup) {
+                    // 并发导入或唯一索引兜底：按“重复”计数，不写成失败
+                    duplicated++;
+                    continue;
+                }
                 qsoService.applyImportedSubdivision(q, fileSubdivision);
                 inserted.add(q);
                 imported++;

@@ -142,6 +142,62 @@ class ImportFidelityTest {
                 "导出的 ADIF 必须保留 /5 操作呼号：" + exported.getBody());
     }
 
+    @Test
+    @DisplayName("ADIF 同一通联导入两次：第二次 imported=0，总数不增加")
+    void duplicateAdifImportIsSkipped() throws Exception {
+        String admin = login();
+        String call = "BG2DUP";
+        assertEquals(200, call(HttpMethod.POST, "/api/callsigns",
+                Map.of("callsign", call), admin).path("code").asInt());
+
+        Map<String, Object> st = new HashMap<>();
+        st.put("name", "去重测试台");
+        st.put("callsign", call);
+        st.put("grid", "OL78VR");
+        JsonNode station = call(HttpMethod.POST, "/api/stations", st, admin);
+        assertEquals(200, station.path("code").asInt(), station.toString());
+        long stationId = station.path("data").path("id").asLong();
+
+        long bookId = -1;
+        for (JsonNode n : call(HttpMethod.GET, "/api/logbooks", null, admin).path("data")) {
+            if (call.equals(n.path("callsign").asText())) {
+                bookId = n.path("id").asLong();
+            }
+        }
+        assertTrue(bookId > 0);
+
+        String adif = "ADIF 3.1.4\n<EOH>\n"
+                + "<CALL:7>JA1DUPX<QSO_DATE:8>20261201<TIME_ON:6>080000<BAND:3>20m<MODE:3>FT8"
+                + "<RST_SENT:3>-10<RST_RCVD:3>-12<EOR>\n";
+
+        assertEquals(1, importAdif(bookId, stationId, adif, admin).path("imported").asInt());
+        JsonNode second = importAdif(bookId, stationId, adif, admin);
+        assertEquals(0, second.path("imported").asInt(), second.toString());
+        assertEquals(1, second.path("duplicated").asInt(), second.toString());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM qso WHERE logbook_id = ? AND deleted = 0", Integer.class, bookId));
+    }
+
+    private JsonNode importAdif(long bookId, long stationId, String adif, String token) throws Exception {
+        MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        form.add("file", new ByteArrayResource(adif.getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public String getFilename() {
+                return "dup.adi";
+            }
+        });
+        form.add("stationId", String.valueOf(stationId));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        headers.setBearerAuth(token);
+        ResponseEntity<String> res = rest.exchange("/api/logbooks/" + bookId
+                        + "/adif/import?skipDuplicates=false",
+                HttpMethod.POST, new HttpEntity<>(form, headers), String.class);
+        JsonNode body = json.readTree(res.getBody());
+        assertEquals(200, body.path("code").asInt(), body.toString());
+        return body.path("data");
+    }
+
     // ---------------- helpers ----------------
 
     private String login() throws Exception {

@@ -33,6 +33,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -464,6 +465,9 @@ public class SetupService {
             conn.setAutoCommit(false);
             try {
                 st.execute(script);
+                // 交付脚本/整段 SQL 可能带重复 QSO：在提交前用与唯一索引相同的键
+                // 清理一次，保留 LoTW 已确认、非“批量导入”备注和 id 较小的一条。
+                dedupeQsoRows(conn);
                 conn.commit();
             } catch (Exception e) {
                 conn.rollback();
@@ -506,6 +510,39 @@ public class SetupService {
      * <p>只对 {@code LEGACY-} 前缀的卡片做平信纠正；B/D/E 只在卡面没有更具体
      * 信息时映射为业务枚举，不覆盖已规范化的记录。</p>
      */
+    /** 整段 SQL 导入后的兜底去重，口径与 QSO 唯一键一致。 */
+    private void dedupeQsoRows(Connection conn) throws Exception {
+        List<Long> ids = new ArrayList<>();
+        String sql = """
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (
+                    PARTITION BY logbook_id, UPPER(callsign), UPPER(COALESCE(band, '')),
+                                 UPPER(COALESCE(mode, '')), qso_time_utc
+                    ORDER BY CASE WHEN lotw_rcvd = 'Y' THEN 0 ELSE 1 END,
+                             CASE WHEN remark IS NULL OR remark = '日志系统批量导入' THEN 1 ELSE 0 END,
+                             id
+                  ) rn
+                  FROM qso WHERE deleted = 0
+                ) t WHERE rn > 1
+                """;
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                ids.add(rs.getLong(1));
+            }
+        }
+        if (ids.isEmpty()) {
+            return;
+        }
+        try (PreparedStatement ps = conn.prepareStatement("UPDATE qso SET deleted = 1 WHERE id = ?")) {
+            for (Long id : ids) {
+                ps.setLong(1, id);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        log.warn("SQL 导入兜底去重：软删除 {} 条重复 QSO", ids.size());
+    }
+
     private void normalizeQslAfterImport() {
         try {
             jdbc.update("UPDATE qsl_card SET mail_way = 'CN_POST_ORDINARY', mail_no = NULL, tracking_no = NULL "
