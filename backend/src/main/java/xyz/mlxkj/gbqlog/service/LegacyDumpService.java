@@ -3,6 +3,7 @@ package xyz.mlxkj.gbqlog.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -414,7 +415,11 @@ public class LegacyDumpService {
                 }
             }
 
+            try {
             qsoService.insertBatchItem(q, lb, st);
+        } catch (DuplicateKeyException dup) {
+            continue;
+        }
             qsoIdByOldLog.put(oldId, q.getId());
             imported++;
             qsoCount.merge(lb.getId(), 1, Integer::sum);

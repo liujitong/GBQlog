@@ -565,12 +565,43 @@ public class QsoService {
         return list.isEmpty() ? fallback : list.get(0).getCallsign();
     }
 
-    public boolean duplicateExists(Long logbookId, String callsign, String band, String mode, LocalDateTime time) {
+    /**
+     * 数据库唯一键口径的精确判重：日志簿 + 呼号 + 波段 + 模式 + 秒级 UTC 时间。
+     *
+     * <p>这是所有导入路径都必须遵守的硬约束，与 MySQL 生成列 {@code dup_key}
+     * 完全一致；{@code skipDuplicates} 不能绕过它。</p>
+     */
+    public boolean exactDuplicateExists(Long logbookId, String callsign, String band,
+                                        String mode, LocalDateTime time) {
+        if (logbookId == null || callsign == null || time == null) {
+            return false;
+        }
         return qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
                 .eq(Qso::getLogbookId, logbookId)
-                .eq(Qso::getCallsign, callsign)
-                .eq(Qso::getBand, band)
-                .eq(Qso::getMode, mode)
+                .eq(Qso::getCallsign, callsign.trim().toUpperCase(java.util.Locale.ROOT))
+                .eq(Qso::getBand, band == null ? null : band.trim().toLowerCase(java.util.Locale.ROOT))
+                .eq(Qso::getMode, mode == null ? null : mode.trim().toUpperCase(java.util.Locale.ROOT))
+                .eq(Qso::getQsoTimeUtc, time.withNano(0))
+                .eq(Qso::getDeleted, false)) > 0;
+    }
+
+    /**
+     * 导入用的模糊判重：在精确键基础上容忍 ±60 秒误差。
+     *
+     * <p>唯一索引负责“同一秒绝对重复”；本方法只用于 ADIF/QLog/Wavelog 导入，
+     * 容忍对方日志时间差几秒。{@code skipDuplicates=false} 只关闭这条软策略，
+     * 不会绕过硬约束。</p>
+     */
+    public boolean duplicateExists(Long logbookId, String callsign, String band, String mode, LocalDateTime time) {
+        if (logbookId == null || callsign == null || time == null) {
+            return false;
+        }
+        return qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getCallsign, callsign.trim().toUpperCase(java.util.Locale.ROOT))
+                .eq(Qso::getBand, band == null ? null : band.trim().toLowerCase(java.util.Locale.ROOT))
+                .eq(Qso::getMode, mode == null ? null : mode.trim().toUpperCase(java.util.Locale.ROOT))
+                .eq(Qso::getDeleted, false)
                 .between(Qso::getQsoTimeUtc, time.minusSeconds(60), time.plusSeconds(60))) > 0;
     }
 
