@@ -424,9 +424,8 @@ public class QslService {
                     .set(QslCard::getReceivedAt, received ? LocalDateTime.now() : null)
                     .set(QslCard::getQslVia, received ? via : card.getQslVia()));
         }
-        if (!ins.isEmpty()) {
-            syncExchange(qso.getLogbookId(), qso.getCallsign());
-        }
+        // 收卡状态变化后必须重算往来账；即使没有 IN 卡，也要把 QSO 的收卡结果记进去。
+        syncExchange(qso.getLogbookId(), qso.getCallsign());
         auditService.log("QSL_RECEIVED_UPDATE", "qso", qsoId,
                 qso.getCallsign() + " → " + (received ? "已收到" : "未收到"));
         return Map.of("qsoId", qsoId, "received", received,
@@ -581,29 +580,41 @@ public class QslService {
         List<QslCard> cards = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
                 .eq(QslCard::getLogbookId, logbookId)
                 .eq(QslCard::getContactCallsign, call));
+        // 收卡管理直接写 QSO 的 qsl_rcvd，不一定有 IN 卡；往来账必须同时认 QSO。
+        long qsoReceived = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getCallsign, call)
+                .eq(Qso::getDeleted, false)
+                .eq(Qso::getQslRcvd, "Y"));
+        long qsoSent = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getCallsign, call)
+                .eq(Qso::getDeleted, false)
+                .eq(Qso::getQslSent, "Y"));
         CardExchange row = exchangeMapper.selectOne(Wrappers.<CardExchange>lambdaQuery()
                 .eq(CardExchange::getLogbookId, logbookId)
                 .eq(CardExchange::getCallsign, call));
-        if (cards.isEmpty()) {
+        if (cards.isEmpty() && qsoReceived == 0 && qsoSent == 0) {
             if (row != null) {
                 exchangeMapper.deleteById(row.getId());
             }
             return;
         }
-        boolean received = false;
-        boolean sent = false;
-        int count = 0;
+        boolean received = qsoReceived > 0;
+        boolean sent = qsoSent > 0;
+        int cardReceived = 0;
         for (QslCard c : cards) {
             boolean in = "IN".equalsIgnoreCase(c.getDirection());
             String st = c.getStatus() == null ? "" : c.getStatus().toUpperCase(Locale.ROOT);
             if (in && "RECEIVED".equals(st)) {
                 received = true;
-                count++;
+                cardReceived++;
             }
             if (!in && ("SENT".equals(st) || "SIGNED".equals(st))) {
                 sent = true;
             }
         }
+        int count = Math.max((int) qsoReceived, cardReceived);
         if (row == null) {
             row = new CardExchange();
             row.setLogbookId(logbookId);
