@@ -38,10 +38,14 @@
           <el-menu-item index="/map">地图视角</el-menu-item>
           <el-menu-item index="/globe">地球视角</el-menu-item>
         </el-sub-menu>
-        <el-menu-item index="/qsl">
-          <el-icon><Postcard /></el-icon>
-          <template #title>{{ t('nav.qsl') }}</template>
-        </el-menu-item>
+        <el-sub-menu index="qsl">
+          <template #title>
+            <el-icon><Postcard /></el-icon>
+            <span>{{ t('nav.qsl') }}</span>
+          </template>
+          <el-menu-item index="/qsl">QSL 收发管理</el-menu-item>
+          <el-menu-item index="/qsl-email">邮件发送电子 QSL</el-menu-item>
+        </el-sub-menu>
         <el-sub-menu index="third-party">
           <template #title>
             <el-icon><Link /></el-icon>

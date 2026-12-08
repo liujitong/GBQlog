@@ -1,0 +1,196 @@
+package xyz.mlxkj.gbqlog.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import xyz.mlxkj.gbqlog.common.BizException;
+import xyz.mlxkj.gbqlog.domain.entity.EqslTemplate;
+import xyz.mlxkj.gbqlog.domain.entity.Qso;
+import xyz.mlxkj.gbqlog.domain.entity.QslCard;
+import xyz.mlxkj.gbqlog.mapper.EqslTemplateMapper;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
+import xyz.mlxkj.gbqlog.security.AuthUser;
+import xyz.mlxkj.gbqlog.util.Times;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+
+/** 电子 QSL：图片模板 CRUD + 邮件发送 + 生成 DIG 寄出卡。 */
+@Service
+@RequiredArgsConstructor
+public class QslEmailService {
+
+    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    private static final Random RANDOM = new Random();
+
+    private final EqslTemplateMapper templateMapper;
+    private final QsoMapper qsoMapper;
+    private final QslCardMapper cardMapper;
+    private final AccessService accessService;
+    private final MailTemplateService mailTemplateService;
+    private final MailService mailService;
+    private final QsoTokenService tokenService;
+    private final AuditService auditService;
+    private final QslImageService imageService;
+    private final xyz.mlxkj.gbqlog.config.AppProperties props;
+
+    public List<EqslTemplate> templates(AuthUser user) {
+        return templateMapper.selectList(Wrappers.<EqslTemplate>lambdaQuery()
+                .eq(!user.isAdmin(), EqslTemplate::getOwnerUserId, user.id())
+                .orderByDesc(EqslTemplate::getId));
+    }
+
+    @Transactional
+    public EqslTemplate saveTemplate(Long id, Map<String, String> body, AuthUser user) {
+        String name = body.getOrDefault("name", "").trim();
+        if (name.isEmpty()) {
+            throw new BizException(400, "模板名称不能为空");
+        }
+        EqslTemplate t = id == null ? new EqslTemplate() : templateMapper.selectById(id);
+        if (t == null) {
+            throw BizException.notFound("图片模板");
+        }
+        if (id != null && !user.isAdmin() && !user.id().equals(t.getOwnerUserId())) {
+            throw BizException.forbidden("无权修改该模板");
+        }
+        t.setName(name);
+        t.setBackgroundUrl(body.get("backgroundUrl"));
+        t.setConfigJson(body.get("configJson"));
+        if (id == null) {
+            t.setOwnerUserId(user.id());
+            t.setCreatedAt(Times.now());
+        }
+        t.setUpdatedAt(Times.now());
+        if (id == null) {
+            templateMapper.insert(t);
+        } else {
+            templateMapper.updateById(t);
+        }
+        return t;
+    }
+
+    @Transactional
+    public void deleteTemplate(Long id, AuthUser user) {
+        EqslTemplate t = templateMapper.selectById(id);
+        if (t == null) {
+            return;
+        }
+        if (!user.isAdmin() && !user.id().equals(t.getOwnerUserId())) {
+            throw BizException.forbidden("无权删除该模板");
+        }
+        templateMapper.deleteById(id);
+    }
+
+    public String uploadBackground(org.springframework.web.multipart.MultipartFile file) {
+        return imageService.saveUpload(file);
+    }
+
+    @Transactional
+    public Map<String, Object> send(Map<String, String> req, AuthUser user) {
+        Long qsoId;
+        try {
+            qsoId = req.get("qsoId") == null || req.get("qsoId").isBlank()
+                    ? null : Long.valueOf(req.get("qsoId").trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(400, "QSO 参数不正确");
+        }
+        String to = req.getOrDefault("to", "").trim();
+        if (qsoId == null || to.isEmpty() || !to.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw new BizException(400, "请选择 QSO 并填写正确的对方邮箱");
+        }
+        Qso qso = qsoMapper.selectById(qsoId);
+        if (qso == null || Boolean.TRUE.equals(qso.getDeleted())) {
+            throw BizException.notFound("通联记录");
+        }
+        accessService.requireWrite(qso.getLogbookId(), user);
+        if (accessService.OPERATOR.equals(accessService.role(qso.getLogbookId(), user))
+                && !user.id().equals(qso.getOperatorUserId())) {
+            throw BizException.forbidden("只能发送自己录入通联的电子 QSL");
+        }
+        byte[] image = decodeImage(req.get("imageBase64"));
+        String qslNo = "DIG" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT)
+                + String.format("%02d", RANDOM.nextInt(100));
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("qsoCallsign", qso.getCallsign());
+        vars.put("qsoDate", qso.getQsoTimeUtc() == null ? "" : qso.getQsoTimeUtc().toLocalDate().toString());
+        vars.put("qsoTimeUtc", qso.getQsoTimeUtc() == null ? "" : qso.getQsoTimeUtc().toString().replace('T', ' ') + " UTC");
+        vars.put("qsoBand", qso.getBand());
+        vars.put("qsoMode", qso.getMode());
+        vars.put("qsoRstSent", qso.getRstSent());
+        vars.put("qsoRstRecv", qso.getRstRecv());
+        vars.put("qsoNote", qso.getRemark());
+        vars.put("qslCardNo", qslNo);
+        String base = props.getPublicBaseUrl() == null ? "" : props.getPublicBaseUrl().trim();
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        vars.put("confirmUrl", base + "/public/qso/" + tokenService.create(qsoId));
+        vars.put("stationCallsign", qso.getStationCallsign());
+        vars.put("operatorCallsign", qso.getStationCallsign());
+        vars.put("customNote", "");
+        MailTemplateService.Rendered rendered = mailTemplateService.render("eqsl", vars);
+        // 用后端绝对地址替换确认链接
+        StringBuilder html = new StringBuilder(rendered.body());
+        mailService.sendHtmlWithInlineImage(to, rendered.subject(), html.toString(), image, "qslcard");
+
+        QslCard card = new QslCard();
+        card.setQslNo(qslNo);
+        card.setLogbookId(qso.getLogbookId());
+        card.setQsoId(qsoId);
+        card.setDirection("OUT");
+        card.setStatus("SIGNED");
+        card.setContactCallsign(qso.getCallsign());
+        card.setOperatorUserId(user.id());
+        card.setQslVia("E");
+        card.setEmailTo(to);
+        card.setEmailSentAt(Times.now());
+        card.setEmailBounced(false);
+        card.setSentAt(Times.now());
+        card.setSignedAt(Times.now());
+        card.setSignedBy(to);
+        card.setNote("电子 QSL 邮件发送至 " + to);
+        cardMapper.insert(card);
+
+        qso.setQslSent("Y");
+        qso.setQslSentVia("E");
+        qso.setQslSentDate(LocalDate.now());
+        if (qso.getSignedAt() == null) {
+            qso.setSignedAt(card.getSignedAt());
+        }
+        qsoMapper.updateById(qso);
+        auditService.log("EQSL_SEND", "qsl_card", card.getId(),
+                qso.getCallsign() + " → " + to + " (" + qslNo + ")");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("cardId", card.getId());
+        out.put("qslNo", qslNo);
+        out.put("to", to);
+        out.put("subject", rendered.subject());
+        return out;
+    }
+
+    private byte[] decodeImage(String data) {
+        if (data == null || data.isBlank()) {
+            throw new BizException(400, "缺少电子 QSL 图片");
+        }
+        String raw = data;
+        int comma = raw.indexOf(',');
+        if (raw.startsWith("data:") && comma > 0) {
+            raw = raw.substring(comma + 1);
+        }
+        try {
+            byte[] bytes = Base64.getDecoder().decode(raw);
+            if (bytes.length > MAX_IMAGE_BYTES) {
+                throw new BizException(400, "电子 QSL 图片不能超过 5MB");
+            }
+            return bytes;
+        } catch (IllegalArgumentException e) {
+            throw new BizException(400, "电子 QSL 图片格式不正确");
+        }
+    }
+}

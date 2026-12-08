@@ -106,6 +106,12 @@ const routes = [
         meta: { title: 'QSL 卡片' }
       },
       {
+        path: 'qsl-email',
+        name: 'qsl-email',
+        component: () => import('@/views/QslEmailView.vue'),
+        meta: { title: '邮件发送电子 QSL' }
+      },
+      {
         path: 'lotw',
         name: 'lotw',
         component: () => import('@/views/LotwView.vue'),
