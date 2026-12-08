@@ -122,7 +122,6 @@ scope 取值按 Wavelog 口径解析：`*` / `wavelog:rw` / `xxx:write` / `write
 | `GET` | `/api/me` | 用户 + 地址 + 偏好 + 已绑定呼号 |
 | `PUT` | `/api/me` | 修改昵称、邮箱 |
 | `PUT` | `/api/me/password` | `{oldPassword, newPassword, encrypted}` |
-| `GET`/`PUT` | `/api/me/address` | QSL 回邮地址 |
 | `GET`/`PUT` | `/api/me/settings` | 语言、时区、默认日志簿、公开链接开关 |
 | `GET` | `/api/me/tokens` | 令牌列表（不返回摘要） |
 | `POST` | `/api/me/tokens` | `{name, rights}`，`rights` 为 `rw`（默认，导入+导出）或 `r`（只读）→ 返回**一次**明文 `token` |
@@ -375,6 +374,9 @@ CSV 导出在 `DXCC` 之后插入第 13 列 `SUBDIVISION`（中文值，即「�
 | `POST` | `/api/qsl` | `{logbookId, qsoId, direction, status, contactCallsign, mailWay, mailNo, trackingNo, imageUrl, note}` |
 | `POST` | `/api/qsl/{id}/action` | `{status, mailWay, mailNo, trackingNo, imageUrl}` 推进状态 |
 | `DELETE` | `/api/qsl/{id}` | 删除 |
+| `PUT` | `/api/callsigns/{id}/qsl-address` | 维护呼号级 QSL 通信地址（该呼号下所有台站共用） |
+| `GET` | `/api/public/card/{token}` | 卡片签收页数据（主键是 `qsl_card`，可支持无 QSO 的 eyeball 卡） |
+| `POST` | `/api/public/card/{token}/sign` | 卡片签收；确认 QSO 仍走 `/api/public/qso/{token}/confirm` |
 | `GET` | `/api/logbooks/{id}/qsl-received?status=&keyword=&page=&size=` | 收卡管理分页，数据源为 QSO 的 QSL_RCVD 字段，返回 `{records,total,stats}` |
 | `PUT` | `/api/qso/{id}/qsl-received` | `{received, date, via}` 标记收到/撤销收到 |
 | `GET` | `/api/logbooks/{id}/card-exchange?keyword=&page=&size=` | 收发往来账分页 |
@@ -505,7 +507,7 @@ ARRL 返回 `rejected` 或网络异常时不回写 `lotw_sent`，可原地重试
 | `GET` | `/api/public/qso/{token}` | 查看该次通联（确认组 + 签收组两组状态） |
 | `POST` | `/api/public/qso/{token}/confirm` | **通联确认**：只写 `confirmed_at` / `confirm_source` / `confirm_note` / `peer_antenna` / `card_need` |
 | `POST` | `/api/public/qso/{token}/sign` | **卡片签收**：只写 `qso.signed_at`；卡片层面只把 `direction='OUT'`（我寄出的卡）置为 `SIGNED`，**不碰** `qsl_rcvd`，也不动来卡（`IN`） |
-| `POST` | `/api/public/qso/{token}/address-mail` | **索取通信地址**：把本台 `station.address` 发到访客填写的邮箱 |
+| `POST` | `/api/public/qso/{token}/address-mail` | **索取通信地址**：把该呼号绑定的 QSL 通信地址发到访客填写的邮箱 |
 
 ### `GET /api/public/qso/{token}`
 
@@ -670,7 +672,6 @@ base64url("v2.<qsoId>.<签发秒>.<hmac>")
 | `PUT` | `/api/admin/users/{id}` | `{role, status}` |
 | `POST` | `/api/admin/users/{id}/reset-password` | `{password}` |
 | `DELETE` | `/api/admin/users/{id}` | 删除用户 |
-| `GET` | `/api/admin/users/{id}/address` | **只读**查看用户 QSL 地址与名下台站地址（寄卡核对用，写入仍归本人） |
 | `GET` | `/api/admin/audit?action=&page=&size=` | 审计日志 |
 | `GET` | `/api/admin/stats` | 全局统计 |
 | `GET` | `/api/admin/mail-settings` | 当前生效的 SMTP 配置（密码只回显「已设置」）；`source` = DB / ENV / NONE |

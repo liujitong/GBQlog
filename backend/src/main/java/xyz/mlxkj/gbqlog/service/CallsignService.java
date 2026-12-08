@@ -9,10 +9,12 @@ import org.springframework.transaction.annotation.Transactional;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
 import xyz.mlxkj.gbqlog.domain.entity.Callsign;
+import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.dto.DomainDtos;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
+import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 
@@ -34,10 +36,12 @@ import java.util.Locale;
 public class CallsignService {
 
     private final CallsignMapper callsignMapper;
+    private final LogbookMapper logbookMapper;
     private final StationMapper stationMapper;
     private final AppUserMapper userMapper;
     private final StationService stationService;
     private final LogbookService logbookService;
+    private final AccessService accessService;
     private final AuditService auditService;
 
     /** 我的呼号；管理员看全部。管理员列表里包含归属账号，便于核对。 */
@@ -71,6 +75,7 @@ public class CallsignService {
         cs.setUserId(req.userId() == null ? user.id() : req.userId());
         cs.setVerified(true);
         cs.setCreatedAt(Times.now());
+        applyAddress(cs, req);
         callsignMapper.insert(cs);
         auditService.log("CALLSIGN_CREATE", "callsign", cs.getId(), call);
         return cs;
@@ -124,6 +129,51 @@ public class CallsignService {
                 + " 归属 " + (oldUserId == null ? "（空）" : oldUserId) + " → " + targetUserId
                 + "（台站 " + stations + " 个，日志簿 " + logbooks + " 本）");
         return cs;
+    }
+
+    /** 呼号 QSL 地址：管理员、呼号归属人、该呼号日志簿超级管理员可改。 */
+    @Transactional
+    public Callsign updateQslAddress(Long id, DomainDtos.CallsignAddressRequest req, AuthUser user) {
+        Callsign cs = callsignMapper.selectById(id);
+        if (cs == null) {
+            throw BizException.notFound("呼号");
+        }
+        boolean allowed = user.isAdmin() || user.id().equals(cs.getUserId());
+        if (!allowed) {
+            Logbook lb = logbookMapper.selectOne(Wrappers.<Logbook>lambdaQuery()
+                    .eq(Logbook::getCallsign, cs.getCallsign()).last("LIMIT 1"));
+            allowed = lb != null && accessService.canManage(lb.getId(), user);
+        }
+        if (!allowed) {
+            throw BizException.forbidden("无权维护该呼号的 QSL 地址");
+        }
+        cs.setQslName(trimTo(req.name(), 64));
+        cs.setQslAddress(trimTo(req.address(), 255));
+        cs.setQslTelephone(trimTo(req.telephone(), 64));
+        cs.setQslZipCode(trimTo(req.zipCode(), 16));
+        cs.setQslCountry(trimTo(req.country(), 64));
+        cs.setQslProvince(trimTo(req.province(), 64));
+        cs.setQslCity(trimTo(req.city(), 64));
+        callsignMapper.updateById(cs);
+        auditService.log("CALLSIGN_QSL_ADDRESS_UPDATE", "callsign", id, cs.getCallsign());
+        return cs;
+    }
+
+    private void applyAddress(Callsign cs, DomainDtos.CallsignRequest req) {
+        cs.setQslName(trimTo(req.qslName(), 64));
+        cs.setQslAddress(trimTo(req.qslAddress(), 255));
+        cs.setQslTelephone(trimTo(req.qslTelephone(), 64));
+        cs.setQslZipCode(trimTo(req.qslZipCode(), 16));
+        cs.setQslCountry(trimTo(req.qslCountry(), 64));
+        cs.setQslProvince(trimTo(req.qslProvince(), 64));
+        cs.setQslCity(trimTo(req.qslCity(), 64));
+    }
+
+    private static String trimTo(String v, int max) {
+        if (v == null) return null;
+        String s = v.trim();
+        if (s.isEmpty()) return null;
+        return s.length() > max ? s.substring(0, max) : s;
     }
 
     @Transactional

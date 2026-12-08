@@ -347,7 +347,6 @@
             </el-table-column>
             <el-table-column label="操作" width="200" fixed="right">
               <template #default="{ row }">
-                <el-button text size="small" @click="showAddress(row)">地址</el-button>
                 <el-button text type="primary" size="small" @click="resetPassword(row)">重置密码</el-button>
                 <el-button text type="danger" size="small" @click="removeUser(row)">删除</el-button>
               </template>
@@ -399,7 +398,7 @@
       <el-tab-pane label="数据迁移" name="migrate">
         <div class="panel panel-pad">
           <el-alert type="warning" :closable="false" show-icon
-                    title="导入会清空现有业务数据（通联 / 台站 / 日志簿 / 卡片 / 设备），账号、呼号与地址保留。请先备份数据库。" />
+                    title="导入会清空现有业务数据（通联 / 台站 / 日志簿 / 卡片 / 设备），账号、呼号保留。请先备份数据库。" />
 
           <h4 class="migrate-title">新版本数据脚本 / 交付数据包</h4>
           <p class="muted hint">
@@ -506,52 +505,6 @@
           </el-form>
         </div>
       </el-tab-pane>
-
-    <!-- 用户 QSL 地址（只读，寄卡核对用） -->
-    <el-dialog v-model="addrVisible" title="QSL 通信地址（只读）" width="560px" destroy-on-close>
-      <div v-if="addrData" class="addr-box">
-        <p class="muted">用户 {{ addrData.nickname || addrData.username }}（{{ addrData.username }}）</p>
-        <el-descriptions v-if="addrData.address" :column="1" border size="small">
-          <el-descriptions-item label="收件人">{{ addrData.address.name || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="地址">{{ addrData.address.address || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="电话">{{ addrData.address.telephone || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="邮编">{{ addrData.address.zipCode || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="国家或地区 / 省市">
-            {{ [addrData.address.country, addrData.address.province, addrData.address.city].filter(Boolean).join(' / ') || '—' }}
-          </el-descriptions-item>
-        </el-descriptions>
-        <el-empty v-else description="该用户尚未填写 QSL 地址" :image-size="70" />
-        <div v-if="addrData.stations?.length" class="addr-stations">
-          <p class="muted">台站地址</p>
-          <div v-for="st in addrData.stations" :key="st.id" class="addr-station">
-            <b class="mono">{{ st.callsign }}</b>
-            <span class="muted">{{ st.name }}</span>
-            <span>{{ st.address || st.qth || '未填写地址' }}</span>
-          </div>
-        </div>
-        <p class="muted tip">地址属个人隐私，仅用于 QSL 寄递核对；修改需由本人到「个人中心 → QSL 地址」完成。</p>
-      </div>
-    </el-dialog>
-
-    <el-dialog v-model="updateDialog" title="正在更新 GBQlog" width="760px"
-               :close-on-click-modal="false" :close-on-press-escape="!updateRunning"
-               :show-close="!updateRunning" destroy-on-close>
-      <div class="update-terminal-head">
-        <span>{{ updatePhase || '准备更新' }}</span>
-        <span class="mono">{{ updatePercent }}%</span>
-      </div>
-      <el-progress :percentage="updatePercent" :stroke-width="8" :show-text="false" style="margin-bottom: 12px" />
-      <pre class="update-terminal">{{ updateLogs.join('\n') || '等待更新日志…' }}</pre>
-      <div v-if="updateError" class="update-error">{{ updateError }}</div>
-      <div v-if="updateRestarting" class="update-restart-hint">
-        <span class="update-spinner"></span>
-        服务正在重启，请不要关闭页面；完成后会自动刷新。
-        <span v-if="updateRestartSeconds" class="mono">已等待 {{ updateRestartSeconds }} 秒</span>
-      </div>
-      <template #footer>
-        <el-button v-if="!updateRunning" @click="updateDialog = false">关闭</el-button>
-      </template>
-    </el-dialog>
     </el-tabs>
   </div>
 </template>
@@ -1130,18 +1083,7 @@ async function changeUser(row, patch) {
   await loadUsers()
 }
 
-const addrVisible = ref(false)
-const addrData = ref(null)
 
-async function showAddress(row) {
-  addrData.value = null
-  addrVisible.value = true
-  try {
-    addrData.value = await api.get(`/admin/users/${row.id}/address`)
-  } catch (e) {
-    addrVisible.value = false
-  }
-}
 
 async function resetPassword(row) {
   const { value } = await ElMessageBox.prompt(

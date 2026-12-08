@@ -99,9 +99,19 @@
               <el-table-column label="呼号" width="130">
                 <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
               </el-table-column>
+              <el-table-column label="QSL 通信地址" min-width="180" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span :class="{ muted: !row.qslAddress }">{{ row.qslAddress || '未配置' }}</span>
+                </template>
+              </el-table-column>
               <el-table-column v-if="auth.isAdmin" label="归属账号" min-width="120">
                 <template #default="{ row }">
                   <span class="muted">{{ usernameOf(row.userId) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="QSL 地址" align="right" width="100">
+                <template #default="{ row }">
+                  <el-button text type="primary" size="small" @click="openQslAddress(row)">编辑</el-button>
                 </template>
               </el-table-column>
               <el-table-column v-if="auth.isAdmin" label="操作" align="right" width="170">
@@ -218,9 +228,6 @@
                             :show-locate="true" />
           </el-form-item>
         </div>
-        <el-form-item label="详细地址">
-          <el-input v-model="stationForm.address" placeholder="QSL 回邮地址" />
-        </el-form-item>
         <div class="grid-2">
           <el-form-item label="省 / 州">
             <el-select v-model="stationForm.state" filterable allow-create clearable
@@ -377,6 +384,10 @@ const savingStation = ref(false)
 const savingDevice = ref(false)
 const applying = ref(false)
 const applyCallsign = ref('')
+const qslAddrVisible = ref(false)
+const qslAddrSaving = ref(false)
+const qslAddrTarget = ref(null)
+const qslAddrForm = reactive({ name: '', address: '', telephone: '', zipCode: '', country: '', province: '', city: '' })
 
 // 呼号转移归属：选目标账号 → 二次确认 → PUT /callsigns/{id}/transfer
 const transferVisible = ref(false)
@@ -454,7 +465,7 @@ const stationFullCallsign = computed(() => {
 function blankStation() {
   return {
     id: null, callsign: '', baseCallsign: '', callsignPrefix: '', callsignSuffix: '',
-    name: '', grid: '', latitude: '', longitude: '', qth: '', address: '', note: '', state: '', cqZone: null, ituZone: null, iota: '', potaRef: '',
+    name: '', grid: '', latitude: '', longitude: '', qth: '', note: '', state: '', cqZone: null, ituZone: null, iota: '', potaRef: '',
     defaultDeviceId: null, defaultAntenna: '', defaultPowerWatts: null
   }
 }

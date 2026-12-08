@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -56,6 +57,9 @@ class PublicLogApiTest {
 
     @Autowired
     private TestRestTemplate rest;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -144,6 +148,8 @@ class PublicLogApiTest {
 
     private Fixture createFixture(String token, String visibility, String callsign) throws Exception {
         long stationId = createStation(token, callsign);
+        jdbc.update("UPDATE callsign SET qsl_name='收件人', qsl_address='测试 QSL 地址' WHERE callsign = ?",
+                callsign);
         // 日志簿在建台站时已按呼号本体自动建好，这里改可见性即可
         JsonNode logbooks = call(HttpMethod.GET, "/api/logbooks", null, token);
         long logbookId = -1L;

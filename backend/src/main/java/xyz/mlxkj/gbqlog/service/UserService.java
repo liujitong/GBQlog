@@ -9,12 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.domain.entity.ApiToken;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
-import xyz.mlxkj.gbqlog.domain.entity.UserAddress;
 import xyz.mlxkj.gbqlog.domain.entity.UserSetting;
 import xyz.mlxkj.gbqlog.dto.AuthDtos;
 import xyz.mlxkj.gbqlog.mapper.ApiTokenMapper;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
-import xyz.mlxkj.gbqlog.mapper.UserAddressMapper;
 import xyz.mlxkj.gbqlog.mapper.UserSettingMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.security.JwtAuthFilter;
@@ -33,7 +31,6 @@ public class UserService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final AppUserMapper userMapper;
-    private final UserAddressMapper addressMapper;
     private final UserSettingMapper settingMapper;
     private final ApiTokenMapper tokenMapper;
     private final CallsignService callsignService;
@@ -46,7 +43,6 @@ public class UserService {
         }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("user", AuthService.toView(user));
-        m.put("address", addressMapper.selectById(principal.id()));
         m.put("setting", settingMapper.selectById(principal.id()));
         m.put("callsigns", callsignService.listMine(principal.id()));
         return m;
@@ -69,32 +65,6 @@ public class UserService {
         user.setUpdatedAt(Times.now());
         userMapper.updateById(user);
         auditService.log("PROFILE_UPDATE", "user", principal.id(), "更新个人资料");
-    }
-
-    @Transactional
-    public UserAddress updateAddress(AuthUser principal, AuthDtos.AddressRequest req) {
-        UserAddress address = addressMapper.selectById(principal.id());
-        if (address == null) {
-            address = new UserAddress();
-            address.setUserId(principal.id());
-        }
-        address.setName(req.name());
-        address.setAddress(req.address());
-        address.setTelephone(req.telephone());
-        address.setZipCode(req.zipCode());
-        address.setCountry(req.country());
-        address.setProvince(req.province());
-        address.setCity(req.city());
-        address.setUpdatedAt(Times.now());
-        if (addressMapper.selectById(principal.id()) == null) {
-            addressMapper.insert(address);
-        } else {
-            addressMapper.updateById(address);
-        }
-        // 通信地址属个人隐私，也是 QSL 寄递依据，改动必须留痕
-        auditService.log("ADDRESS_UPDATE", "user_address", principal.id(),
-                address.getName() + " " + address.getCity());
-        return address;
     }
 
     @Transactional

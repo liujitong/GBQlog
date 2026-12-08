@@ -54,6 +54,13 @@ public class CallsignController {
         return ApiResponse.ok(callsignService.transfer(id, req.userId(), SecurityUtils.requireUser()));
     }
 
+    /** 维护呼号级 QSL 通信地址（该呼号所有台站共用）。 */
+    @PutMapping("/{id}/qsl-address")
+    public ApiResponse<Callsign> updateQslAddress(@PathVariable Long id,
+                                                  @RequestBody DomainDtos.CallsignAddressRequest req) {
+        return ApiResponse.ok(callsignService.updateQslAddress(id, req, SecurityUtils.requireUser()));
+    }
+
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         callsignService.deleteMine(id, SecurityUtils.requireUser());

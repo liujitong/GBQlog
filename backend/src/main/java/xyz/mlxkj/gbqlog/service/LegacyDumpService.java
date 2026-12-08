@@ -15,7 +15,6 @@ import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
-import xyz.mlxkj.gbqlog.domain.entity.UserAddress;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.CardExchangeMapper;
 import xyz.mlxkj.gbqlog.mapper.DeviceMapper;
@@ -24,7 +23,6 @@ import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
 import xyz.mlxkj.gbqlog.mapper.QslImageMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
-import xyz.mlxkj.gbqlog.mapper.UserAddressMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.Times;
 
@@ -98,7 +96,6 @@ public class LegacyDumpService {
     private final QslCardMapper qslCardMapper;
     private final QslImageMapper qslImageMapper;
     private final CardExchangeMapper cardExchangeMapper;
-    private final UserAddressMapper userAddressMapper;
     private final QsoService qsoService;
     private final DxccService dxccService;
     private final AuditService auditService;
@@ -516,28 +513,6 @@ public class LegacyDumpService {
             e.setUpdatedAt(Times.now());
             cardExchangeMapper.insert(e);
             exchanges++;
-        }
-
-        // ---- 通信地址 ----
-        List<String[]> adds = rows(tables, "addr");
-        if (!adds.isEmpty()) {
-            String[] a = adds.get(0);
-            UserAddress addr = userAddressMapper.selectById(bound.getUserId());
-            boolean addrExists = addr != null;
-            if (!addrExists) {
-                addr = new UserAddress();
-            }
-            addr.setUserId(bound.getUserId());
-            addr.setName(clean(a.length > 3 ? a[3] : null));
-            addr.setAddress(clean(a.length > 1 ? a[1] : null));
-            addr.setTelephone(clean(a.length > 2 ? a[2] : null));
-            addr.setZipCode(clean(a.length > 4 ? a[4] : null));
-            addr.setUpdatedAt(Times.now());
-            if (addrExists) {
-                userAddressMapper.updateById(addr);
-            } else {
-                userAddressMapper.insert(addr);
-            }
         }
 
         // ---- 回写计数 ----

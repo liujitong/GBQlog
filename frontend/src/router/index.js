@@ -28,6 +28,12 @@ const routes = [
     meta: { public: true, title: '通联确认' }
   },
   {
+    path: '/public/card/:token',
+    name: 'public-card',
+    component: () => import('@/views/PublicCardView.vue'),
+    meta: { public: true, title: 'QSL 卡片签收' }
+  },
+  {
     // 卡片签收是独立的第二步：确认通联与签收卡片各一个链接，互不影响
     path: '/public/qso/:token/card',
     name: 'public-qso-card',

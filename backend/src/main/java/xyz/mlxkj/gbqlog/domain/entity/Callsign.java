@@ -16,6 +16,14 @@ public class Callsign {
     private String callsign;
     private Long userId;
     private Boolean verified;
+    /** 呼号级 QSL 通信地址：该呼号下所有台站共用 */
+    private String qslName;
+    private String qslAddress;
+    private String qslTelephone;
+    private String qslZipCode;
+    private String qslCountry;
+    private String qslProvince;
+    private String qslCity;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
 }
