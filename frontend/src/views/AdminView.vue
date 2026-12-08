@@ -1115,6 +1115,62 @@ async function loadStats() {
   }
 }
 
+async function loadAdminCallsigns() {
+  adminCallsignLoading.value = true
+  try {
+    adminCallsigns.value = await api.get('/callsigns') || []
+  } finally {
+    adminCallsignLoading.value = false
+  }
+}
+
+async function addAdminCallsign() {
+  const callsign = (adminCallsignInput.value || '').trim().toUpperCase()
+  if (!callsign) { ElMessage.warning('请输入呼号'); return }
+  adminCallsignSaving.value = true
+  try {
+    await api.post('/callsigns', { callsign })
+    ElMessage.success('呼号已添加')
+    adminCallsignInput.value = ''
+    await loadAdminCallsigns()
+  } finally { adminCallsignSaving.value = false }
+}
+
+async function removeAdminCallsign(row) {
+  try {
+    await ElMessageBox.confirm(`解绑呼号 ${row.callsign}？该呼号下台站必须先处理。`, '解绑确认', { type: 'warning' })
+  } catch { return }
+  await api.delete(`/callsigns/${row.id}`)
+  ElMessage.success('已解绑')
+  await loadAdminCallsigns()
+}
+
+function openAdminTransfer(row) {
+  adminTransferTarget.value = row
+  adminTransferUserId.value = null
+  adminTransferCandidates.value = []
+  adminTransferVisible.value = true
+}
+
+async function searchAdminTransferUsers(keyword) {
+  if (!keyword || !keyword.trim()) { adminTransferCandidates.value = []; return }
+  adminTransferSearching.value = true
+  try {
+    adminTransferCandidates.value = await api.get('/logbooks/user-search', { params: { keyword: keyword.trim() } }) || []
+  } finally { adminTransferSearching.value = false }
+}
+
+async function doAdminTransfer() {
+  if (!adminTransferUserId.value) { ElMessage.warning('请选择目标账号'); return }
+  adminTransferSaving.value = true
+  try {
+    await api.put(`/callsigns/${adminTransferTarget.value.id}/transfer`, { userId: adminTransferUserId.value })
+    ElMessage.success('呼号归属已转移')
+    adminTransferVisible.value = false
+    await loadAdminCallsigns()
+  } finally { adminTransferSaving.value = false }
+}
+
 async function loadUsers() {
   loadAdminCallsigns()
   loadingUsers.value = true

@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const admin = fs.readFileSync(path.join(root, 'src/views/AdminView.vue'), 'utf8')
+const resources = fs.readFileSync(path.join(root, 'src/views/ResourcesView.vue'), 'utf8')
+
+/**
+ * 回归测试：1.52.0 的页面能正常渲染，但模板引用的处理器在 <script setup> 中不存在，
+ * 导致 onMounted -> loadUsers() 直接 ReferenceError，/api/admin/users 与 /api/callsigns
+ * 请求根本不发出。构建阶段不会检查模板事件处理器，所以这里做静态契约检查。
+ */
+test('AdminView 用户管理/呼号管理所需的处理器与页签都存在', () => {
+  for (const fn of [
+    'loadAdminCallsigns', 'addAdminCallsign', 'removeAdminCallsign',
+    'openAdminTransfer', 'searchAdminTransferUsers', 'doAdminTransfer'
+  ]) {
+    assert.match(admin, new RegExp(`(?:async\\s+)?function\\s+${fn}\\b`), `缺少处理器 ${fn}`)
+  }
+  assert.match(admin, /label="用户管理"/, '缺少用户管理页签')
+  assert.match(admin, /label="呼号管理"/, '缺少呼号管理页签')
+  assert.match(admin, /loadAdminCallsigns\(\)/, '用户管理/呼号管理列表未触发加载')
+  assert.match(admin, /api\.get\('\/callsigns'\)/, '呼号列表接口未调用')
+  assert.match(admin, /api\.get\('\/admin\/users'/, '用户列表接口未调用')
+})
+
+test('ResourcesView 呼号页只保留 QSL 地址维护，折叠按钮处理器存在', () => {
+  for (const fn of [
+    'toggleStationArchive', 'toggleDeviceArchive',
+    'openQslAddress', 'saveQslAddress', 'canEditCallsignAddress'
+  ]) {
+    assert.match(resources, new RegExp(`(?:async\\s+)?function\\s+${fn}\\b`), `缺少处理器 ${fn}`)
+  }
+  assert.match(resources, /qsl-address/, '缺少 QSL 地址保存调用')
+  assert.doesNotMatch(resources, /呼号前后缀说明/, '呼号前后缀说明应已移除')
+  assert.doesNotMatch(resources, /添加呼号/, '资源页不应再有添加呼号权限')
+})
