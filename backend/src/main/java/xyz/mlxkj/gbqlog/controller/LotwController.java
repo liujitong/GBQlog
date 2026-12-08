@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.security.SecurityUtils;
+import xyz.mlxkj.gbqlog.service.AccessService;
 import xyz.mlxkj.gbqlog.service.AsyncJobService;
 import xyz.mlxkj.gbqlog.service.LotwService;
 
@@ -25,6 +26,7 @@ public class LotwController {
 
     private final LotwService lotwService;
     private final AsyncJobService asyncJobService;
+    private final AccessService accessService;
 
     // ---------------------------------------------------------------- 证书
 
@@ -32,16 +34,19 @@ public class LotwController {
     @PostMapping(value = "/certs", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Map<String, Object>> importCert(@RequestPart("file") MultipartFile file,
                                                        @RequestParam(required = false) String password) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         return ApiResponse.ok(lotwService.importCertificate(file, password, SecurityUtils.requireUser()));
     }
 
     @GetMapping("/certs")
     public ApiResponse<List<Map<String, Object>>> certs() {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         return ApiResponse.ok(lotwService.listCertificates(SecurityUtils.requireUser()));
     }
 
     @DeleteMapping("/certs/{id}")
     public ApiResponse<Void> deleteCert(@PathVariable Long id) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         lotwService.deleteCertificate(id, SecurityUtils.requireUser());
         return ApiResponse.ok();
     }
@@ -60,12 +65,14 @@ public class LotwController {
 
     @PostMapping("/account")
     public ApiResponse<Void> saveAccount(@RequestBody AccountRequest req) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         lotwService.saveAccount(req.login(), req.password(), SecurityUtils.requireUser());
         return ApiResponse.ok();
     }
 
     @PostMapping("/account/auto")
     public ApiResponse<Void> saveAutoUpload(@RequestBody AutoUploadRequest req) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         lotwService.saveAutoUpload(req.enabled(), req.intervalHours(),
                 req.downloadEnabled(), req.downloadIntervalHours(), SecurityUtils.requireUser());
         return ApiResponse.ok();
@@ -73,11 +80,13 @@ public class LotwController {
 
     @GetMapping("/account")
     public ApiResponse<Map<String, Object>> account() {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         return ApiResponse.ok(lotwService.accountView(SecurityUtils.requireUser()));
     }
 
     @DeleteMapping("/account")
     public ApiResponse<Void> deleteAccount() {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         lotwService.deleteAccount(SecurityUtils.requireUser());
         return ApiResponse.ok();
     }
@@ -92,6 +101,7 @@ public class LotwController {
      */
     @PostMapping("/upload")
     public ApiResponse<AsyncJobService.Job> upload(@RequestParam(required = false) Long logbookId) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         xyz.mlxkj.gbqlog.security.AuthUser user = SecurityUtils.requireUser();
         return ApiResponse.ok(asyncJobService.start("LOTW_UPLOAD", user,
                 () -> lotwService.upload(user)));
@@ -103,6 +113,7 @@ public class LotwController {
      */
     @GetMapping("/tq8")
     public org.springframework.http.ResponseEntity<byte[]> tq8(@RequestParam(required = false) Long logbookId) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         byte[] data = lotwService.exportTq8(SecurityUtils.requireUser());
         return org.springframework.http.ResponseEntity.ok()
                 .header("Content-Disposition",
@@ -116,6 +127,7 @@ public class LotwController {
     @PostMapping("/download")
     public ApiResponse<Map<String, Object>> download(@RequestParam(required = false) Integer sinceDays,
                                                       @RequestParam(required = false) Boolean all) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         return ApiResponse.ok(lotwService.download(sinceDays, all, SecurityUtils.requireUser()));
     }
 
@@ -124,6 +136,7 @@ public class LotwController {
     public ApiResponse<xyz.mlxkj.gbqlog.common.PageResult<java.util.Map<String, Object>>> runs(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
+        accessService.requireLotwManager(SecurityUtils.requireUser());
         return ApiResponse.ok(lotwService.runs(SecurityUtils.requireUser(), page, size));
     }
 

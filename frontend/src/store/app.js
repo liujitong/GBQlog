@@ -14,10 +14,10 @@ export const useAppStore = defineStore('app', {
     modes: (state) => state.meta?.modes || [],
     canWrite() {
       const role = this.currentLogbook?.role
-      return role === 'OWNER' || role === 'OPERATOR'
+      return role === 'SUPER_ADMIN' || role === 'OPERATOR'
     },
     canManage() {
-      return this.currentLogbook?.role === 'OWNER'
+      return this.currentLogbook?.role === 'SUPER_ADMIN'
     }
   },
   actions: {

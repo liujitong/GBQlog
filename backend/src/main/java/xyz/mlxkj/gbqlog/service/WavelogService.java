@@ -14,6 +14,7 @@ import xyz.mlxkj.gbqlog.dto.QsoDtos;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
+import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.AdifFields;
 import xyz.mlxkj.gbqlog.util.Flags;
 import xyz.mlxkj.gbqlog.util.DxccNames;
@@ -48,6 +49,7 @@ public class WavelogService {
     private final AdifService adifService;
     private final DxccService dxccService;
     private final QsoService qsoService;
+    private final AccessService accessService;
     private final JdbcTemplate jdbc;
     private final AppProperties props;
     private final DxccNames dxccNames;
@@ -418,11 +420,14 @@ public class WavelogService {
     }
 
     /** 按主键集合导出 ADIF（v2 的 {@code format=adif} 用，保持 v1 的同一套序列化）。 */
-    public AdifService.AdifSlice exportByIds(List<Long> qsoIds) {
+    public AdifService.AdifSlice exportByIds(List<Long> qsoIds, AuthUser user) {
         if (qsoIds == null || qsoIds.isEmpty()) {
             return new AdifService.AdifSlice(0, 0, "");
         }
         List<Qso> list = qsoMapper.selectBatchIds(qsoIds);
+        if (user != null && !user.isAdmin()) {
+            list.removeIf(q -> !canReadQso(q, user));
+        }
         list.sort(java.util.Comparator.comparing(Qso::getId));
         StringBuilder sb = new StringBuilder(adifService.adifHeader());
         long lastId = 0;
@@ -439,38 +444,42 @@ public class WavelogService {
 
     /** v2 的 QSO 列表：按条件过滤并分页（stationIds 非空时只返回这些台站的记录）。 */
     public List<Qso> qsoList(List<Long> logbookIds, List<Long> stationIds, String callsign, String band,
-                             String mode, long sinceId, int perPage, int offset, boolean ascending) {
+                             String mode, long sinceId, int perPage, int offset, boolean ascending, AuthUser user) {
         if (logbookIds.isEmpty()) {
             return List.of();
         }
-        return qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
+        var wrapper = Wrappers.<Qso>lambdaQuery()
                 .in(Qso::getLogbookId, logbookIds)
                 .in(stationIds != null && !stationIds.isEmpty(), Qso::getStationId, stationIds)
                 .eq(callsign != null && !callsign.isBlank(), Qso::getCallsign, Texts.upper(callsign))
                 .eq(band != null && !band.isBlank(), Qso::getBand, band)
                 .eq(mode != null && !mode.isBlank(), Qso::getMode, Texts.upper(mode))
-                .gt(sinceId > 0, Qso::getId, sinceId)
+                .gt(sinceId > 0, Qso::getId, sinceId);
+        applyVisibility(wrapper, user, logbookIds);
+        return qsoMapper.selectList(wrapper
                 .orderBy(true, ascending, Qso::getId)
                 .last("LIMIT " + perPage + " OFFSET " + offset));
     }
 
     /** v2 的 QSO 总数（同过滤条件），用于分页元信息。 */
     public long countQso(List<Long> logbookIds, List<Long> stationIds, String callsign, String band,
-                         String mode, long sinceId) {
+                         String mode, long sinceId, AuthUser user) {
         if (logbookIds.isEmpty()) {
             return 0;
         }
-        return qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+        var wrapper = Wrappers.<Qso>lambdaQuery()
                 .in(Qso::getLogbookId, logbookIds)
                 .in(stationIds != null && !stationIds.isEmpty(), Qso::getStationId, stationIds)
                 .eq(callsign != null && !callsign.isBlank(), Qso::getCallsign, Texts.upper(callsign))
                 .eq(band != null && !band.isBlank(), Qso::getBand, band)
                 .eq(mode != null && !mode.isBlank(), Qso::getMode, Texts.upper(mode))
-                .gt(sinceId > 0, Qso::getId, sinceId));
+                .gt(sinceId > 0, Qso::getId, sinceId);
+        applyVisibility(wrapper, user, logbookIds);
+        return qsoMapper.selectCount(wrapper);
     }
 
     /** 取一条属于该用户的 QSO，找不到返回 {@code null}。 */
-    public Qso qsoOf(Long userId, Long qsoId) {
+    public Qso qsoOf(AuthUser user, Long qsoId) {
         Qso qso = qsoMapper.selectById(qsoId);
         if (qso == null) {
             return null;
@@ -479,11 +488,34 @@ public class WavelogService {
         if (logbook == null) {
             return null;
         }
-        Station station = stationMapper.selectById(logbook.getStationId());
-        return station != null && userId.equals(station.getOwnerUserId()) ? qso : null;
+        return canReadQso(qso, user) ? qso : null;
     }
 
     /** v2 的 QSO 输出字段名（照 Wavelog 的 read_only_fields + editable_fields）。 */
+    /** 有操作员成员关系的簿只返回本人 QSO；超级管理员/访客/管理员看全量。 */
+    private void applyVisibility(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Qso> w,
+                                 AuthUser user, List<Long> logbookIds) {
+        if (user == null || user.isAdmin()) {
+            return;
+        }
+        boolean anyOperator = logbookIds.stream()
+                .anyMatch(id -> "OPERATOR".equals(accessService.role(id, user)));
+        if (anyOperator) {
+            w.eq(Qso::getOperatorUserId, user.id());
+        }
+    }
+
+    private boolean canReadQso(Qso q, AuthUser user) {
+        if (user == null) {
+            return false;
+        }
+        if (user.isAdmin()) {
+            return true;
+        }
+        return !"OPERATOR".equals(accessService.role(q.getLogbookId(), user))
+                || user.id().equals(q.getOperatorUserId());
+    }
+
     public Map<String, Object> formatQso(Qso q) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", q.getId());

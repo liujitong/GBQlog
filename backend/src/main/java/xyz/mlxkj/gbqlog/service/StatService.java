@@ -47,8 +47,16 @@ public class StatService {
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
     private final DxccNames dxccNames;
 
+    /**
+     * 单本日志簿统计。
+     *
+     * <p><b>细粒度权限</b>：能管理该日志簿（日志簿超级管理员 / 全局管理员）看全量；
+     * 仅 OPERATOR / VIEWER 时只看本人创建的 QSO 与卡片，字段结构保持不变，
+     * 前端无须区分两种口径。</p>
+     */
     public Map<String, Object> logbookStats(Long logbookId, AuthUser user) {
         accessService.requireRead(logbookId, user);
+        StatScope scope = scopeOfLogbook(logbookId, user);
         LocalDateTime now = Times.now();
         LocalDateTime thisMonth = now.withDayOfMonth(1).toLocalDate().atStartOfDay();
         LocalDateTime lastMonth = thisMonth.minusMonths(1);
@@ -57,30 +65,131 @@ public class StatService {
         LocalDateTime nextYear = LocalDate.of(now.getYear() + 1, 1, 1).atStartOfDay();
 
         Map<String, Object> m = new LinkedHashMap<>();
-        long logbookTotal = qsoMapper.countByLogbook(logbookId);
-        m.put("qsoTotal", logbookTotal);
-        m.put("dxccCount", qsoMapper.countDxcc(logbookId));
-        putConfirmAndGridStats(m, List.of(logbookId), logbookTotal);
-        m.put("thisMonth", qsoMapper.countBetween(logbookId, thisMonth, thisMonth.plusMonths(1)));
-        m.put("lastMonth", qsoMapper.countBetween(logbookId, lastMonth, thisMonth));
-        m.put("thisYear", qsoMapper.countBetween(logbookId, thisYear, nextYear));
-        m.put("lastYear", qsoMapper.countBetween(logbookId, lastYear, thisYear));
-        m.put("byBand", pairs(qsoMapper.countByBand(logbookId)));
-        m.put("byMode", pairs(qsoMapper.countByMode(logbookId)));
-        m.put("byCountry", countryPairs(qsoMapper.countByCountry(logbookId)));
-        m.put("byMonth", monthly(qsoMapper.countByMonth(logbookId)));
-        m.put("byOperator", operatorCounts(qsoMapper.countByOperator(logbookId)));
-        m.put("byStation", pairs(qsoMapper.countByStationCallsign(logbookId)));
-        m.put("qslPending", qslCardMapper.selectCount(Wrappers.<QslCard>lambdaQuery()
-                .eq(QslCard::getLogbookId, logbookId)
-                .eq(QslCard::getStatus, "PENDING")));
-        putCardStats(m, List.of(logbookId));
-        List<Qso> recent = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
-                .eq(Qso::getLogbookId, logbookId)
-                .orderByDesc(Qso::getQsoTimeUtc)
+        long total = count(scope, null);
+        m.put("qsoTotal", total);
+        m.put("dxccCount", dxccCount(scope));
+        putConfirmAndGridStats(m, scope, total);
+        m.put("thisMonth", count(scope, w -> w.ge("qso_time_utc", thisMonth).lt("qso_time_utc", thisMonth.plusMonths(1))));
+        m.put("lastMonth", count(scope, w -> w.ge("qso_time_utc", lastMonth).lt("qso_time_utc", thisMonth)));
+        m.put("thisYear", count(scope, w -> w.ge("qso_time_utc", thisYear).lt("qso_time_utc", nextYear)));
+        m.put("lastYear", count(scope, w -> w.ge("qso_time_utc", lastYear).lt("qso_time_utc", thisYear)));
+        m.put("byBand", pairs(group(scope, "COALESCE(band,'UNKNOWN')")));
+        m.put("byMode", pairs(group(scope, "COALESCE(mode,'UNKNOWN')")));
+        m.put("byCountry", countryPairs(group(scope, "COALESCE(country,'Unknown')")));
+        m.put("byMonth", monthly(monthGroups(scope)));
+        m.put("byOperator", operatorCounts(group(scope, "COALESCE(operator_user_id, 0)")));
+        m.put("byStation", pairs(group(scope, "COALESCE(station_callsign,'UNKNOWN')")));
+        m.put("qslPending", pendingCardCount(scope));
+        putCardStats(m, scope);
+        List<Qso> recent = qsoMapper.selectList(scoped(scope)
+                .orderByDesc("qso_time_utc")
                 .last("LIMIT 8"));
         m.put("recent", qsoService.toViews(recent));
         return m;
+    }
+
+    /**
+     * 统计范围：把「能看全量的日志簿」和「只能看本人数据的日志簿」收敛成一个范围对象。
+     *
+     * <ul>
+     *   <li>{@code admin=true}：系统管理员，全站数据，不加日志簿 / 操作员过滤；</li>
+     *   <li>{@code logbookIds}：该用户能读到的日志簿；</li>
+     *   <li>{@code fullIds}：其中能看全量的日志簿（日志簿超级管理员，或全局管理员）；</li>
+     *   <li>{@code operatorUserId}：其余日志簿只统计这个用户本人的 QSO；null 表示不用再过滤。</li>
+     * </ul>
+     *
+     * <p>同一个人可能在一本簿是 SUPER_ADMIN、在另一本是 OPERATOR，
+     * 所以条件必须写成「{@code logbook_id IN (全量簿) OR operator_user_id = 本人}」，
+     * 且统一限定在可读日志簿内：既不会漏掉自己的数据，也不会看到别的操作员的记录。</p>
+     */
+    private record StatScope(boolean admin, List<Long> logbookIds, List<Long> fullIds, Long operatorUserId) {
+
+        /** 什么也看不到（未登录 / 无成员关系），用于防御性兜底。 */
+        static StatScope anonymous() {
+            return new StatScope(false, List.of(), List.of(), null);
+        }
+
+        /** 系统管理员：全站数据。 */
+        static StatScope all() {
+            return new StatScope(true, List.of(), List.of(), null);
+        }
+
+        /** 指定日志簿的全量数据。 */
+        static StatScope full(List<Long> ids) {
+            return new StatScope(false, List.copyOf(ids), List.copyOf(ids), null);
+        }
+
+        /** 指定日志簿里只统计本人的数据。 */
+        static StatScope selfOnly(List<Long> ids, Long operatorUserId) {
+            return new StatScope(false, List.copyOf(ids), List.of(), operatorUserId);
+        }
+
+        boolean noLogbooks() {
+            return !admin && logbookIds.isEmpty();
+        }
+    }
+
+    /** 单本日志簿的范围：能管理就看全量，否则只看本人。 */
+    private StatScope scopeOfLogbook(Long logbookId, AuthUser user) {
+        if (user != null && (accessService.canManage(logbookId, user)
+                || AccessService.VIEWER.equals(accessService.role(logbookId, user)))) {
+            return StatScope.full(List.of(logbookId));
+        }
+        return StatScope.selfOnly(List.of(logbookId), user == null ? null : user.id());
+    }
+
+    /**
+     * 当前用户全部可读日志簿的合并范围：可管理的簿看全量，其余簿只看本人。
+     *
+     * <p>不能因为「在 A 簿是超管」就直接按全量统计 A∪B —— B 是操作员簿时
+     * 会把别的操作员的 QSO 一起算进总数。每个簿分别定范围再合并（SQL 里用
+     * {@code OR} 等价表达）才是正确口径。</p>
+     */
+    private StatScope scopeOfAll(AuthUser user, List<Logbook> books) {
+        if (user == null) {
+            return StatScope.anonymous();
+        }
+        if (user.isAdmin()) {
+            return StatScope.all();
+        }
+        List<Long> readable = books.stream().map(Logbook::getId).toList();
+        List<Long> managed = books.stream()
+                .filter(b -> accessService.canManage(b.getId(), user)
+                        || AccessService.VIEWER.equals(accessService.role(b.getId(), user)))
+                .map(Logbook::getId)
+                .toList();
+        // 每本都能看全量（或没有日志簿）时，不需要再按操作员过滤
+        if (managed.size() >= readable.size()) {
+            return StatScope.full(readable);
+        }
+        return new StatScope(false, List.copyOf(readable), List.copyOf(managed), user.id());
+    }
+
+    /**
+     * 按统计范围生成 QSO 查询条件：deleted=false + 可读日志簿 + （全量簿 OR 本人）。
+     *
+     * <p>注意 {@code fullIds} 与 {@code logbookIds} 都可能为空，空集合时用
+     * {@code 1 = 0} 明确表达「查不到数据」，而不是把条件漏掉退化成全表。</p>
+     */
+    private QueryWrapper<Qso> scoped(StatScope scope) {
+        QueryWrapper<Qso> w = new QueryWrapper<Qso>().eq("deleted", false);
+        if (scope.admin()) {
+            return w;
+        }
+        if (scope.logbookIds().isEmpty()) {
+            w.apply("1 = 0");
+            return w;
+        }
+        w.in("logbook_id", scope.logbookIds());
+        if (scope.operatorUserId() != null) {
+            if (scope.fullIds().isEmpty()) {
+                w.eq("operator_user_id", scope.operatorUserId());
+            } else {
+                w.and(q -> q.in("logbook_id", scope.fullIds())
+                        .or().eq("operator_user_id", scope.operatorUserId()));
+            }
+        }
+        return w;
     }
 
     public Map<String, Object> globalStats() {
@@ -145,10 +254,10 @@ public class StatService {
         return out;
     }
 
-    private void putConfirmAndGridStats(Map<String, Object> m, List<Long> ids, long total) {
-        long qslSent = count(ids, w -> w.eq("qsl_sent", "Y"));
-        long qslRcvd = count(ids, w -> w.eq("qsl_rcvd", "Y"));
-        long confirmed = count(ids, w -> w.and(x -> x.isNotNull("confirmed_at")
+    private void putConfirmAndGridStats(Map<String, Object> m, StatScope scope, long total) {
+        long qslSent = count(scope, w -> w.eq("qsl_sent", "Y"));
+        long qslRcvd = count(scope, w -> w.eq("qsl_rcvd", "Y"));
+        long confirmed = count(scope, w -> w.and(x -> x.isNotNull("confirmed_at")
                 .or().eq("qsl_rcvd", "Y")
                 .or().eq("lotw_rcvd", "Y")
                 .or().eq("eqsl_rcvd", "Y")));
@@ -156,19 +265,18 @@ public class StatService {
         m.put("qslRcvd", qslRcvd);
         m.put("confirmed", confirmed);
         // 「对方已签收」只由寄出卡的 SIGNED 写入；来卡是本人签收，记在 qsl_rcvd，不进这个数
-        m.put("signed", count(ids, w -> w.isNotNull("signed_at")));
-        m.put("lotwSent", count(ids, w -> w.eq("lotw_sent", "Y")));
-        m.put("lotwRcvd", count(ids, w -> w.eq("lotw_rcvd", "Y")));
-        m.put("eqslSent", count(ids, w -> w.eq("eqsl_sent", "Y")));
-        m.put("eqslRcvd", count(ids, w -> w.eq("eqsl_rcvd", "Y")));
+        m.put("signed", count(scope, w -> w.isNotNull("signed_at")));
+        m.put("lotwSent", count(scope, w -> w.eq("lotw_sent", "Y")));
+        m.put("lotwRcvd", count(scope, w -> w.eq("lotw_rcvd", "Y")));
+        m.put("eqslSent", count(scope, w -> w.eq("eqsl_sent", "Y")));
+        m.put("eqslRcvd", count(scope, w -> w.eq("eqsl_rcvd", "Y")));
         m.put("confirmRate", total == 0 ? 0 : Math.round(confirmed * 1000.0 / total) / 10.0);
 
         // 已通联网格：4 位 / 6 位分别去重（4 位包含 6 位的前 4 位）
         java.util.Set<String> g4 = new java.util.HashSet<>();
         java.util.Set<String> g6 = new java.util.HashSet<>();
-        if (!ids.isEmpty()) {
-            List<Map<String, Object>> rows = qsoMapper.selectMaps(new QueryWrapper<Qso>()
-                    .select("grid", "lat", "lon").eq("deleted", false).in("logbook_id", ids));
+        if (!scope.noLogbooks()) {
+            List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope).select("grid", "lat", "lon"));
             for (Map<String, Object> r : rows) {
                 if (r == null) {
                     continue;
@@ -193,8 +301,34 @@ public class StatService {
         m.put("grids6", g6.size());
     }
 
+    /**
+     * DXCC 实体数：按 country 去重（qso.dxcc 数字列没有可靠写入）。
+     * Unknown / 空值不是实体，与全盘统计及公开统计保持同一口径。
+     */
+    private long dxccCount(StatScope scope) {
+        if (scope.noLogbooks()) {
+            return 0;
+        }
+        List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope)
+                .select("COUNT(DISTINCT country) AS v")
+                .isNotNull("country").ne("country", "Unknown").ne("country", ""));
+        return rows.isEmpty() ? 0 : number(rows.get(0).get("v")).longValue();
+    }
+
+    /** 按年、月分组计数（趋势图数据源）。 */
+    private List<Map<String, Object>> monthGroups(StatScope scope) {
+        if (scope.noLogbooks()) {
+            return List.of();
+        }
+        return qsoMapper.selectMaps(scoped(scope)
+                .select("YEAR(qso_time_utc) AS y", "MONTH(qso_time_utc) AS m", "COUNT(*) AS v")
+                .groupBy("YEAR(qso_time_utc)", "MONTH(qso_time_utc)")
+                .orderByAsc("y").orderByAsc("m"));
+    }
+
     public Map<String, Object> allStats(AuthUser user) {
-        List<Long> ids = readableLogbooks(user).stream().map(Logbook::getId).toList();
+        List<Logbook> books = readableLogbooks(user);
+        List<Long> ids = books.stream().map(Logbook::getId).toList();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("logbookCount", ids.size());
         if (ids.isEmpty()) {
@@ -205,6 +339,7 @@ public class StatService {
             m.put("byMonth", List.of());
             m.put("byStation", List.of());
             m.put("byOperator", List.of());
+            m.put("byPota", List.of());
             m.put("qslSent", 0);
             m.put("qslRcvd", 0);
             m.put("dxccCount", 0);
@@ -215,6 +350,8 @@ public class StatService {
             m.put("confirmed", 0);
             m.put("signed", 0);
             m.put("confirmRate", 0);
+            m.put("grids4", 0);
+            m.put("grids6", 0);
             m.put("cardOutNotSigned", 0);
             m.put("cardOutSigned", 0);
             m.put("cardInReceived", 0);
@@ -223,38 +360,31 @@ public class StatService {
             return m;
         }
 
-        long total = count(ids, null);
+        // 范围逐个日志簿判定后再合并：自己是超管的簿看全量，其余簿只看本人，
+        // 避免「在别处是超管」就把操作员簿里其他人的 QSO 也统计进来。
+        StatScope scope = scopeOfAll(user, books);
+        long total = count(scope, null);
         m.put("qsoTotal", total);
-        putConfirmAndGridStats(m, ids, total);
-        putCardStats(m, ids);
+        putConfirmAndGridStats(m, scope, total);
+        putCardStats(m, scope);
 
         // DXCC 需要按实体去重，不能用 count(*)。
         // 注意：qso.dxcc 这个数字列并没有被写入（实体解析只落到 country/cont/cqz/ituz），
-        // 所以这里必须按 country 去重，与单日志簿统计的 countDxcc 保持同一口径，
+        // 所以这里必须按 country 去重，与单日志簿统计保持同一口径，
         // 否则全盘统计的「DXCC 实体」会永远是 0。
-        List<Map<String, Object>> dxccRows = qsoMapper.selectMaps(new QueryWrapper<Qso>()
-                .select("COUNT(DISTINCT country) AS v")
-                .eq("deleted", false).in("logbook_id", ids)
-                .isNotNull("country")
-                .ne("country", "Unknown"));
-        m.put("dxccCount", dxccRows.isEmpty() ? 0 : number(dxccRows.get(0).get("v")).longValue());
+        m.put("dxccCount", dxccCount(scope));
         // 完成度：已确认 / 总数，前端直接画进度条（confirmRate 已由公共方法写入）
 
-        m.put("byBand", pairs(group(ids, "COALESCE(band,'UNKNOWN')")));
-        m.put("byMode", pairs(group(ids, "COALESCE(mode,'UNKNOWN')")));
-        m.put("byCountry", countryPairs(group(ids, "COALESCE(country,'UNKNOWN')")));
-        m.put("byPota", potaPairs(group(ids, "UPPER(COALESCE(pota_ref,''))")));
-        m.put("byStation", pairs(group(ids, "COALESCE(station_callsign,'UNKNOWN')")));
-        m.put("byOperator", operatorCounts(group(ids, "COALESCE(operator_user_id, 0)")));
-        m.put("byMonth", monthly(qsoMapper.selectMaps(new QueryWrapper<Qso>()
-                .select("YEAR(qso_time_utc) AS y", "MONTH(qso_time_utc) AS m", "COUNT(*) AS v")
-                .eq("deleted", false).in("logbook_id", ids)
-                .groupBy("YEAR(qso_time_utc)", "MONTH(qso_time_utc)")
-                .orderByAsc("y").orderByAsc("m"))));
+        m.put("byBand", pairs(group(scope, "COALESCE(band,'UNKNOWN')")));
+        m.put("byMode", pairs(group(scope, "COALESCE(mode,'UNKNOWN')")));
+        m.put("byCountry", countryPairs(group(scope, "COALESCE(country,'UNKNOWN')")));
+        m.put("byPota", potaPairs(group(scope, "UPPER(COALESCE(pota_ref,''))")));
+        m.put("byStation", pairs(group(scope, "COALESCE(station_callsign,'UNKNOWN')")));
+        m.put("byOperator", operatorCounts(group(scope, "COALESCE(operator_user_id, 0)")));
+        m.put("byMonth", monthly(monthGroups(scope)));
 
-        m.put("recent", qsoService.toViews(qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
-                .in(Qso::getLogbookId, ids)
-                .orderByDesc(Qso::getQsoTimeUtc).last("LIMIT 8"))));
+        m.put("recent", qsoService.toViews(qsoMapper.selectList(scoped(scope)
+                .orderByDesc("qso_time_utc").last("LIMIT 8"))));
         return m;
     }
 
@@ -292,14 +422,15 @@ public class StatService {
             return m;
         }
         int cap = Math.min(Math.max(limit, 100), 5000);
+        // 细粒度权限：能管理的日志簿看全量，其余日志簿只看本人的 QSO
+        StatScope scope = scopeOfAll(user, books);
 
-        m.put("countries", pairs(group(ids, "COALESCE(country,'UNKNOWN')")));
-        m.put("grids", pairs(group(ids, "COALESCE(grid,'UNKNOWN')")));
-        m.put("total", count(ids, null));
+        m.put("countries", pairs(group(scope, "COALESCE(country,'UNKNOWN')")));
+        m.put("grids", pairs(group(scope, "COALESCE(grid,'UNKNOWN')")));
+        m.put("total", count(scope, null));
 
-        QueryWrapper<Qso> w = new QueryWrapper<Qso>()
-                .select("callsign", "country", "lat", "lon", "grid", "station_id")
-                .eq("deleted", false).in("logbook_id", ids);
+        QueryWrapper<Qso> w = scoped(scope)
+                .select("callsign", "country", "lat", "lon", "grid", "station_id");
         if (stationId != null) {
             w.eq("station_id", stationId);
         }
@@ -443,11 +574,12 @@ public class StatService {
         Map<String, long[]> byRegion = new HashMap<>();
         int mapped = 0;
         if (!ids.isEmpty()) {
-            List<Map<String, Object>> rows = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+            // 细粒度权限：能管理的日志簿看全量，其余日志簿只看本人的 QSO
+            StatScope scope = scopeOfAll(user, books);
+            List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope)
                     .select("country", "subdivision", "grid", "lat", "lon",
                             "qsl_rcvd AS qslr", "lotw_rcvd AS lotwr", "eqsl_rcvd AS eqslr",
-                            "confirm_source AS csrc")
-                    .eq("deleted", false).in("logbook_id", ids));
+                            "confirm_source AS csrc"));
             out.put("total", rows.size());
             for (Map<String, Object> r : rows) {
                 boolean confirmed = yes(r.get("qslr")) || yes(r.get("lotwr")) || yes(r.get("eqslr"))
@@ -670,19 +802,19 @@ public class StatService {
             return m;
         }
 
-        QueryWrapper<Qso> w = new QueryWrapper<Qso>()
+        // 细粒度权限：能管理的日志簿看全量，其余日志簿只看本人的 QSO
+        StatScope scope = scopeOfAll(user, logbooks);
+        QueryWrapper<Qso> w = scoped(scope)
                 // 列名一律起单字别名：项目开了 map-underscore-to-camel-case，
                 // selectMaps 的 key 会被驼峰化，用别名读起来才不会踩 qso_time_utc / qsoTimeUtc 的坑
                 .select("id", "callsign", "country", "band", "mode", "lat", "lon",
                         "qso_time_utc AS utc", "qsl_rcvd AS qslr", "lotw_rcvd AS lotwr",
                         "eqsl_rcvd AS eqslr", "station_id AS sid", "grid",
-                        "confirm_source AS csrc")
-                .eq("deleted", false).in("logbook_id", ids);
+                        "confirm_source AS csrc");
         if (stationId != null) {
             w.eq("station_id", stationId);
         }
-        QueryWrapper<Qso> countWrapper = new QueryWrapper<Qso>()
-                .eq("deleted", false).in("logbook_id", ids);
+        QueryWrapper<Qso> countWrapper = scoped(scope);
         if (stationId != null) {
             countWrapper.eq("station_id", stationId);
         }
@@ -723,18 +855,43 @@ public class StatService {
         m.put("total", total);
         m.put("mapped", points.size());
         m.put("uniqueCalls", calls.size());
-        m.put("bands", pairs(group(ids, "COALESCE(band,'UNKNOWN')")));
-        m.put("modes", pairs(group(ids, "COALESCE(mode,'UNKNOWN')")));
+        m.put("bands", pairs(group(scope, "COALESCE(band,'UNKNOWN')")));
+        m.put("modes", pairs(group(scope, "COALESCE(mode,'UNKNOWN')")));
         return m;
     }
 
-    /** 在「该用户全部日志簿」范围内按条件计数；extra 为 null 表示不加额外条件。 */
-    private long count(List<Long> ids, java.util.function.Consumer<QueryWrapper<Qso>> extra) {
-        QueryWrapper<Qso> w = new QueryWrapper<Qso>().eq("deleted", false).in("logbook_id", ids);
+    /** 在「当前统计范围」内按条件计数；extra 为 null 表示不加额外条件。 */
+    private long count(StatScope scope, java.util.function.Consumer<QueryWrapper<Qso>> extra) {
+        if (scope.noLogbooks()) {
+            return 0;
+        }
+        QueryWrapper<Qso> w = scoped(scope);
         if (extra != null) {
             extra.accept(w);
         }
         return qsoMapper.selectCount(w);
+    }
+
+    /** 卡片查询范围：与 QSO 一致，操作员只能看到自己创建的卡片。 */
+    private QueryWrapper<QslCard> scopedCards(StatScope scope) {
+        QueryWrapper<QslCard> w = new QueryWrapper<QslCard>();
+        if (scope.admin()) {
+            return w;
+        }
+        if (scope.logbookIds().isEmpty()) {
+            w.apply("1 = 0");
+            return w;
+        }
+        w.in("logbook_id", scope.logbookIds());
+        if (scope.operatorUserId() != null) {
+            if (scope.fullIds().isEmpty()) {
+                w.eq("operator_user_id", scope.operatorUserId());
+            } else {
+                w.and(q -> q.in("logbook_id", scope.fullIds())
+                        .or().eq("operator_user_id", scope.operatorUserId()));
+            }
+        }
+        return w;
     }
 
     /**
@@ -748,27 +905,36 @@ public class StatService {
      *   <li>{@code cardOutSigned} 寄出卡对方已签收。</li>
      * </ul>
      */
-    private void putCardStats(Map<String, Object> m, List<Long> logbookIds) {
-        m.put("cardOutNotSigned", cardCount(logbookIds, "OUT", "SENT"));
-        m.put("cardOutSigned", cardCount(logbookIds, "OUT", "SIGNED"));
-        m.put("cardInReceived", cardCount(logbookIds, "IN", "RECEIVED"));
-        m.put("cardInWaiting", cardCount(logbookIds, "IN", "EXPECTED", "REQUESTED"));
+    private void putCardStats(Map<String, Object> m, StatScope scope) {
+        m.put("cardOutNotSigned", cardCount(scope, "OUT", "SENT"));
+        m.put("cardOutSigned", cardCount(scope, "OUT", "SIGNED"));
+        m.put("cardInReceived", cardCount(scope, "IN", "RECEIVED"));
+        m.put("cardInWaiting", cardCount(scope, "IN", "EXPECTED", "REQUESTED"));
     }
 
-    private long cardCount(List<Long> logbookIds, String direction, String... statuses) {
-        if (logbookIds.isEmpty()) {
+    private long cardCount(StatScope scope, String direction, String... statuses) {
+        if (scope.noLogbooks()) {
             return 0;
         }
-        return qslCardMapper.selectCount(new QueryWrapper<QslCard>()
-                .in("logbook_id", logbookIds)
+        return qslCardMapper.selectCount(scopedCards(scope)
                 .eq("direction", direction)
                 .in("status", (Object[]) statuses));
     }
 
-    private List<Map<String, Object>> group(List<Long> ids, String expr) {
-        return qsoMapper.selectMaps(new QueryWrapper<Qso>()
+    /** 待处理卡片数（不分方向），单本日志簿统计页「QSL 待处理」用。 */
+    private long pendingCardCount(StatScope scope) {
+        if (scope.noLogbooks()) {
+            return 0;
+        }
+        return qslCardMapper.selectCount(scopedCards(scope).eq("status", "PENDING"));
+    }
+
+    private List<Map<String, Object>> group(StatScope scope, String expr) {
+        if (scope.noLogbooks()) {
+            return List.of();
+        }
+        return qsoMapper.selectMaps(scoped(scope)
                 .select(expr + " AS k", "COUNT(*) AS v")
-                .eq("deleted", false).in("logbook_id", ids)
                 .groupBy(expr).orderByDesc("v"));
     }
 
@@ -776,7 +942,8 @@ public class StatService {
         return user.isAdmin()
                 ? logbookMapper.selectList(Wrappers.<Logbook>lambdaQuery())
                 : logbookMapper.selectList(Wrappers.<Logbook>lambdaQuery()
-                .inSql(Logbook::getId, "SELECT logbook_id FROM logbook_operator WHERE user_id = " + user.id()));
+                .inSql(Logbook::getId, "SELECT logbook_id FROM logbook_operator WHERE user_id = " + user.id()
+                        + (user.isVisitor() ? " AND role = 'VIEWER'" : "")));
     }
 
     private List<Map<String, Object>> pairs(List<Map<String, Object>> raw) {

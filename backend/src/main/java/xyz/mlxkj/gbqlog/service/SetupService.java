@@ -102,7 +102,7 @@ public class SetupService {
             UPDATE logbook SET created_by = @admin;
             DELETE FROM logbook_operator;
             INSERT INTO logbook_operator (logbook_id, user_id, role, created_at)
-              SELECT id, @admin, 'OWNER', NOW() FROM logbook;
+              SELECT id, @admin, 'SUPER_ADMIN', NOW() FROM logbook;
             UPDATE device SET owner_user_id = @admin;
             SET @addr_name := (SELECT name FROM user_address ORDER BY user_id LIMIT 1);
             SET @addr_line := (SELECT address FROM user_address ORDER BY user_id LIMIT 1);

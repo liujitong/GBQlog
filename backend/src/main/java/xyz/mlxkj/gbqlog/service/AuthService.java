@@ -68,7 +68,7 @@ public class AuthService {
         user.setNickname(req.nickname().trim());
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
-        user.setRole("USER");
+        user.setRole("VISITOR");
         user.setStatus("ACTIVE");
         user.setEmailVerified(email != null && !props.getAuth().isEmailVerification());
         user.setCreatedAt(Times.now());

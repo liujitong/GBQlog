@@ -66,6 +66,9 @@ public class QsoService {
     public PageResult<QsoDtos.QsoView> page(Long logbookId, QsoDtos.QsoFilter f, AuthUser user) {
         accessService.requireRead(logbookId, user);
         LambdaQueryWrapper<Qso> w = buildQuery(logbookId, f);
+        if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
+            w.eq(Qso::getOperatorUserId, user.id());
+        }
         int size = Math.min(Math.max(f.size(), 1), 500);
         Page<Qso> page = new Page<>(Math.max(f.page(), 1), size);
         Page<Qso> result = qsoMapper.selectPage(page, w);
@@ -79,6 +82,9 @@ public class QsoService {
     public byte[] exportCsv(Long logbookId, QsoDtos.QsoFilter f, AuthUser user) {
         accessService.requireRead(logbookId, user);
         LambdaQueryWrapper<Qso> w = buildQuery(logbookId, f);
+        if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
+            w.eq(Qso::getOperatorUserId, user.id());
+        }
         w.last("LIMIT 100000");
         List<Qso> list = qsoMapper.selectList(w);
         StringBuilder sb = new StringBuilder("\uFEFF");
@@ -165,6 +171,10 @@ public class QsoService {
             throw BizException.notFound("通联记录");
         }
         accessService.requireRead(qso.getLogbookId(), user);
+        if (accessService.OPERATOR.equals(accessService.role(qso.getLogbookId(), user))
+                && !user.id().equals(qso.getOperatorUserId())) {
+            throw BizException.forbidden("只能访问自己录入的通联");
+        }
         return qso;
     }
 

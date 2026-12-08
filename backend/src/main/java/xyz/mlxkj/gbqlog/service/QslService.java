@@ -48,6 +48,10 @@ public class QslService {
                                     int page, int size, AuthUser user) {
         accessService.requireRead(logbookId, user);
         LambdaQueryWrapper<QslCard> w = Wrappers.<QslCard>lambdaQuery().eq(QslCard::getLogbookId, logbookId);
+        if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
+            // 操作员只看自己创建/维护的卡片；访客 VIEWER 只读全量
+            w.eq(QslCard::getOperatorUserId, user.id());
+        }
         if (direction != null && !direction.isBlank()) {
             w.eq(QslCard::getDirection, direction.toUpperCase(Locale.ROOT));
         }
@@ -105,6 +109,10 @@ public class QslService {
             if (qso == null || !qso.getLogbookId().equals(req.logbookId())) {
                 throw new BizException(400, "关联的 QSO 不存在或不属于该日志簿");
             }
+            if (!accessService.canManage(req.logbookId(), user)
+                    && !user.id().equals(qso.getOperatorUserId())) {
+                throw BizException.forbidden("只能为自己录入的通联创建卡片");
+            }
             card.setContactCallsign(qso.getCallsign());
         } else {
             card.setContactCallsign(req.contactCallsign() == null ? null
@@ -112,7 +120,7 @@ public class QslService {
         }
         cardMapper.insert(card);
         syncQso(card);
-        syncExchange(card.getLogbookId(), card.getContactCallsign());
+        syncExchange(card.getLogbookId(), card.getContactCallsign(), user);
         auditService.log("QSL_CREATE", "qsl_card", card.getId(), card.getQslNo());
         return card;
     }
@@ -124,6 +132,10 @@ public class QslService {
             throw BizException.notFound("QSL 卡片");
         }
         accessService.requireWrite(card.getLogbookId(), user);
+        if (!accessService.canManage(card.getLogbookId(), user)
+                && !user.id().equals(card.getOperatorUserId())) {
+            throw BizException.forbidden("只能操作自己维护的卡片");
+        }
         LocalDateTime now = Times.now();
         String direction = "IN".equalsIgnoreCase(card.getDirection()) ? "IN" : "OUT";
 
@@ -181,7 +193,7 @@ public class QslService {
         }
         cardMapper.updateById(card);
         syncQso(card);
-        syncExchange(card.getLogbookId(), card.getContactCallsign());
+        syncExchange(card.getLogbookId(), card.getContactCallsign(), user);
         auditService.log("QSL_ACTION", "qsl_card", id, direction + " " + card.getStatus());
         return card;
     }
@@ -286,8 +298,12 @@ public class QslService {
             return;
         }
         accessService.requireWrite(card.getLogbookId(), user);
+        if (!accessService.canManage(card.getLogbookId(), user)
+                && !user.id().equals(card.getOperatorUserId())) {
+            throw BizException.forbidden("只能删除自己维护的卡片");
+        }
         cardMapper.deleteById(id);
-        syncExchange(card.getLogbookId(), card.getContactCallsign());
+        syncExchange(card.getLogbookId(), card.getContactCallsign(), user);
         auditService.log("QSL_DELETE", "qsl_card", id,
                 card.getContactCallsign() + " " + card.getQslNo());
     }
@@ -296,6 +312,24 @@ public class QslService {
                                                  int page, int size, AuthUser user) {
         accessService.requireRead(logbookId, user);
         var w = Wrappers.<CardExchange>lambdaQuery().eq(CardExchange::getLogbookId, logbookId);
+        if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
+            java.util.Set<String> own = new java.util.HashSet<>();
+            qsoMapper.selectObjs(Wrappers.<Qso>lambdaQuery()
+                            .select(Qso::getCallsign)
+                            .eq(Qso::getLogbookId, logbookId)
+                            .eq(Qso::getDeleted, false)
+                            .eq(Qso::getOperatorUserId, user.id()))
+                    .forEach(o -> own.add(String.valueOf(o).toUpperCase(Locale.ROOT)));
+            cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
+                            .select(QslCard::getContactCallsign)
+                            .eq(QslCard::getLogbookId, logbookId)
+                            .eq(QslCard::getOperatorUserId, user.id()))
+                    .forEach(c -> { if (c.getContactCallsign() != null) own.add(c.getContactCallsign().toUpperCase(Locale.ROOT)); });
+            if (own.isEmpty()) {
+                return PageResult.of(List.of(), 0, Math.max(page, 1), Math.max(size, 1));
+            }
+            w.in(CardExchange::getCallsign, own);
+        }
         if (keyword != null && !keyword.isBlank()) {
             w.like(CardExchange::getCallsign, keyword.trim().toUpperCase(Locale.ROOT));
         }
@@ -339,6 +373,9 @@ public class QslService {
         var w = Wrappers.<Qso>lambdaQuery()
                 .eq(Qso::getLogbookId, logbookId)
                 .eq(Qso::getDeleted, false);
+        if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
+            w.eq(Qso::getOperatorUserId, user.id());
+        }
         if (status != null && !status.isBlank()) {
             if ("RECEIVED".equalsIgnoreCase(status)) {
                 w.eq(Qso::getQslRcvd, "Y");
@@ -397,6 +434,10 @@ public class QslService {
             throw new BizException(404, "通联不存在");
         }
         accessService.requireWrite(qso.getLogbookId(), user);
+        if (!accessService.canManage(qso.getLogbookId(), user)
+                && !user.id().equals(qso.getOperatorUserId())) {
+            throw BizException.forbidden("只能操作自己录入的通联");
+        }
         boolean received = Boolean.TRUE.equals(req.received());
         LocalDate date = received ? (req.date() != null ? req.date() : LocalDate.now()) : null;
         String via = normalizeViaOrNull(req.via());
@@ -425,7 +466,7 @@ public class QslService {
                     .set(QslCard::getQslVia, received ? via : card.getQslVia()));
         }
         // 收卡状态变化后必须重算往来账；即使没有 IN 卡，也要把 QSO 的收卡结果记进去。
-        syncExchange(qso.getLogbookId(), qso.getCallsign());
+        syncExchange(qso.getLogbookId(), qso.getCallsign(), user);
         auditService.log("QSL_RECEIVED_UPDATE", "qso", qsoId,
                 qso.getCallsign() + " → " + (received ? "已收到" : "未收到"));
         return Map.of("qsoId", qsoId, "received", received,
@@ -572,25 +613,34 @@ public class QslService {
      * <p>口径沿用老版本 card 表：receive=是否收到过来卡（有 RECEIVED 来卡），
      * send=是否寄出过（有 SENT/SIGNED 寄出卡），cardCount=累计收到的来卡张数。</p>
      */
-    private void syncExchange(Long logbookId, String callsign) {
+    private void syncExchange(Long logbookId, String callsign, AuthUser user) {
         if (logbookId == null || callsign == null || callsign.isBlank()) {
             return;
         }
         String call = callsign.trim().toUpperCase(Locale.ROOT);
-        List<QslCard> cards = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
+        boolean scoped = user != null && !accessService.canManage(logbookId, user);
+        var cardQuery = Wrappers.<QslCard>lambdaQuery()
                 .eq(QslCard::getLogbookId, logbookId)
-                .eq(QslCard::getContactCallsign, call));
+                .eq(QslCard::getContactCallsign, call);
+        var qsoReceivedQuery = Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getCallsign, call)
+                .eq(Qso::getDeleted, false)
+                .eq(Qso::getQslRcvd, "Y");
+        var qsoSentQuery = Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getCallsign, call)
+                .eq(Qso::getDeleted, false)
+                .eq(Qso::getQslSent, "Y");
+        if (scoped) {
+            cardQuery.eq(QslCard::getOperatorUserId, user.id());
+            qsoReceivedQuery.eq(Qso::getOperatorUserId, user.id());
+            qsoSentQuery.eq(Qso::getOperatorUserId, user.id());
+        }
+        List<QslCard> cards = cardMapper.selectList(cardQuery);
         // 收卡管理直接写 QSO 的 qsl_rcvd，不一定有 IN 卡；往来账必须同时认 QSO。
-        long qsoReceived = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
-                .eq(Qso::getLogbookId, logbookId)
-                .eq(Qso::getCallsign, call)
-                .eq(Qso::getDeleted, false)
-                .eq(Qso::getQslRcvd, "Y"));
-        long qsoSent = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
-                .eq(Qso::getLogbookId, logbookId)
-                .eq(Qso::getCallsign, call)
-                .eq(Qso::getDeleted, false)
-                .eq(Qso::getQslSent, "Y"));
+        long qsoReceived = qsoMapper.selectCount(qsoReceivedQuery);
+        long qsoSent = qsoMapper.selectCount(qsoSentQuery);
         CardExchange row = exchangeMapper.selectOne(Wrappers.<CardExchange>lambdaQuery()
                 .eq(CardExchange::getLogbookId, logbookId)
                 .eq(CardExchange::getCallsign, call));

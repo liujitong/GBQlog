@@ -38,6 +38,7 @@ public class StationService {
     private final AuditService auditService;
     private final LogbookService logbookService;
     private final DxccNames dxccNames;
+    private final AccessService accessService;
 
     /** 给返回给前端的台站补上标准中文实体名（库内仍是 cty.dat 的写法）。 */
     private Station enrich(Station station) {
@@ -52,13 +53,50 @@ public class StationService {
     }
 
     public List<Station> list(AuthUser user) {
-        List<Station> list = user.isAdmin()
-                ? stationMapper.selectList(Wrappers.<Station>lambdaQuery().orderByAsc(Station::getId))
-                : stationMapper.selectList(Wrappers.<Station>lambdaQuery()
-                .eq(Station::getOwnerUserId, user.id())
-                .orderByAsc(Station::getId));
+        List<Station> all = stationMapper.selectList(Wrappers.<Station>lambdaQuery().orderByAsc(Station::getId));
+        List<Station> list = new java.util.ArrayList<>();
+        for (Station st : all) {
+            if (canReadStation(st, user)) {
+                list.add(st);
+            }
+        }
         list.forEach(this::enrich);
         return list;
+    }
+
+    /** 台站归属人、同呼号日志簿超级管理员、全局管理员可读写；同簿操作员/访客可读。 */
+    private boolean canReadStation(Station st, AuthUser user) {
+        if (user == null) {
+            return false;
+        }
+        if (user.isAdmin() || user.id().equals(st.getOwnerUserId())) {
+            return true;
+        }
+        Logbook lb = logbookByCallsign(baseCallsign(st.getCallsign()));
+        return lb != null && accessService.canRead(lb.getId(), user);
+    }
+
+    private boolean canManageStation(Station st, AuthUser user) {
+        if (user == null) {
+            return false;
+        }
+        if (user.isAdmin() || user.id().equals(st.getOwnerUserId())) {
+            return true;
+        }
+        Logbook lb = logbookByCallsign(baseCallsign(st.getCallsign()));
+        return lb != null && accessService.canManage(lb.getId(), user);
+    }
+
+    private Logbook logbookByCallsign(String callsign) {
+        if (!hasText(callsign)) {
+            return null;
+        }
+        return logbookMapper.selectOne(Wrappers.<Logbook>lambdaQuery()
+                .eq(Logbook::getCallsign, callsign).last("LIMIT 1"));
+    }
+
+    private String baseCallsign(String callsign) {
+        return callsign == null ? null : xyz.mlxkj.gbqlog.util.Callsigns.of(callsign).base();
     }
 
     public Station get(Long id, AuthUser user) {
@@ -66,7 +104,7 @@ public class StationService {
         if (station == null) {
             throw BizException.notFound("台站");
         }
-        if (!user.isAdmin() && !station.getOwnerUserId().equals(user.id())) {
+        if (!canReadStation(station, user)) {
             throw BizException.forbidden("无权访问该台站");
         }
         return enrich(station);
@@ -74,10 +112,14 @@ public class StationService {
 
     @Transactional
     public Station create(DomainDtos.StationRequest req, AuthUser user) {
+        if (user == null || user.isVisitor()) {
+            throw BizException.forbidden("访客不能创建台站");
+        }
         Callsigns.Affix affix = split(req);
         Callsign bound = resolveBoundCallsign(affix.base(), user);
         Station station = new Station();
-        station.setOwnerUserId(user.id());
+        station.setOwnerUserId(user.isAdmin() ? user.id()
+                : (bound.getUserId() != null ? bound.getUserId() : user.id()));
         station.setCallsignId(bound.getId());
         apply(station, req, affix);
         stationMapper.insert(station);
@@ -90,6 +132,9 @@ public class StationService {
     @Transactional
     public Station update(Long id, DomainDtos.StationRequest req, AuthUser user) {
         Station station = get(id, user);
+        if (!canManageStation(station, user)) {
+            throw BizException.forbidden("只有台站归属人或日志簿超级管理员可修改台站");
+        }
         Callsigns.Affix affix = split(req);
         Callsign bound = resolveBoundCallsign(affix.base(), user);
         station.setCallsignId(bound.getId());
@@ -112,8 +157,11 @@ public class StationService {
             throw new BizException(400, "呼号 " + baseCallsign
                     + " 尚未配置到任何账号，请先由系统管理员在「资源 - 呼号」中添加");
         }
-        if (!user.isAdmin() && !bound.getUserId().equals(user.id())) {
-            throw new BizException(403, "只能使用自己账号绑定的呼号创建台站");
+        if (!user.isAdmin() && !user.id().equals(bound.getUserId())) {
+            Logbook lb = logbookByCallsign(bound.getCallsign());
+            if (lb == null || !accessService.canManage(lb.getId(), user)) {
+                throw new BizException(403, "只能使用自己账号绑定或自己管理的呼号");
+            }
         }
         return bound;
     }
@@ -144,6 +192,9 @@ public class StationService {
     @Transactional
     public void delete(Long id, AuthUser user) {
         Station station = get(id, user);
+        if (!canManageStation(station, user)) {
+            throw BizException.forbidden("只有台站归属人或日志簿超级管理员可删除台站");
+        }
         long logbooks = logbookMapper.selectCount(Wrappers.<Logbook>lambdaQuery().eq(Logbook::getStationId, id));
         if (logbooks > 0) {
             throw new BizException(400, "该台站下仍有日志簿，请先删除或转移日志簿");

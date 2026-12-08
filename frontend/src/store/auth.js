@@ -19,7 +19,10 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isLoggedIn: (state) => !!state.accessToken,
-    isAdmin: (state) => state.user?.role === 'SYSTEM_ADMIN'
+    isAdmin: (state) => state.user?.role === 'SYSTEM_ADMIN',
+    isOperator: (state) => state.user?.role === 'OPERATOR',
+    isVisitor: (state) => !state.user || state.user.role === 'VISITOR',
+    roleLabel: (state) => ({ SYSTEM_ADMIN: '管理员', OPERATOR: '操作员', VISITOR: '访客' }[state.user?.role] || '访客')
   },
   actions: {
     async loadConfig() {

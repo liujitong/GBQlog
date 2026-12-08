@@ -13,8 +13,8 @@
         <h3 class="side-name">{{ info.user?.nickname || info.user?.username }}</h3>
         <p class="muted side-account mono">@{{ info.user?.username }}</p>
         <div class="side-tags">
-          <el-tag size="small" :type="auth.isAdmin ? 'danger' : 'primary'" effect="plain">
-            {{ auth.isAdmin ? '系统管理员' : '普通操作员' }}
+          <el-tag size="small" :type="auth.isAdmin ? 'danger' : (auth.isVisitor ? 'info' : 'primary')" effect="plain">
+            {{ auth.roleLabel }}
           </el-tag>
           <el-tag size="small" type="success" effect="plain">{{ info.user?.status || 'ACTIVE' }}</el-tag>
         </div>

@@ -75,8 +75,8 @@ class ImportSelfHealTest {
         assertEquals(200, res.path("code").asInt(), res.toString());
         assertEquals(40, res.path("data").path("imported").asInt(), res.toString());
 
-        assertEquals(1, count("SELECT COUNT(*) FROM logbook_operator WHERE logbook_id = ? AND user_id = ? AND role = 'OWNER'",
-                logbookId, user.id()), "成员表为空时应按呼号归属补一个 OWNER");
+        assertEquals(1, count("SELECT COUNT(*) FROM logbook_operator WHERE logbook_id = ? AND user_id = ? AND role = 'SUPER_ADMIN'",
+                logbookId, user.id()), "成员表为空时应按呼号归属补一个 SUPER_ADMIN");
         assertEquals(40, count("SELECT COUNT(*) FROM qso WHERE logbook_id = ? AND deleted = FALSE", logbookId));
         assertEquals(40, qsoCount(logbookId), "qso_count 必须等于实际行数");
 
@@ -129,7 +129,7 @@ class ImportSelfHealTest {
         assertEquals(1, count("SELECT COUNT(*) FROM logbook WHERE callsign = ?", "ZZ9ZZZ"),
                 "同一执照呼号只应有一本日志簿，新台站挂在同一本下");
         assertEquals(1, count("SELECT COUNT(*) FROM logbook_operator WHERE logbook_id = ?", logbookId),
-                "建同一呼号的新台站时应给这本孤儿簿补一个 OWNER");
+                "建同一呼号的新台站时应给这本孤儿簿补一个 SUPER_ADMIN");
         assertEquals(3, qsoCount(logbookId), "旧簿的 QSO 不因新建台站而搬走");
     }
 
@@ -174,8 +174,12 @@ class ImportSelfHealTest {
         body.put("encrypted", false);
         JsonNode res = call(HttpMethod.POST, "/api/auth/register", body, null);
         assertEquals(200, res.path("code").asInt(), "注册应成功：" + res);
-        return new Account(res.path("data").path("user").path("id").asLong(),
-                res.path("data").path("accessToken").asText());
+        long id = res.path("data").path("user").path("id").asLong();
+        // 新注册账号默认访客；测试模拟管理员审批为操作员
+        jdbc.update("UPDATE app_user SET role = 'OPERATOR' WHERE id = ?", id);
+        JsonNode login = call(HttpMethod.POST, "/api/auth/login", body, null);
+        assertEquals(200, login.path("code").asInt(), login.toString());
+        return new Account(id, login.path("data").path("accessToken").asText());
     }
 
     /** 建台站并返回自动生成的那本日志簿 id。 */

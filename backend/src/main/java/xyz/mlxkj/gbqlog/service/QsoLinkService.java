@@ -69,6 +69,7 @@ public class QsoLinkService {
     /** 把确认或签收链接发到对方邮箱。 */
     public Map<String, Object> send(Long id, QsoDtos.SendLinkRequest req, AuthUser user) {
         Qso q = require(id, user);
+        accessService.requireWrite(q.getLogbookId(), user);
         String kind = "sign".equalsIgnoreCase(req.kind()) ? "sign" : "confirm";
         String to = req.email() == null ? "" : req.email().trim();
         if (!to.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
@@ -152,6 +153,10 @@ public class QsoLinkService {
             throw BizException.notFound("通联记录");
         }
         accessService.requireRead(q.getLogbookId(), user);
+        if (accessService.OPERATOR.equals(accessService.role(q.getLogbookId(), user))
+                && !user.id().equals(q.getOperatorUserId())) {
+            throw BizException.forbidden("只能操作自己录入的通联");
+        }
         return q;
     }
 

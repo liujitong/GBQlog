@@ -43,8 +43,8 @@
           <el-button size="small" :type="lb.id === app.currentId ? 'primary' : 'default'" @click="switchTo(lb)">
             {{ lb.id === app.currentId ? '当前日志簿' : '切换到此' }}
           </el-button>
-          <el-button size="small" @click="openMembers(lb)">成员</el-button>
-          <el-button v-if="lb.role === 'OWNER'" size="small" @click="openEdit(lb)">编辑</el-button>
+          <el-button v-if="auth.isAdmin || lb.role === 'SUPER_ADMIN'" size="small" @click="openMembers(lb)">成员</el-button>
+          <el-button v-if="lb.role === 'SUPER_ADMIN'" size="small" @click="openEdit(lb)">编辑</el-button>
           <el-tooltip
             v-if="lb.visibility === 'PUBLIC'"
             :content="lb.publicUrl || t('logbooks.publicLinkMissing')"
@@ -59,7 +59,7 @@
               >{{ t('logbooks.publicLink') }}</el-button>
             </span>
           </el-tooltip>
-          <el-button v-if="lb.role === 'OWNER'" size="small" type="danger" plain @click="remove(lb)">删除</el-button>
+          <el-button v-if="lb.role === 'SUPER_ADMIN'" size="small" type="danger" plain @click="remove(lb)">删除</el-button>
         </div>
       </div>
 
@@ -118,8 +118,9 @@
           />
         </el-select>
         <el-select v-model="newMember.role" style="width: 130px">
+          <el-option v-if="auth.isAdmin" label="超级管理员" value="SUPER_ADMIN" />
           <el-option label="操作员" value="OPERATOR" />
-          <el-option label="只读" value="VIEWER" />
+          <el-option label="只读/访客" value="VIEWER" />
         </el-select>
         <el-button type="primary" :loading="adding" @click="addMember">添加</el-button>
       </div>
@@ -141,7 +142,7 @@
         <el-table-column label="操作" width="86" align="right">
           <template #default="{ row }">
             <el-button
-              v-if="row.role !== 'OWNER'"
+              v-if="row.role !== 'SUPER_ADMIN'"
               text
               type="danger"
               size="small"
@@ -259,8 +260,8 @@ const ownerTarget = ref(null)
 const ownerUserId = ref(null)
 const ownerCandidates = ref([])
 
-const roleText = (role) => ({ OWNER: '拥有者', OPERATOR: '操作员', VIEWER: '只读' }[role] || role || '—')
-const roleType = (role) => ({ OWNER: 'success', OPERATOR: 'primary', VIEWER: 'info' }[role] || 'info')
+const roleText = (role) => ({ SUPER_ADMIN: '超级管理员', OPERATOR: '操作员', VIEWER: '访客只读', OWNER: '超级管理员' }[role] || role || '—')
+const roleType = (role) => ({ SUPER_ADMIN: 'success', OPERATOR: 'primary', VIEWER: 'info', OWNER: 'success' }[role] || 'info')
 
 onMounted(load)
 

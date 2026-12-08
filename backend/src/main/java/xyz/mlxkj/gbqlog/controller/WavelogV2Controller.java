@@ -236,8 +236,8 @@ public class WavelogV2Controller {
         long floor = sinceId == null ? 0 : sinceId;
         String bandFilter = normalizeBand(band);
 
-        List<Qso> rows = wavelog.qsoList(logbookIds, stationIds, callsign, bandFilter, mode, floor, size, offset, ascending);
-        long total = wavelog.countQso(logbookIds, stationIds, callsign, bandFilter, mode, floor);
+        List<Qso> rows = wavelog.qsoList(logbookIds, stationIds, callsign, bandFilter, mode, floor, size, offset, ascending, credential.authUser());
+        long total = wavelog.countQso(logbookIds, stationIds, callsign, bandFilter, mode, floor, credential.authUser());
         Map<String, Object> meta = meta(currentPage, size, rows.size(), total);
 
         if (adif) {
@@ -253,7 +253,7 @@ public class WavelogV2Controller {
                 return ok(data, meta);
             }
             // 复用 v1 的导出实现，保证两种接口吐出的 ADIF 完全一致
-            AdifService.AdifSlice slice = wavelog.exportByIds(ids);
+            AdifService.AdifSlice slice = wavelog.exportByIds(ids, credential.authUser());
             data.put("exported", slice.exported());
             data.put("lastfetchedid", Math.max(floor, slice.lastId()));
             data.put("adif", slice.adif());
@@ -279,7 +279,7 @@ public class WavelogV2Controller {
         if (qsoId == null) {
             return error(400, "validation_error", "id must be numeric");
         }
-        Qso qso = wavelog.qsoOf(credential.userId(), qsoId);
+        Qso qso = wavelog.qsoOf(credential.authUser(), qsoId);
         if (qso == null) {
             return error(404, "not_found", "QSO not found");
         }
@@ -363,7 +363,7 @@ public class WavelogV2Controller {
         if (qsoId == null) {
             return error(400, "validation_error", "id must be numeric");
         }
-        if (wavelog.qsoOf(credential.userId(), qsoId) == null) {
+        if (wavelog.qsoOf(credential.authUser(), qsoId) == null) {
             return error(404, "not_found", "QSO not found");
         }
         wavelog.deleteQso(qsoId, credential);
