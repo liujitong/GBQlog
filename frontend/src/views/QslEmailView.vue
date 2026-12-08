@@ -152,6 +152,14 @@ const imageFields = [
   { key: 'qsoState', label: '省/州' },
   { key: 'stationCallsign', label: '本台呼号' },
   { key: 'stationName', label: '台站名称' },
+  { key: 'myQth', label: '我方 QTH' },
+  { key: 'myGrid', label: '我方网格' },
+  { key: 'myCountry', label: '我方国家/地区' },
+  { key: 'myState', label: '我方省/州' },
+  { key: 'myDevice', label: '我方设备' },
+  { key: 'myRig', label: '我方电台' },
+  { key: 'myPower', label: '我方功率' },
+  { key: 'myAntenna', label: '我方天馈' },
   { key: 'qslCardNo', label: '电子 QSL 号' }
 ]
 
@@ -295,6 +303,14 @@ function imageValues(q) {
     qsoState: q.subdivision || q.state || '',
     stationCallsign: q.stationCallsign || '',
     stationName: q.stationName || '',
+    myQth: q.stationQth || '',
+    myGrid: q.stationGrid || '',
+    myCountry: q.stationCountry || '',
+    myState: q.stationState || '',
+    myDevice: q.deviceName || '',
+    myRig: q.rig || q.deviceName || '',
+    myPower: q.devicePowerWatts != null ? `${q.devicePowerWatts} W` : (q.txPower != null ? `${q.txPower} W` : ''),
+    myAntenna: q.antenna || q.deviceAntenna || '',
     qslCardNo: 'DIG-自动生成'
   }
 }

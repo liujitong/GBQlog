@@ -153,6 +153,14 @@ public final class QsoDtos {
             String cardNeed,
             /** 卡片签收 */
             LocalDateTime signedAt,
+            String stationQth,
+            String stationGrid,
+            String stationCountry,
+            String stationState,
+            String deviceName,
+            String deviceDno,
+            String deviceAntenna,
+            java.math.BigDecimal devicePowerWatts,
             String publicToken
     ) {
     }
