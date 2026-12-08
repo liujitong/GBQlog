@@ -62,6 +62,7 @@ public class CallsignController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('SYSTEM_ADMIN')")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         callsignService.deleteMine(id, SecurityUtils.requireUser());
         return ApiResponse.ok();

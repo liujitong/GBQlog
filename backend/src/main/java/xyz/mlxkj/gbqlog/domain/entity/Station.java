@@ -55,10 +55,8 @@ public class Station {
 
     /** 该台站默认使用的设备（device.id） */
     private Long defaultDeviceId;
-    /** 该台站默认天线 */
-    private String defaultAntenna;
-    /** 该台站默认功率（W） */
-    private java.math.BigDecimal defaultPowerWatts;
+    /** 折叠隐藏（不是删除） */
+    private Boolean archived;
 
     public String getPotaRef() { return potaRef; }
     public void setPotaRef(String potaRef) { this.potaRef = potaRef; }

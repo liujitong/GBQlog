@@ -14,6 +14,7 @@
           <div class="toolbar" style="margin-bottom: 12px">
             <span class="count-hint">共 {{ stations.length }} 个台站</span>
             <div class="spacer"></div>
+            <el-switch v-model="showArchivedStations" active-text="显示已折叠" @change="loadStations" />
             <el-button :icon="Refresh" @click="loadStations">刷新</el-button>
             <el-button type="primary" :icon="Plus" @click="openStation()">新建台站</el-button>
           </div>
@@ -41,9 +42,19 @@
           <template #default="{ row }"><CountryTag :item="row" /></template>
         </el-table-column>
             <el-table-column prop="qth" label="QTH" min-width="140" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right">
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag v-if="row.archived" size="small" type="info" effect="plain">已折叠</el-tag>
+                <span v-else class="muted">正常</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="190" fixed="right">
               <template #default="{ row }">
                 <el-button text type="primary" size="small" @click="openStation(row)">编辑</el-button>
+                <el-button text :type="row.archived ? 'success' : 'warning'" size="small"
+                           @click="toggleStationArchive(row)">
+                  {{ row.archived ? '取消折叠' : '折叠' }}
+                </el-button>
                 <el-button text type="danger" size="small" @click="removeStation(row)">删除</el-button>
               </template>
             </el-table-column>
@@ -62,6 +73,7 @@
           <div class="toolbar" style="margin-bottom: 12px">
             <span class="count-hint">共 {{ devices.length }} 台设备</span>
             <div class="spacer"></div>
+            <el-switch v-model="showArchivedDevices" active-text="显示已折叠" @change="loadDevices" />
             <el-button :icon="Refresh" @click="loadDevices">刷新</el-button>
             <el-button type="primary" :icon="Plus" @click="openDevice()">新增设备</el-button>
           </div>
@@ -74,10 +86,26 @@
             <el-table-column prop="serialNo" label="序列号" width="150">
               <template #default="{ row }"><span class="mono muted">{{ row.serialNo || '—' }}</span></template>
             </el-table-column>
+            <el-table-column label="默认功率" width="110">
+              <template #default="{ row }">{{ row.powerWatts != null ? row.powerWatts + ' W' : '—' }}</template>
+            </el-table-column>
+            <el-table-column label="天馈" width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.antenna || '—' }}</template>
+            </el-table-column>
             <el-table-column prop="note" label="备注" min-width="140" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right">
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag v-if="row.archived" size="small" type="info" effect="plain">已折叠</el-tag>
+                <span v-else class="muted">正常</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="190" fixed="right">
               <template #default="{ row }">
                 <el-button text type="primary" size="small" @click="openDevice(row)">编辑</el-button>
+                <el-button text :type="row.archived ? 'success' : 'warning'" size="small"
+                           @click="toggleDeviceArchive(row)">
+                  {{ row.archived ? '取消折叠' : '折叠' }}
+                </el-button>
                 <el-button text type="danger" size="small" @click="removeDevice(row)">删除</el-button>
               </template>
             </el-table-column>
@@ -111,7 +139,9 @@
               </el-table-column>
               <el-table-column label="QSL 地址" align="right" width="100">
                 <template #default="{ row }">
-                  <el-button text type="primary" size="small" @click="openQslAddress(row)">编辑</el-button>
+                  <el-button v-if="canEditCallsignAddress(row)" text type="primary" size="small"
+                             @click="openQslAddress(row)">编辑</el-button>
+                  <span v-else class="muted">—</span>
                 </template>
               </el-table-column>
               <el-table-column v-if="auth.isAdmin" label="操作" align="right" width="170">
@@ -262,14 +292,7 @@
                          :label="`${d.name}${d.dno ? ' · ' + d.dno : ''}`" :value="d.id" />
             </el-select>
           </el-form-item>
-          <el-form-item label="默认功率 (W)">
-            <el-input-number v-model="stationForm.defaultPowerWatts" :min="0" :max="100000"
-                             :precision="1" :controls="false" style="width: 100%"
-                             placeholder="如 100" />
-          </el-form-item>
-          <el-form-item label="默认天线" style="grid-column: 1 / -1">
-            <el-input v-model="stationForm.defaultAntenna" placeholder="如 DP 20m / Yagi" />
-          </el-form-item>
+
         </div>
         <el-divider>呼号前后缀</el-divider>
         <div class="grid-2">
@@ -313,9 +336,15 @@
             <el-input v-model="deviceForm.serialNo" class="mono" />
           </el-form-item>
         </div>
-        <el-form-item label="天馈">
-          <el-input v-model="deviceForm.antenna" placeholder="DP 20m / Yagi" />
-        </el-form-item>
+        <div class="grid-2">
+          <el-form-item label="天馈">
+            <el-input v-model="deviceForm.antenna" placeholder="DP 20m / Yagi" />
+          </el-form-item>
+          <el-form-item label="默认功率 (W)">
+            <el-input-number v-model="deviceForm.powerWatts" :min="0" :max="100000"
+                             :precision="1" :controls="false" style="width: 100%" placeholder="如 100" />
+          </el-form-item>
+        </div>
         <el-form-item label="备注">
           <el-input v-model="deviceForm.note" type="textarea" :rows="2" />
         </el-form-item>
@@ -370,7 +399,9 @@ const auth = useAuthStore()
 const tab = ref('station')
 
 const stations = ref([])
+const showArchivedStations = ref(false)
 const devices = ref([])
+const showArchivedDevices = ref(false)
 const callsigns = ref([])
 // 管理员要看到呼号归属哪个账号，非管理员不需要拉这份列表
 const users = ref([])
@@ -466,11 +497,11 @@ function blankStation() {
   return {
     id: null, callsign: '', baseCallsign: '', callsignPrefix: '', callsignSuffix: '',
     name: '', grid: '', latitude: '', longitude: '', qth: '', note: '', state: '', cqZone: null, ituZone: null, iota: '', potaRef: '',
-    defaultDeviceId: null, defaultAntenna: '', defaultPowerWatts: null
+    defaultDeviceId: null
   }
 }
 function blankDevice() {
-  return { id: null, dno: '', name: '', serialNo: '', deviceType: '', note: '' }
+  return { id: null, dno: '', name: '', serialNo: '', deviceType: '', antenna: '', powerWatts: null, note: '' }
 }
 
 const fmt = (v) => (v === null || v === undefined || v === '' ? '—' : Number(v).toFixed(4))
@@ -550,7 +581,7 @@ async function loadStations() {
   stationPage.value = 1
   loadingStation.value = true
   try {
-    stations.value = await api.get('/stations')
+    stations.value = await api.get('/stations', { params: { includeArchived: showArchivedStations.value } })
   } finally {
     loadingStation.value = false
   }
@@ -559,7 +590,7 @@ async function loadDevices() {
   devicePage.value = 1
   loadingDevice.value = true
   try {
-    devices.value = await api.get('/devices')
+    devices.value = await api.get('/devices', { params: { includeArchived: showArchivedDevices.value } })
   } finally {
     loadingDevice.value = false
   }
@@ -604,8 +635,6 @@ function openStation(row) {
       latitude: row.latitude ?? '',
       longitude: row.longitude ?? '',
       defaultDeviceId: row.defaultDeviceId ?? null,
-      defaultAntenna: row.defaultAntenna || '',
-      defaultPowerWatts: row.defaultPowerWatts ?? null,
       cqZone: row.cqZone ?? null,
       ituZone: row.ituZone ?? null
     })
@@ -628,8 +657,6 @@ async function saveStation() {
       callsign: stationFullCallsign.value,
       latitude: stationForm.latitude === '' ? null : Number(stationForm.latitude),
       longitude: stationForm.longitude === '' ? null : Number(stationForm.longitude),
-      defaultPowerWatts: stationForm.defaultPowerWatts == null || stationForm.defaultPowerWatts === ''
-        ? null : Number(stationForm.defaultPowerWatts)
     }
     if (stationForm.id) {
       await api.put(`/stations/${stationForm.id}`, payload)

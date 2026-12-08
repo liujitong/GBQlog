@@ -20,9 +20,17 @@ public class DeviceService {
     private final AuditService auditService;
 
     public List<Device> list(AuthUser user) {
-        return deviceMapper.selectList(Wrappers.<Device>lambdaQuery()
+        return list(user, false);
+    }
+
+    public List<Device> list(AuthUser user, boolean includeArchived) {
+        var query = Wrappers.<Device>lambdaQuery()
                 .eq(!user.isAdmin(), Device::getOwnerUserId, user.id())
-                .orderByAsc(Device::getDno));
+                .orderByAsc(Device::getDno);
+        if (!includeArchived) {
+            query.and(w -> w.isNull(Device::getArchived).or().eq(Device::getArchived, false));
+        }
+        return deviceMapper.selectList(query);
     }
 
     @Transactional
@@ -51,6 +59,15 @@ public class DeviceService {
     }
 
     @Transactional
+    public Device setArchived(Long id, boolean archived, AuthUser user) {
+        Device device = require(id, user);
+        device.setArchived(archived);
+        deviceMapper.updateById(device);
+        auditService.log(archived ? "DEVICE_ARCHIVE" : "DEVICE_UNARCHIVE", "device", id, device.getDno());
+        return device;
+    }
+
+    @Transactional
     public void delete(Long id, AuthUser user) {
         Device device = require(id, user);
         deviceMapper.deleteById(device.getId());
@@ -63,6 +80,7 @@ public class DeviceService {
         device.setSerialNo(req.serialNo());
         device.setDeviceType(req.deviceType());
         device.setAntenna(req.antenna());
+        device.setPowerWatts(req.powerWatts());
         device.setNote(req.note());
     }
 
