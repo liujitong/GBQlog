@@ -19,8 +19,8 @@ public class DeviceController {
     private final DeviceService deviceService;
 
     @GetMapping
-    public ApiResponse<List<Device>> list() {
-        return ApiResponse.ok(deviceService.list(SecurityUtils.requireUser()));
+    public ApiResponse<List<Device>> list(@RequestParam(defaultValue = "false") boolean includeArchived) {
+        return ApiResponse.ok(deviceService.list(SecurityUtils.requireUser(), includeArchived));
     }
 
     @PostMapping
@@ -31,6 +31,12 @@ public class DeviceController {
     @PutMapping("/{id}")
     public ApiResponse<Device> update(@PathVariable Long id, @Valid @RequestBody DomainDtos.DeviceRequest req) {
         return ApiResponse.ok(deviceService.update(id, req, SecurityUtils.requireUser()));
+    }
+
+    @PutMapping("/{id}/archive")
+    public ApiResponse<Device> archive(@PathVariable Long id,
+                                       @RequestParam(defaultValue = "true") boolean archived) {
+        return ApiResponse.ok(deviceService.setArchived(id, archived, SecurityUtils.requireUser()));
     }
 
     @DeleteMapping("/{id}")

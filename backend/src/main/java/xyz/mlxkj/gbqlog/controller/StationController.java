@@ -19,8 +19,8 @@ public class StationController {
     private final StationService stationService;
 
     @GetMapping
-    public ApiResponse<List<Station>> list() {
-        return ApiResponse.ok(stationService.list(SecurityUtils.requireUser()));
+    public ApiResponse<List<Station>> list(@RequestParam(defaultValue = "false") boolean includeArchived) {
+        return ApiResponse.ok(stationService.list(SecurityUtils.requireUser(), includeArchived));
     }
 
     @GetMapping("/{id}")
@@ -36,6 +36,12 @@ public class StationController {
     @PutMapping("/{id}")
     public ApiResponse<Station> update(@PathVariable Long id, @Valid @RequestBody DomainDtos.StationRequest req) {
         return ApiResponse.ok(stationService.update(id, req, SecurityUtils.requireUser()));
+    }
+
+    @PutMapping("/{id}/archive")
+    public ApiResponse<Station> archive(@PathVariable Long id,
+                                        @RequestParam(defaultValue = "true") boolean archived) {
+        return ApiResponse.ok(stationService.setArchived(id, archived, SecurityUtils.requireUser()));
     }
 
     @DeleteMapping("/{id}")

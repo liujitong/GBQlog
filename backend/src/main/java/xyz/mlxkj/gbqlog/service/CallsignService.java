@@ -138,7 +138,7 @@ public class CallsignService {
         if (cs == null) {
             throw BizException.notFound("呼号");
         }
-        boolean allowed = user.isAdmin() || user.id().equals(cs.getUserId());
+        boolean allowed = user.isAdmin();
         if (!allowed) {
             Logbook lb = logbookMapper.selectOne(Wrappers.<Logbook>lambdaQuery()
                     .eq(Logbook::getCallsign, cs.getCallsign()).last("LIMIT 1"));

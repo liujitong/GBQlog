@@ -12,6 +12,7 @@ import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.dto.QsoDtos;
+import xyz.mlxkj.gbqlog.mapper.DeviceMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 
@@ -49,6 +50,7 @@ public class AdifService {
 
     private final QsoMapper qsoMapper;
     private final StationMapper stationMapper;
+    private final DeviceMapper deviceMapper;
     private final LogbookService logbookService;
     private final AccessService accessService;
     private final QsoService qsoService;
@@ -359,13 +361,18 @@ public class AdifService {
         if (hasText(d.operatorCallsign()) && !hasText(q.getOperatorCallsign())) {
             q.setOperatorCallsign(d.operatorCallsign().trim().toUpperCase(Locale.ROOT));
         }
+        // 台站只指定默认设备；功率/天线等电台默认值全部从设备取。
+        xyz.mlxkj.gbqlog.domain.entity.Device dev = null;
+        if (st != null && st.getDefaultDeviceId() != null) {
+            dev = deviceMapper.selectById(st.getDefaultDeviceId());
+        }
         String antenna = hasText(d.antenna()) ? d.antenna()
-                : (st == null ? null : st.getDefaultAntenna());
+                : (dev == null ? null : dev.getAntenna());
         if (hasText(antenna) && q.getAntenna() == null) {
             q.setAntenna(antenna.trim());
         }
         java.math.BigDecimal txPower = d.txPower() != null ? d.txPower()
-                : (st == null ? null : st.getDefaultPowerWatts());
+                : (dev == null ? null : dev.getPowerWatts());
         if (txPower != null && q.getTxPower() == null) {
             q.setTxPower(txPower);
         }

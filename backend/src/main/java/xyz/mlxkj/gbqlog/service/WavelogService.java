@@ -62,6 +62,7 @@ public class WavelogService {
     public List<Station> stationsOf(Long userId) {
         return stationMapper.selectList(Wrappers.<Station>lambdaQuery()
                 .eq(Station::getOwnerUserId, userId)
+                .and(w -> w.isNull(Station::getArchived).or().eq(Station::getArchived, false))
                 .orderByAsc(Station::getId));
     }
 

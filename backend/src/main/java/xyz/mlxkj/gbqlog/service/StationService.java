@@ -53,7 +53,15 @@ public class StationService {
     }
 
     public List<Station> list(AuthUser user) {
-        List<Station> all = stationMapper.selectList(Wrappers.<Station>lambdaQuery().orderByAsc(Station::getId));
+        return list(user, false);
+    }
+
+    public List<Station> list(AuthUser user, boolean includeArchived) {
+        var query = Wrappers.<Station>lambdaQuery().orderByAsc(Station::getId);
+        if (!includeArchived) {
+            query.and(w -> w.isNull(Station::getArchived).or().eq(Station::getArchived, false));
+        }
+        List<Station> all = stationMapper.selectList(query);
         List<Station> list = new java.util.ArrayList<>();
         for (Station st : all) {
             if (canReadStation(st, user)) {
@@ -190,6 +198,18 @@ public class StationService {
     }
 
     @Transactional
+    public Station setArchived(Long id, boolean archived, AuthUser user) {
+        Station station = get(id, user);
+        if (!canManageStation(station, user)) {
+            throw BizException.forbidden("只有台站归属人或日志簿超级管理员可折叠台站");
+        }
+        station.setArchived(archived);
+        stationMapper.updateById(station);
+        auditService.log(archived ? "STATION_ARCHIVE" : "STATION_UNARCHIVE", "station", id, station.getCallsign());
+        return station;
+    }
+
+    @Transactional
     public void delete(Long id, AuthUser user) {
         Station station = get(id, user);
         if (!canManageStation(station, user)) {
@@ -232,9 +252,6 @@ public class StationService {
         station.setIota(req.iota());
         station.setPotaRef(req.potaRef() == null || req.potaRef().isBlank() ? null : req.potaRef().trim().toUpperCase(java.util.Locale.ROOT));
         station.setDefaultDeviceId(req.defaultDeviceId());
-        station.setDefaultAntenna(req.defaultAntenna() == null || req.defaultAntenna().isBlank()
-                ? null : req.defaultAntenna().trim());
-        station.setDefaultPowerWatts(req.defaultPowerWatts());
         // 用完整呼号解析：带 /5 这类后缀时，省级行政区要按后缀所在分区判定
         DxccService.DxccInfo info = dxccService.resolve(affix.full());
         station.setCountry(info.entity());
