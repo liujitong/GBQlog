@@ -144,12 +144,6 @@
                   <span v-else class="muted">—</span>
                 </template>
               </el-table-column>
-              <el-table-column v-if="auth.isAdmin" label="操作" align="right" width="170">
-                <template #default="{ row }">
-                  <el-button text type="primary" size="small" @click="openTransfer(row)">{{ t('resources.transfer') }}</el-button>
-                  <el-button text type="danger" size="small" @click="removeCallsign(row)">解绑</el-button>
-                </template>
-              </el-table-column>
             </el-table>
             <div v-if="callsigns.length" class="res-pager">
               <el-pagination v-model:current-page="callsignPage" v-model:page-size="callsignPageSize"
@@ -157,26 +151,8 @@
                              layout="total, sizes, prev, pager, next" small />
             </div>
 
-            <div v-if="auth.isAdmin" class="apply-box">
-              <el-input v-model="applyCallsign" placeholder="输入执照呼号，如 N0CALL" class="mono" @keyup.enter="doApply" />
-              <el-button type="primary" :loading="applying" @click="doApply">添加呼号</el-button>
-            </div>
-            <p class="muted tip">
-              先添加呼号，再新建台站。呼号前后缀请在台站上配置。
-            </p>
           </div>
 
-          <div class="panel panel-pad">
-            <h3 class="chart-title">呼号前后缀说明</h3>
-            <ul class="affix-doc">
-              <li><code class="mono">N0CALL</code> —— 执照呼号本体，日志簿以此命名</li>
-              <li><code class="mono">N0CALL/5</code> —— 在 5 区操作（江西示例城市示例湿地公园、示例大学）</li>
-              <li><code class="mono">N0CALL/P</code> —— 便携台；<code class="mono">/M</code> 移动台</li>
-            </ul>
-            <p class="muted tip">
-              前缀、后缀在台站里填写。
-            </p>
-          </div>
         </div>
       </el-tab-pane>
       <el-tab-pane label="卡片图片" name="qslImages">
@@ -377,6 +353,24 @@
       <template #footer>
         <el-button @click="qslImageVisible = false">取消</el-button>
         <el-button type="primary" :loading="qslImageSaving" @click="saveQslImage">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="qslAddrVisible" :title="`QSL 通信地址 · ${qslAddrTarget?.callsign || ''}`" width="560px" destroy-on-close>
+      <el-form :model="qslAddrForm" label-width="96px">
+        <el-form-item label="收件人"><el-input v-model="qslAddrForm.name" /></el-form-item>
+        <el-form-item label="详细地址"><el-input v-model="qslAddrForm.address" type="textarea" :rows="2" /></el-form-item>
+        <div class="grid-2">
+          <el-form-item label="国家/地区"><el-input v-model="qslAddrForm.country" placeholder="China" /></el-form-item>
+          <el-form-item label="省份"><el-input v-model="qslAddrForm.province" /></el-form-item>
+          <el-form-item label="城市"><el-input v-model="qslAddrForm.city" /></el-form-item>
+          <el-form-item label="邮编"><el-input v-model="qslAddrForm.zipCode" class="mono" /></el-form-item>
+        </div>
+        <el-form-item label="电话"><el-input v-model="qslAddrForm.telephone" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="qslAddrVisible = false">取消</el-button>
+        <el-button type="primary" :loading="qslAddrSaving" @click="saveQslAddress">保存</el-button>
       </template>
     </el-dialog>
 </template>
@@ -710,6 +704,49 @@ async function removeDevice(row) {
   await api.delete(`/devices/${row.id}`)
   ElMessage.success('已删除')
   await loadDevices()
+}
+
+async function toggleStationArchive(row) {
+  await api.put(`/stations/${row.id}/archive`, null, { params: { archived: !row.archived } })
+  ElMessage.success(row.archived ? '已取消折叠' : '已折叠')
+  await loadStations()
+}
+
+async function toggleDeviceArchive(row) {
+  await api.put(`/devices/${row.id}/archive`, null, { params: { archived: !row.archived } })
+  ElMessage.success(row.archived ? '已取消折叠' : '已折叠')
+  await loadDevices()
+}
+
+function canEditCallsignAddress(row) {
+  if (auth.isAdmin) return true
+  const lb = app.logbooks.find((l) => l.callsign === row.callsign)
+  return !!lb && lb.role === 'SUPER_ADMIN'
+}
+
+function openQslAddress(row) {
+  qslAddrTarget.value = row
+  Object.assign(qslAddrForm, {
+    name: row.qslName || '', address: row.qslAddress || '',
+    telephone: row.qslTelephone || '', zipCode: row.qslZipCode || '',
+    country: row.qslCountry || '', province: row.qslProvince || '',
+    city: row.qslCity || ''
+  })
+  qslAddrVisible.value = true
+}
+
+async function saveQslAddress() {
+  qslAddrSaving.value = true
+  try {
+    await api.put(`/callsigns/${qslAddrTarget.value.id}/qsl-address`, { ...qslAddrForm })
+    ElMessage.success('QSL 地址已保存')
+    qslAddrVisible.value = false
+    await loadCallsigns()
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '保存失败')
+  } finally {
+    qslAddrSaving.value = false
+  }
 }
 
 /** 系统管理员预先配置呼号，无需审批。 */

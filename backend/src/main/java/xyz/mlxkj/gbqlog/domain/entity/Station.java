@@ -29,7 +29,6 @@ public class Station {
     private BigDecimal latitude;
     private BigDecimal longitude;
     private String qth;
-    private String address;
     private Integer dxcc;
     private String country;
     /** 展示用：DXCC 实体的标准中文名（不落库） */

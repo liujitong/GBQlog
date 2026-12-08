@@ -245,7 +245,6 @@ public class StationService {
             station.setGrid(GridUtil.fromLatLon(lat, lon));
         }
         station.setQth(req.qth());
-        station.setAddress(req.address());
         station.setNote(req.note());
         // 省/州与 IOTA 会参与 LoTW 的签名串，必须能录入
         station.setState(req.state());
