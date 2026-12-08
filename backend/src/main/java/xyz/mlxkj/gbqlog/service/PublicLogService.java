@@ -9,10 +9,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
+import xyz.mlxkj.gbqlog.domain.entity.Callsign;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
+import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
@@ -64,6 +66,7 @@ public class PublicLogService {
     private static final Duration ADDRESS_MAIL_WINDOW = Duration.ofHours(1);
 
     private final LogbookMapper logbookMapper;
+    private final CallsignMapper callsignMapper;
     private final StationMapper stationMapper;
     private final QsoMapper qsoMapper;
     private final DxccNames dxccNames;
@@ -198,9 +201,12 @@ public class PublicLogService {
         if (st == null) {
             throw new BizException(404, "台站信息不存在");
         }
-        String address = hasText(st.getAddress()) ? st.getAddress() : st.getQth();
+        String base = xyz.mlxkj.gbqlog.util.Callsigns.of(st.getCallsign()).base();
+        Callsign bound = callsignMapper.selectOne(Wrappers.<Callsign>lambdaQuery()
+                .eq(Callsign::getCallsign, base).last("LIMIT 1"));
+        String address = bound == null ? null : bound.getQslAddress();
         if (!hasText(address)) {
-            throw new BizException(400, "本台尚未填写通信地址，请直接与操作员联系");
+            throw new BizException(400, "该呼号尚未配置 QSL 通信地址");
         }
 
         AppUser operator = st.getOwnerUserId() == null ? null
@@ -214,6 +220,12 @@ public class PublicLogService {
         vars.put("stationName", nvl(st.getName()));
         vars.put("stationQth", nvl(st.getQth()));
         vars.put("stationAddress", address);
+        vars.put("qslName", nvl(bound.getQslName()));
+        vars.put("qslTelephone", nvl(bound.getQslTelephone()));
+        vars.put("qslZipCode", nvl(bound.getQslZipCode()));
+        vars.put("qslCountry", nvl(bound.getQslCountry()));
+        vars.put("qslProvince", nvl(bound.getQslProvince()));
+        vars.put("qslCity", nvl(bound.getQslCity()));
         vars.put("stationGrid", nvl(st.getGrid()));
         vars.put("stationProvince", nvl(st.getState()));
         vars.put("stationCountry", nvl(st.getCountry()));

@@ -80,7 +80,16 @@ public final class DomainDtos {
      */
     public record CallsignRequest(@NotBlank(message = "呼号不能为空")
                                   @Size(max = 32, message = "呼号最多 32 个字符") String callsign,
-                                  Long userId) {
+                                  Long userId,
+                                  String qslName, String qslAddress, String qslTelephone,
+                                  String qslZipCode, String qslCountry, String qslProvince,
+                                  String qslCity) {
+    }
+
+    /** 呼号 QSL 通信地址维护。 */
+    public record CallsignAddressRequest(String name, String address, String telephone,
+                                         String zipCode, String country, String province,
+                                         String city) {
     }
 
     /**

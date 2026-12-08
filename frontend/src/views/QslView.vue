@@ -1049,9 +1049,8 @@ async function doSendSign() {
   }
   sendSignLoading.value = true
   try {
-    const res = await api.post(`/qso/${sendSignRow.value.qsoId}/send-link`, {
+    const res = await api.post(`/qsl/${sendSignRow.value.id}/send-sign-link`, {
       email: sendSignForm.email.trim(),
-      kind: 'sign',
       note: sendSignForm.note.trim() || undefined
     })
     ElMessage.success('签收链接已发送到 ' + (res?.to || sendSignForm.email))

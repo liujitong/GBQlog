@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">{{ t('nav.profile') }}</h2>
-        <p class="page-sub">维护账号资料、QSL 通信地址、登录密码、开放接口令牌与界面偏好</p>
+        <p class="page-sub">维护账号资料、登录密码、开放接口令牌与界面偏好</p>
       </div>
     </div>
 
@@ -45,38 +45,6 @@
               </el-form-item>
               <el-form-item>
                 <el-button type="primary" :loading="savingProfile" @click="saveProfile">保存资料</el-button>
-              </el-form-item>
-            </el-form>
-          </el-tab-pane>
-
-          <el-tab-pane label="QSL 地址" name="address">
-            <p class="muted hint">该地址用于 QSL 卡片回邮，可与台站地址不同。</p>
-            <el-form :model="addressForm" label-width="96px" class="form-narrow">
-              <el-form-item label="收件人">
-                <el-input v-model="addressForm.name" />
-              </el-form-item>
-              <el-form-item label="详细地址">
-                <el-input v-model="addressForm.address" type="textarea" :rows="2" />
-              </el-form-item>
-              <div class="grid-2">
-                <el-form-item label="国家或地区">
-                  <el-input v-model="addressForm.country" placeholder="China" />
-                </el-form-item>
-                <el-form-item label="省份">
-                  <el-input v-model="addressForm.province" />
-                </el-form-item>
-                <el-form-item label="城市">
-                  <el-input v-model="addressForm.city" />
-                </el-form-item>
-                <el-form-item label="邮编">
-                  <el-input v-model="addressForm.zipCode" class="mono" />
-                </el-form-item>
-              </div>
-              <el-form-item label="电话">
-                <el-input v-model="addressForm.telephone" />
-              </el-form-item>
-              <el-form-item>
-                <el-button type="primary" :loading="savingAddress" @click="saveAddress">保存地址</el-button>
               </el-form-item>
             </el-form>
           </el-tab-pane>
@@ -215,12 +183,10 @@ const creatingToken = ref(false)
 const apiMeta = ref({ siteBaseUrl: '', v1BaseUrl: '', v2BaseUrl: '', aliasBaseUrl: '' })
 
 const savingProfile = ref(false)
-const savingAddress = ref(false)
 const savingPassword = ref(false)
 const savingSetting = ref(false)
 
 const profileForm = reactive({ nickname: '', email: '' })
-const addressForm = reactive({ name: '', address: '', telephone: '', zipCode: '', country: '', province: '', city: '' })
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 const settingForm = reactive({ locale: 'zh-CN', theme: 'light', timezone: 'Asia/Shanghai', defaultLogbookId: null, publicQso: true })
 
@@ -241,10 +207,6 @@ async function loadProfile() {
   Object.assign(profileForm, {
     nickname: info.value.user?.nickname || '',
     email: info.value.user?.email || ''
-  })
-  Object.assign(addressForm, {
-    name: '', address: '', telephone: '', zipCode: '', country: '', province: '', city: '',
-    ...(info.value.address || {})
   })
   Object.assign(settingForm, {
     locale: 'zh-CN', theme: 'light', timezone: 'Asia/Shanghai', defaultLogbookId: null, publicQso: true,
@@ -296,16 +258,6 @@ async function saveProfile() {
   }
 }
 
-async function saveAddress() {
-  savingAddress.value = true
-  try {
-    await api.put('/me/address', { ...addressForm })
-    ElMessage.success('地址已保存')
-    await loadProfile()
-  } finally {
-    savingAddress.value = false
-  }
-}
 
 async function savePassword() {
   if (!passwordForm.oldPassword || !passwordForm.newPassword) {

@@ -59,11 +59,9 @@ class QsoLinkFlowTest {
         JsonNode links = call(HttpMethod.GET, "/api/qso/" + qsoId + "/public-links", null, token);
         assertEquals(200, links.get("code").asInt(), links.toString());
         String confirmUrl = links.get("data").get("confirmUrl").asText();
-        String signUrl = links.get("data").get("signUrl").asText();
 
         assertTrue(confirmUrl.startsWith("http://192.0.2.10:8088/public/qso/"),
                 "确认链接应是后端拼出的完整地址：" + confirmUrl);
-        assertEquals(confirmUrl + "/card", signUrl, "签收链接 = 确认链接 + /card");
         assertFalse(confirmUrl.contains("localhost"), "链接不应是 localhost");
     }
 

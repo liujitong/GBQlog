@@ -8,7 +8,9 @@ import xyz.mlxkj.gbqlog.common.PageResult;
 import xyz.mlxkj.gbqlog.domain.entity.CardExchange;
 import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.dto.DomainDtos;
+import xyz.mlxkj.gbqlog.dto.QsoDtos;
 import xyz.mlxkj.gbqlog.security.SecurityUtils;
+import xyz.mlxkj.gbqlog.service.QsoLinkService;
 import xyz.mlxkj.gbqlog.service.QslService;
 
 import java.util.List;
@@ -19,6 +21,7 @@ import java.util.List;
 public class QslController {
 
     private final QslService qslService;
+    private final QsoLinkService qsoLinkService;
 
     @GetMapping("/logbooks/{logbookId}/qsl")
     public ApiResponse<PageResult<QslCard>> page(@PathVariable Long logbookId,
@@ -50,6 +53,18 @@ public class QslController {
     public ApiResponse<Void> delete(@PathVariable Long id) {
         qslService.delete(id, SecurityUtils.requireUser());
         return ApiResponse.ok();
+    }
+
+    /** 卡片签收链接（主键是 qsl_card，可支持无 QSO 的 eyeball 卡片）。 */
+    @GetMapping("/qsl/{id}/public-link")
+    public ApiResponse<java.util.Map<String, Object>> cardPublicLink(@PathVariable Long id) {
+        return ApiResponse.ok(qsoLinkService.cardLink(id, SecurityUtils.requireUser()));
+    }
+
+    @PostMapping("/qsl/{id}/send-sign-link")
+    public ApiResponse<java.util.Map<String, Object>> sendCardSignLink(
+            @PathVariable Long id, @RequestBody QsoDtos.SendLinkRequest req) {
+        return ApiResponse.ok(qsoLinkService.sendCardSign(id, req, SecurityUtils.requireUser()));
     }
 
     /** 收卡管理：直接分页读取 QSO 的 QSL 收卡字段。 */

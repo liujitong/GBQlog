@@ -716,7 +716,6 @@ async function showQr(row) {
   try {
     const links = await api.get(`/qso/${row.id}/public-links`)
     qrUrl.value = links.confirmUrl
-    qrSignUrl.value = links.signUrl
   } catch (e) {
     // 公开地址只能由后端按 public-base-url 拼；拿不到就不弹二维码，不自行拼域名（Docker 下会拼出 localhost）
     return
@@ -730,10 +729,6 @@ async function copyQrLink() {
   ElMessage.success('确认链接已复制')
 }
 
-async function copySignLink() {
-  await navigator.clipboard.writeText(qrSignUrl.value)
-  ElMessage.success('签收链接已复制')
-}
 
 /** 把确认 / 签收链接发给对方邮箱；链接由后端用公开地址拼，避免发出 localhost */
 async function sendQrLink(kind) {

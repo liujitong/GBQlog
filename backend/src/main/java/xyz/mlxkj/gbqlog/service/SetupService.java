@@ -14,7 +14,6 @@ import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
 import xyz.mlxkj.gbqlog.domain.entity.Callsign;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
-import xyz.mlxkj.gbqlog.domain.entity.UserAddress;
 import xyz.mlxkj.gbqlog.domain.entity.UserSetting;
 import xyz.mlxkj.gbqlog.dto.AuthDtos;
 import xyz.mlxkj.gbqlog.dto.SetupDtos;
@@ -22,7 +21,6 @@ import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
-import xyz.mlxkj.gbqlog.mapper.UserAddressMapper;
 import xyz.mlxkj.gbqlog.mapper.UserSettingMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.Times;
@@ -66,7 +64,7 @@ public class SetupService {
     /** 允许从完整 mysqldump 里取数据的业务表；app_user / flyway / 审计等一律不导入。 */
     private static final Set<String> IMPORT_TABLES = Set.of(
             "callsign", "station", "logbook", "logbook_operator", "qso",
-            "qsl_card", "card_exchange", "device", "user_address");
+            "qsl_card", "card_exchange", "device");
 
     private static final Pattern INSERT_HEAD = Pattern.compile(
             "(?is)^INSERT\\s+INTO\\s+`?([A-Za-z0-9_]+)`?\\s*[\\(VALUES]");
@@ -88,7 +86,6 @@ public class SetupService {
             DELETE FROM device;
             DELETE FROM station;
             DELETE FROM callsign;
-            DELETE FROM user_address;
             """;
 
     /**
@@ -104,20 +101,6 @@ public class SetupService {
             INSERT INTO logbook_operator (logbook_id, user_id, role, created_at)
               SELECT id, @admin, 'SUPER_ADMIN', NOW() FROM logbook;
             UPDATE device SET owner_user_id = @admin;
-            SET @addr_name := (SELECT name FROM user_address ORDER BY user_id LIMIT 1);
-            SET @addr_line := (SELECT address FROM user_address ORDER BY user_id LIMIT 1);
-            SET @addr_tel := (SELECT telephone FROM user_address ORDER BY user_id LIMIT 1);
-            SET @addr_zip := (SELECT zip_code FROM user_address ORDER BY user_id LIMIT 1);
-            SET @addr_country := (SELECT country FROM user_address ORDER BY user_id LIMIT 1);
-            SET @addr_prov := (SELECT province FROM user_address ORDER BY user_id LIMIT 1);
-            SET @addr_city := (SELECT city FROM user_address ORDER BY user_id LIMIT 1);
-            DELETE FROM user_address;
-            -- 新数据包可能完全不带通讯地址；没有就不要凭空插一行空地址
-            INSERT INTO user_address (user_id, name, address, telephone, zip_code,
-                                      country, province, city, updated_at)
-            SELECT @admin, @addr_name, @addr_line, @addr_tel, @addr_zip,
-                   @addr_country, @addr_prov, @addr_city, NOW()
-            FROM DUAL WHERE @addr_name IS NOT NULL;
             """;
 
     /** 清洗后的脚本 + 识别出的格式，统一给 importSql 用。 */
@@ -144,7 +127,6 @@ public class SetupService {
     private final AppProperties props;
     private final AppUserMapper userMapper;
     private final UserSettingMapper settingMapper;
-    private final UserAddressMapper addressMapper;
     private final DataSource dataSource;
     private final JdbcTemplate jdbc;
     private final LogbookMapper logbookMapper;
@@ -290,12 +272,6 @@ public class SetupService {
                 setting.setPublicQso(true);
                 setting.setUpdatedAt(Times.now());
                 settingMapper.insert(setting);
-
-                UserAddress address = new UserAddress();
-                address.setUserId(user.getId());
-                address.setName(nickname);
-                address.setUpdatedAt(Times.now());
-                addressMapper.insert(address);
 
                 created++;
             } catch (BizException e) {

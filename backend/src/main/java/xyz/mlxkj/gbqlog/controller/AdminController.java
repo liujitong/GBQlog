@@ -63,12 +63,6 @@ public class AdminController {
         return ApiResponse.ok();
     }
 
-    /** 只读查看用户的 QSL 通信地址（寄卡时核对收件信息用；写入仍归本人） */
-    @GetMapping("/users/{id}/address")
-    public ApiResponse<Map<String, Object>> userAddress(@PathVariable Long id) {
-        return ApiResponse.ok(adminService.userAddress(id));
-    }
-
     @PostMapping("/users/{id}/reset-password")    public ApiResponse<Void> resetPassword(@PathVariable Long id, @RequestBody Map<String, String> body) {
         adminService.resetPassword(id, body.get("password"));
         return ApiResponse.ok();

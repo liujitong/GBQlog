@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.dto.QsoDtos;
+import xyz.mlxkj.gbqlog.service.PublicCardService;
 import xyz.mlxkj.gbqlog.service.PublicLogService;
 import xyz.mlxkj.gbqlog.service.QsoService;
 
@@ -24,6 +25,7 @@ public class PublicController {
 
     private final QsoService qsoService;
     private final PublicLogService publicLogService;
+    private final PublicCardService publicCardService;
 
     @GetMapping("/qso/{token}")
     public ApiResponse<Map<String, Object>> qso(@PathVariable String token) {
@@ -51,6 +53,23 @@ public class PublicController {
     public ApiResponse<Map<String, Object>> addressMail(@PathVariable String token,
                                                         @RequestBody(required = false) QsoDtos.AddressMailRequest body) {
         return ApiResponse.ok(publicLogService.sendAddress(token, body == null ? null : body.email()));
+    }
+
+    // ---------- 卡片签收（链接绑定 qsl_card，不绑定 QSO） ----------
+
+    @GetMapping("/card/{token}")
+    public ApiResponse<Map<String, Object>> card(@PathVariable String token) {
+        return ApiResponse.ok(publicCardService.view(token));
+    }
+
+    @PostMapping("/card/{token}/sign")
+    public ApiResponse<Void> signCard(@PathVariable String token,
+                                      @RequestBody(required = false) Map<String, String> body) {
+        publicCardService.sign(token,
+                body == null ? null : body.get("callsign"),
+                body == null ? null : body.get("qslVia"),
+                body == null ? null : body.get("note"));
+        return ApiResponse.ok();
     }
 
     // ---------- 公开日志簿（免登录浏览） ----------

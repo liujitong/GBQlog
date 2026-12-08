@@ -120,7 +120,6 @@ class LegacyImportTest {
         // 往来账 / 设备 / 地址
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM card_exchange", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM device", Integer.class));
-        assertEquals("张三", jdbc.queryForObject("SELECT name FROM user_address", String.class));
 
         // 重复导入仍可执行（先清空再重建），不会出现主键冲突
         ResponseEntity<String> again = rest.exchange("/api/setup/import-legacy", HttpMethod.POST,

@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.domain.entity.ApiToken;
-import xyz.mlxkj.gbqlog.domain.entity.UserAddress;
 import xyz.mlxkj.gbqlog.domain.entity.UserSetting;
 import xyz.mlxkj.gbqlog.dto.AuthDtos;
 import xyz.mlxkj.gbqlog.security.AuthUser;
@@ -44,16 +43,6 @@ public class UserController {
         String newPassword = rsaService.maybeDecrypt(req.newPassword(), req.encrypted());
         authService.changePassword(user.id(), oldPassword, newPassword);
         return ApiResponse.ok();
-    }
-
-    @GetMapping("/address")
-    public ApiResponse<UserAddress> address() {
-        return ApiResponse.ok((UserAddress) userService.profile(SecurityUtils.requireUser()).get("address"));
-    }
-
-    @PutMapping("/address")
-    public ApiResponse<UserAddress> updateAddress(@RequestBody AuthDtos.AddressRequest req) {
-        return ApiResponse.ok(userService.updateAddress(SecurityUtils.requireUser(), req));
     }
 
     @GetMapping("/settings")

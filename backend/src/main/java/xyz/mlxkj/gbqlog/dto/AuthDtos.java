@@ -70,17 +70,6 @@ public final class AuthDtos {
     public record CodeRequest(@NotBlank(message = "邮箱不能为空") @Email(message = "邮箱格式不正确") String email, String purpose) {
     }
 
-    public record AddressRequest(
-            String name,
-            String address,
-            String telephone,
-            String zipCode,
-            String country,
-            String province,
-            String city
-    ) {
-    }
-
     public record SettingRequest(String locale, String theme, String timezone, Long defaultLogbookId, Boolean publicQso) {
     }
 }

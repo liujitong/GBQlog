@@ -63,6 +63,47 @@ public class QsoTokenService {
                 .encodeToString((payload + "." + sign(secret, payload)).getBytes(StandardCharsets.UTF_8));
     }
 
+    /** 签发卡片签收令牌（v2 卡片前缀 c2），签收链接绑定 qsl_card 而不是 QSO。 */
+    public String createCard(Long cardId) {
+        String payload = "c2." + cardId + "." + Instant.now().getEpochSecond();
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString((payload + "." + sign(secret, payload)).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** 解析卡片签收令牌，返回 qsl_card id。 */
+    public Long parseCard(String token) {
+        try {
+            String text = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
+            String[] parts = text.split("\\.");
+            if (parts.length != 4 || !"c2".equals(parts[0])) {
+                throw invalid();
+            }
+            String cardId = parts[1];
+            String issued = parts[2];
+            if (!signatureMatches(sign(secret, "c2." + cardId + "." + issued), parts[3])) {
+                throw invalid();
+            }
+            long ts;
+            try {
+                ts = Long.parseLong(issued);
+            } catch (NumberFormatException e) {
+                throw invalid();
+            }
+            long now = Instant.now().getEpochSecond();
+            if (ts > now + CLOCK_SKEW_SECONDS) {
+                throw invalid();
+            }
+            if (now - ts > ttlSeconds) {
+                throw new BizException(400, "链接已过期，请向对方索取新的链接");
+            }
+            return Long.valueOf(cardId);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            throw invalid();
+        }
+    }
+
     /** 解析令牌，返回 QSO id；签名不符、超期、格式不认识一律 400。 */
     public Long parse(String token) {
         try {

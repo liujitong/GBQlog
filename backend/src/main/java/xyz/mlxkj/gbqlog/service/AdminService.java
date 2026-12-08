@@ -30,7 +30,6 @@ public class AdminService {
     private final AppUserMapper userMapper;
     private final AuditLogMapper auditLogMapper;
     private final PasswordEncoder passwordEncoder;
-    private final xyz.mlxkj.gbqlog.mapper.UserAddressMapper userAddressMapper;
     private final xyz.mlxkj.gbqlog.mapper.StationMapper stationMapper;
     private final AuditService auditService;
 
@@ -43,42 +42,6 @@ public class AdminService {
         Page<AppUser> result = userMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(size, 100)), wrapper);
         result.getRecords().forEach(u -> u.setPasswordHash(null));
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
-    }
-
-    /**
-     * 管理端查看某用户的 QSL 通信地址。
-     *
-     * <p>老版本有独立的「用户地址管理」页（管理员可改所有人的地址）；新版本把地址
-     * 归为本人维护，管理员只保留**只读**查看，用于寄卡时核对收件信息。
-     * 写操作仍然只能由本人通过 `/api/me/address` 完成。
-     */
-    public Map<String, Object> userAddress(Long id) {
-        AppUser user = userMapper.selectById(id);
-        if (user == null) {
-            throw BizException.notFound("用户");
-        }
-        var addr = userAddressMapper.selectById(id);
-        List<Map<String, Object>> stations = new ArrayList<>();
-        for (var st : stationMapper.selectList(Wrappers.<xyz.mlxkj.gbqlog.domain.entity.Station>lambdaQuery()
-                .eq(xyz.mlxkj.gbqlog.domain.entity.Station::getOwnerUserId, id)
-                .orderByAsc(xyz.mlxkj.gbqlog.domain.entity.Station::getId))) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", st.getId());
-            m.put("callsign", st.getCallsign());
-            m.put("name", st.getName());
-            m.put("grid", st.getGrid());
-            m.put("qth", st.getQth());
-            m.put("address", st.getAddress());
-            stations.add(m);
-        }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("userId", id);
-        out.put("username", user.getUsername());
-        out.put("nickname", user.getNickname());
-        out.put("email", user.getEmail());
-        out.put("address", addr);
-        out.put("stations", stations);
-        return out;
     }
 
     @Transactional

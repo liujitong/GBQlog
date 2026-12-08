@@ -7,10 +7,12 @@ import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
+import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.dto.QsoDtos;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.Times;
@@ -41,6 +43,7 @@ public class QsoLinkService {
     private static final Duration SEND_WINDOW = Duration.ofHours(1);
 
     private final QsoMapper qsoMapper;
+    private final QslCardMapper qslCardMapper;
     private final StationMapper stationMapper;
     private final AccessService accessService;
     private final QsoTokenService tokenService;
@@ -61,7 +64,6 @@ public class QsoLinkService {
         String base = baseUrl();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("confirmUrl", base + "/public/qso/" + token);
-        m.put("signUrl", base + "/public/qso/" + token + "/card");
         m.put("callsign", q.getCallsign());
         return m;
     }
@@ -140,6 +142,88 @@ public class QsoLinkService {
         out.put("kind", kind);
         out.put("to", MailService.maskEmail(to));
         return out;
+    }
+
+    /** 卡片签收链接：主键是 qsl_card，不要求关联 QSO（支持 eyeball 卡）。 */
+    public Map<String, Object> cardLink(Long cardId, AuthUser user) {
+        QslCard card = requireCard(cardId, user);
+        if (!"OUT".equalsIgnoreCase(card.getDirection())) {
+            throw new BizException(400, "只有寄出卡才有签收链接");
+        }
+        String base = baseUrl();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("qslNo", card.getQslNo());
+        m.put("contactCallsign", card.getContactCallsign());
+        m.put("signUrl", base + "/public/card/" + tokenService.createCard(card.getId()));
+        return m;
+    }
+
+    /** 发送卡片签收链接到对方邮箱。 */
+    public Map<String, Object> sendCardSign(Long cardId, QsoDtos.SendLinkRequest req, AuthUser user) {
+        QslCard card = requireCard(cardId, user);
+        if (!"OUT".equalsIgnoreCase(card.getDirection())) {
+            throw new BizException(400, "只有寄出卡才能发送签收链接");
+        }
+        if (card.getSignedAt() != null) {
+            throw new BizException(400, "该卡片已经签收");
+        }
+        String to = req.email() == null ? "" : req.email().trim();
+        if (!to.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw new BizException(400, "请填写正确的邮箱地址");
+        }
+        rateLimit(cardId, "cardsign");
+        Qso q = card.getQsoId() == null ? null : qsoMapper.selectById(card.getQsoId());
+        Station st = q == null ? null : (q.getStationId() == null ? null : stationMapper.selectById(q.getStationId()));
+        String stationCallsign = st == null ? (q == null ? "" : nvl(q.getStationCallsign()))
+                : st.getCallsign();
+        AppUser operator = card.getOperatorUserId() == null ? null
+                : appUserMapper.selectById(card.getOperatorUserId());
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("operatorNickname", operator == null ? stationCallsign
+                : (hasText(operator.getNickname()) ? operator.getNickname() : operator.getUsername()));
+        vars.put("operatorUsername", operator == null ? "" : nvl(operator.getUsername()));
+        vars.put("operatorCallsign", stationCallsign);
+        vars.put("stationCallsign", stationCallsign);
+        vars.put("stationName", st == null ? "" : nvl(st.getName()));
+        vars.put("stationQth", st == null ? "" : nvl(st.getQth()));
+        vars.put("stationGrid", st == null ? "" : nvl(st.getGrid()));
+        vars.put("qsoCallsign", nvl(card.getContactCallsign()));
+        vars.put("qsoDate", q == null || q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString());
+        vars.put("qsoTimeUtc", q == null || q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().format(UTC_FMT) + " UTC");
+        vars.put("qsoBand", q == null ? "" : nvl(q.getBand()));
+        vars.put("qsoMode", q == null ? "" : nvl(q.getMode()));
+        vars.put("qsoRstSent", q == null ? "" : nvl(q.getRstSent()));
+        vars.put("qsoRstRecv", q == null ? "" : nvl(q.getRstRecv()));
+        vars.put("qsoSatName", q == null ? "" : nvl(q.getSatName()));
+        vars.put("qsoNote", card.getNote() == null ? "" : card.getNote());
+        vars.put("qsoExtra", "");
+        vars.put("confirmUrl", baseUrl() + "/public/card/" + tokenService.createCard(card.getId()));
+        vars.put("signUrl", baseUrl() + "/public/card/" + tokenService.createCard(card.getId()));
+        vars.put("customNote", hasText(req.note())
+                ? "<div style=\"margin-top:16px;padding:12px 14px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#9a3412\">"
+                + escapeNote(req.note().trim()) + "</div>" : "");
+        vars.put("siteName", String.valueOf(siteSettings.publicView().getOrDefault("name", "GBQlog")));
+        mailTemplateService.send("sign", to, vars);
+        auditService.log("CARD_LINK_SEND", "qsl_card", cardId,
+                "签收链接发送至 " + MailService.maskEmail(to));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("sent", true);
+        out.put("kind", "sign");
+        out.put("to", MailService.maskEmail(to));
+        return out;
+    }
+
+    private QslCard requireCard(Long id, AuthUser user) {
+        QslCard card = qslCardMapper.selectById(id);
+        if (card == null) {
+            throw BizException.notFound("QSL 卡片");
+        }
+        accessService.requireWrite(card.getLogbookId(), user);
+        if (!accessService.canManage(card.getLogbookId(), user)
+                && !user.id().equals(card.getOperatorUserId())) {
+            throw BizException.forbidden("只能操作自己维护的卡片");
+        }
+        return card;
     }
 
     private static String escapeNote(String s) {

@@ -10,11 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
-import xyz.mlxkj.gbqlog.domain.entity.UserAddress;
 import xyz.mlxkj.gbqlog.domain.entity.UserSetting;
 import xyz.mlxkj.gbqlog.dto.AuthDtos;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
-import xyz.mlxkj.gbqlog.mapper.UserAddressMapper;
 import xyz.mlxkj.gbqlog.mapper.UserSettingMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.security.JwtService;
@@ -31,7 +29,6 @@ public class AuthService {
 
     private final AppUserMapper userMapper;
     private final UserSettingMapper settingMapper;
-    private final UserAddressMapper addressMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RsaService rsaService;
@@ -83,12 +80,6 @@ public class AuthService {
         setting.setPublicQso(true);
         setting.setUpdatedAt(Times.now());
         settingMapper.insert(setting);
-
-        UserAddress address = new UserAddress();
-        address.setUserId(user.getId());
-        address.setName(req.nickname());
-        address.setUpdatedAt(Times.now());
-        addressMapper.insert(address);
 
         auditService.logAs(user.getId(), user.getUsername(), "REGISTER", "user", user.getId(), "新用户注册");
         return issue(user);
