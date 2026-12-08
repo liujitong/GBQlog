@@ -485,10 +485,6 @@
 
           <div class="mail-editor-grid">
           <el-form label-width="110px" style="max-width: 920px">
-            <el-form-item label="预览">
-              <el-button :loading="templatePreviewing" @click="loadTemplatePreview">用系统随机 QSO 预览</el-button>
-              <span class="muted small" style="margin-left: 8px">右侧显示渲染结果</span>
-            </el-form-item>
             <el-form-item label="模板">
               <el-select v-model="templateType" style="width: 280px" @change="applyTemplate">
                 <el-option v-for="t in mailTemplates" :key="t.type" :label="t.label" :value="t.type" />
@@ -513,6 +509,7 @@
             <el-form-item>
               <el-button type="primary" :loading="templateSaving" @click="saveTemplate">保存模板</el-button>
               <el-button :loading="templateSaving" @click="resetTemplate">恢复默认</el-button>
+              <el-button :loading="templatePreviewing" @click="loadTemplatePreview">预览</el-button>
               <span class="muted small" style="margin-left: 10px">保存后立即生效，无需重启。</span>
             </el-form-item>
           </el-form>
@@ -961,6 +958,7 @@ function applyTemplate() {
     templateForm.value.subject = t.subject || ''
     templateForm.value.body = t.body || ''
   }
+  loadTemplatePreview()
 }
 
 function placeholderToken(key) {
@@ -982,6 +980,17 @@ function insertPlaceholder(key) {
     el.focus()
     el.setSelectionRange(start + token.length, start + token.length)
   })
+}
+
+async function loadTemplatePreview() {
+  templatePreviewing.value = true
+  try {
+    templatePreview.value = await api.get(`/admin/mail-templates/${templateType.value}/preview`)
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '预览加载失败')
+  } finally {
+    templatePreviewing.value = false
+  }
 }
 
 async function saveTemplate() {
