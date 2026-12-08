@@ -5,12 +5,14 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import xyz.mlxkj.gbqlog.domain.entity.AppUser;
+import xyz.mlxkj.gbqlog.domain.entity.Device;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
+import xyz.mlxkj.gbqlog.mapper.DeviceMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
@@ -42,6 +44,7 @@ public class StatService {
     private final LogbookMapper logbookMapper;
     private final StationMapper stationMapper;
     private final CallsignMapper callsignMapper;
+    private final DeviceMapper deviceMapper;
     private final QsoService qsoService;
     private final AccessService accessService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
@@ -54,6 +57,89 @@ public class StatService {
      * 仅 OPERATOR / VIEWER 时只看本人创建的 QSO 与卡片，字段结构保持不变，
      * 前端无须区分两种口径。</p>
      */
+    /**
+     * 仪表板：系统运行 / QSL 卡片 / 设备/台站视角，而不是 QSO 明细统计。
+     */
+    public Map<String, Object> dashboard(Long logbookId, AuthUser user) {
+        Map<String, Object> base;
+        List<Logbook> books;
+        if (logbookId != null) {
+            accessService.requireRead(logbookId, user);
+            base = logbookStats(logbookId, user);
+            books = List.of(logbookMapper.selectById(logbookId));
+        } else {
+            books = readableLogbooks(user);
+            base = allStats(user);
+        }
+        Long uid = user.id();
+        long devices = user.isAdmin()
+                ? deviceMapper.selectCount(null)
+                : deviceMapper.selectCount(Wrappers.<Device>lambdaQuery().eq(Device::getOwnerUserId, uid));
+        long stations;
+        if (user.isAdmin()) {
+            stations = stationMapper.selectCount(null);
+        } else if (logbookId != null) {
+            Logbook lb = logbookMapper.selectById(logbookId);
+            stations = lb == null || lb.getCallsign() == null ? 0
+                    : stationMapper.selectCount(Wrappers.<Station>lambdaQuery()
+                            .eq(Station::getBaseCallsign, lb.getCallsign()));
+        } else {
+            stations = stationMapper.selectCount(Wrappers.<Station>lambdaQuery()
+                    .eq(Station::getOwnerUserId, uid));
+        }
+        List<QslCard> cards = qslCardMapper.selectList(
+                scopedCards(logbookId != null ? scopeOfLogbook(logbookId, user) : scopeOfAll(user, books))
+                        .orderByDesc("id").last("LIMIT 8"));
+        List<Map<String, Object>> recentCards = new ArrayList<>();
+        for (QslCard c : cards) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", c.getId());
+            row.put("qslNo", c.getQslNo());
+            row.put("direction", c.getDirection());
+            row.put("status", c.getStatus());
+            row.put("contactCallsign", c.getContactCallsign());
+            row.put("qslVia", c.getQslVia());
+            row.put("createdAt", c.getCreatedAt());
+            row.put("sentAt", c.getSentAt());
+            row.put("signedAt", c.getSignedAt());
+            recentCards.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("logbookCount", books.size());
+        out.put("qsoTotal", base.getOrDefault("qsoTotal", 0));
+        out.put("thisMonth", base.getOrDefault("thisMonth", 0));
+        out.put("dxccCount", base.getOrDefault("dxccCount", 0));
+        out.put("vucc", base.getOrDefault("grids4", 0));
+        out.put("grids4", base.getOrDefault("grids4", 0));
+        out.put("grids6", base.getOrDefault("grids6", 0));
+        out.put("qslPending", base.getOrDefault("qslPending", 0));
+        out.put("qslSent", base.getOrDefault("qslSent", 0));
+        out.put("qslRcvd", base.getOrDefault("qslRcvd", 0));
+        out.put("cardOutNotSigned", base.getOrDefault("cardOutNotSigned", 0));
+        out.put("cardOutSigned", base.getOrDefault("cardOutSigned", 0));
+        long qsoTotal = ((Number) base.getOrDefault("qsoTotal", 0)).longValue();
+        long receivedCards = ((Number) base.getOrDefault("qslRcvd", 0)).longValue();
+        out.put("cardInReceived", receivedCards);
+        out.put("cardInWaiting", Math.max(0, qsoTotal - receivedCards));
+        out.put("devices", devices);
+        out.put("stations", stations);
+        out.put("recentCards", recentCards);
+        out.put("recent", base.getOrDefault("recent", List.of()));
+        out.put("byMonth", base.getOrDefault("byMonth", List.of()));
+        out.put("byBand", base.getOrDefault("byBand", List.of()));
+        out.put("byMode", base.getOrDefault("byMode", List.of()));
+        out.put("byCountry", base.getOrDefault("byCountry", List.of()));
+        out.put("version", props.getVersion());
+        try {
+            long up = java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime();
+            out.put("uptimeSeconds", up / 1000);
+            out.put("startedAt", java.time.LocalDateTime.now().minusSeconds(up / 1000));
+        } catch (Exception e) {
+            out.put("uptimeSeconds", 0);
+        }
+        return out;
+    }
+
     public Map<String, Object> logbookStats(Long logbookId, AuthUser user) {
         accessService.requireRead(logbookId, user);
         StatScope scope = scopeOfLogbook(logbookId, user);
@@ -425,7 +511,7 @@ public class StatService {
         // 细粒度权限：能管理的日志簿看全量，其余日志簿只看本人的 QSO
         StatScope scope = scopeOfAll(user, books);
 
-        m.put("countries", pairs(group(scope, "COALESCE(country,'UNKNOWN')")));
+        m.put("countries", countryPairs(group(scope, "COALESCE(country,'UNKNOWN')")));
         m.put("grids", pairs(group(scope, "COALESCE(grid,'UNKNOWN')")));
         m.put("total", count(scope, null));
 

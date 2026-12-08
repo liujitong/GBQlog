@@ -26,6 +26,12 @@ public class StatController {
         return ApiResponse.ok(statService.overview(SecurityUtils.requireUser()));
     }
 
+    /** 仪表板：系统运行 / QSL 卡片 / 设备/台站视角。 */
+    @GetMapping("/dashboard")
+    public ApiResponse<Map<String, Object>> dashboard(@RequestParam(required = false) Long logbookId) {
+        return ApiResponse.ok(statService.dashboard(logbookId, SecurityUtils.requireUser()));
+    }
+
     @GetMapping("/logbook/{id}")
     public ApiResponse<Map<String, Object>> logbook(@PathVariable Long id) {
         return ApiResponse.ok(statService.logbookStats(id, SecurityUtils.requireUser()));

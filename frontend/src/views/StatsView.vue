@@ -13,6 +13,13 @@
       </div>
     </div>
 
+    <div v-if="loading" class="loading-mask">
+      <div class="loading-box">
+        <el-icon class="is-loading" :size="26"><Loading /></el-icon>
+        <span>数据加载中…</span>
+      </div>
+    </div>
+
     <!-- 统计范围：全局 / 按日志簿 -->
     <div class="scope-bar panel">
       <span class="scope-label">统计范围</span>
@@ -67,9 +74,7 @@
       <div class="stat-card">
         <div class="stat-label">QSL 收 / 发</div>
         <div class="stat-value">{{ num(stats.qslRcvd) }} / {{ num(stats.qslSent) }}</div>
-        <div class="stat-hint">
-          寄出对方未签收 {{ num(stats.cardOutNotSigned) }} · 已签收 {{ num(stats.cardOutSigned) }}
-        </div>
+        <div class="stat-hint">卡片收发统计</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">LoTW</div>
@@ -82,9 +87,9 @@
         <div class="stat-hint">已通联/激活的公园编号数</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">已通联网格</div>
-        <div class="stat-value">{{ stats.grids4 ?? 0 }} <span class="unit">/ {{ stats.grids6 ?? 0 }}</span></div>
-        <div class="stat-hint">4 位 / 6 位网格 · 国家或地区 {{ geo.countries?.length ?? 0 }} 个</div>
+        <div class="stat-label">VUCC 网格</div>
+        <div class="stat-value">{{ stats.grids4 ?? 0 }}</div>
+        <div class="stat-hint">4 位网格；6 位网格 {{ stats.grids6 ?? 0 }} 个</div>
       </div>
     </div>
 
@@ -103,9 +108,12 @@
       </div>
       <div class="panel panel-pad col-4">
         <div class="chart-title">DXCC Top 10</div>
-        <ChartBox :option="countryOption" />
-        <div class="country-chips">
-          <span v-for="c in topCountryChips" :key="c.name" class="chip"><CountryTag :item="c" /><b>{{ c.value }}</b></span>
+        <div class="country-rank">
+          <div v-for="c in topCountryBars" :key="c.name" class="rank-row">
+            <CountryTag :item="c" class="rank-name" />
+            <div class="rank-bar"><span :style="{ width: c.percent + '%' }"></span></div>
+            <b class="rank-value">{{ c.value }}</b>
+          </div>
         </div>
       </div>
       <div class="panel panel-pad col-4">
@@ -135,7 +143,9 @@
         <div class="geo-col">
           <div class="geo-title">国家或地区 Top 20</div>
           <el-table :data="topCountries" size="small" height="260">
-            <el-table-column prop="name" label="DXCC" min-width="140" />
+            <el-table-column label="DXCC" min-width="160">
+              <template #default="{ row }"><CountryTag :item="row" /></template>
+            </el-table-column>
             <el-table-column prop="value" label="QSO" width="90" align="right" />
             <el-table-column label="占比" width="90" align="right">
               <template #default="{ row }">{{ ratio(row.value, stats.qsoTotal) }}%</template>
@@ -175,7 +185,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Refresh, LocationInformation } from '@element-plus/icons-vue'
+import { Refresh, LocationInformation, Loading } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import api from '@/api'
 import { useAppStore } from '@/store/app'
@@ -364,12 +374,11 @@ const modeOption = computed(() => pieOption(stats.value.byMode, '模式'))
 // 国家名不拼 emoji：ECharts 画在 canvas 上，放不了 SVG 旗帜，
 // 而 Windows 的字体又渲染不出「区域指示符号对」，只会显示成两个字母方块。
 // 左侧留白加宽，避免长实体名被截断
-const topCountryChips = computed(() => (stats.value.byCountry || []).slice(0, 6))
-
-const countryOption = computed(() => barOption(
-  stats.value.byCountry, '#0f9d94', 10,
-  (r) => countryName(r, locale), 128
-))
+const topCountryBars = computed(() => {
+  const rows = (stats.value.byCountry || []).slice(0, 10)
+  const max = Math.max(1, ...rows.map((r) => Number(r.value) || 0))
+  return rows.map((r) => ({ ...r, percent: Math.round(((Number(r.value) || 0) * 100) / max) }))
+})
 const stationOption = computed(() => barOption(stats.value.byStation, '#f59e0b', 8))
 const operatorOption = computed(() => barOption(stats.value.byOperator, '#8b5cf6', 8))
 
@@ -754,4 +763,33 @@ function destroyMap() {
 .map-stations :deep(.el-radio-button__inner) {
   padding: 5px 10px;
 }
+
+.loading-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(241, 245, 249, 0.62);
+  backdrop-filter: blur(3px);
+}
+.loading-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .12);
+  color: #334155;
+  font-size: 14px;
+}
+.country-rank { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.rank-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rank-name { width: 118px; flex: none; font-size: 12px; }
+.rank-bar { flex: 1; height: 10px; border-radius: 999px; background: #eef2f8; overflow: hidden; }
+.rank-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0f9d94, #34d399); }
+.rank-value { width: 42px; text-align: right; font-size: 12px; }
 </style>
