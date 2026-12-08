@@ -74,8 +74,20 @@
                 <el-form-item label="文字颜色"><el-color-picker v-model="cfg.text.color" /></el-form-item>
                 <el-form-item label="字号"><el-input-number v-model="cfg.text.size" :min="10" :max="80" /></el-form-item>
               </div>
-              <el-form-item label="自定义文字">
-                <el-input v-model="cfg.customText" type="textarea" :rows="2" placeholder="可选，显示在块底部" />
+              <el-form-item label="可用字段">
+                <div class="field-buttons">
+                  <el-button v-for="f in imageFields" :key="f.key" size="small" plain
+                             @click="insertImageField(f.key)">
+                    {{ f.label }}
+                  </el-button>
+                </div>
+              </el-form-item>
+              <el-form-item label="图片文字">
+                <el-input ref="textTemplateRef" v-model="cfg.text.template" type="textarea" :rows="5"
+                          class="mono" placeholder="每行一段，可插入字段，例如：&#10;{{qsoCallsign}} · {{qsoBand}} {{qsoMode}}&#10;{{qsoTime}} · RST {{qsoRstSent}} / {{qsoRstRecv}}" />
+              </el-form-item>
+              <el-form-item label="附加文字">
+                <el-input v-model="cfg.customText" type="textarea" :rows="2" placeholder="可选，显示在字段文字之后" />
               </el-form-item>
               <el-form-item>
                 <el-button type="primary" :loading="savingTpl" @click="saveTemplate">保存模板</el-button>
@@ -106,6 +118,7 @@ const loading = ref(true)
 const tab = ref('send')
 const sendCanvasEl = ref(null)
 const tplCanvasEl = ref(null)
+const textTemplateRef = ref(null)
 const previewHint = ref('')
 const qsoOptions = ref([])
 const templates = ref([])
@@ -117,9 +130,30 @@ const form = reactive({ qsoId: null, templateId: null, to: '' })
 const tpl = reactive({ id: null, name: '', backgroundUrl: '', imageCode: '', configJson: '' })
 const cfg = reactive({
   block: { x: 80, y: 80, w: 1100, h: 320, color: '#000000', opacity: 0.45 },
-  text: { color: '#ffffff', size: 30 },
+  text: {
+    color: '#ffffff',
+    size: 30,
+    template: '{{qsoCallsign}}  ·  {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
+  },
   customText: ''
 })
+
+const imageFields = [
+  { key: 'qsoCallsign', label: '对方呼号' },
+  { key: 'qsoDate', label: '通联日期' },
+  { key: 'qsoTime', label: '通联时间' },
+  { key: 'qsoBand', label: '波段' },
+  { key: 'qsoMode', label: '模式' },
+  { key: 'qsoRstSent', label: '我方 RST' },
+  { key: 'qsoRstRecv', label: '对方 RST' },
+  { key: 'qsoQth', label: '对方 QTH' },
+  { key: 'qsoGrid', label: '对方网格' },
+  { key: 'qsoCountry', label: '国家/地区' },
+  { key: 'qsoState', label: '省/州' },
+  { key: 'stationCallsign', label: '本台呼号' },
+  { key: 'stationName', label: '台站名称' },
+  { key: 'qslCardNo', label: '电子 QSL 号' }
+]
 
 onMounted(async () => {
   if (!app.logbooks.length) await app.loadLogbooks()
@@ -129,7 +163,7 @@ onMounted(async () => {
 })
 
 watch(() => [form.qsoId, tpl.backgroundUrl, cfg.block.x, cfg.block.y, cfg.block.w, cfg.block.h,
-  cfg.block.color, cfg.block.opacity, cfg.text.color, cfg.text.size, cfg.customText],
+  cfg.block.color, cfg.block.opacity, cfg.text.color, cfg.text.size, cfg.text.template, cfg.customText],
   () => nextTick(() => { draw(sendCanvasEl.value); draw(tplCanvasEl.value) }), { deep: true })
 
 async function loadTemplates() {
@@ -157,6 +191,9 @@ function applyTemplate() {
     const c = JSON.parse(t.configJson || '{}')
     Object.assign(cfg.block, c.block || {})
     Object.assign(cfg.text, c.text || {})
+    if (!cfg.text.template) {
+      cfg.text.template = '{{qsoCallsign}}  ·  {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
+    }
     cfg.customText = c.customText || ''
   } catch { /* ignore */ }
   nextTick(() => draw(sendCanvasEl.value)); nextTick(() => draw(tplCanvasEl.value))
@@ -238,14 +275,56 @@ async function draw(canvas) {
   ctx.restore()
   ctx.fillStyle = cfg.text.color || '#fff'
   ctx.font = `${cfg.text.size || 30}px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif`
-  const lines = [
-    `${q.callsign || '呼号'}  ·  ${q.band || '—'} ${q.mode || ''}`,
-    `时间 ${utcToLocal(q.qsoTimeUtc)}  ·  RST ${q.rstSent || '—'} / ${q.rstRecv || '—'}`,
-    `QTH ${q.qth || q.grid || '—'}`,
-    cfg.customText || ''
-  ].filter(Boolean)
+  const lines = renderImageText(q)
   lines.forEach((line, i) => ctx.fillText(line, b.x + 28, b.y + 50 + i * ((cfg.text.size || 30) * 1.55)))
   previewHint.value = ''
+}
+
+function imageValues(q) {
+  return {
+    qsoCallsign: q.callsign || '',
+    qsoDate: q.qsoTimeUtc ? q.qsoTimeUtc.slice(0, 10) : '',
+    qsoTime: q.qsoTimeUtc ? utcToLocal(q.qsoTimeUtc) : '',
+    qsoBand: q.band || '',
+    qsoMode: q.mode || '',
+    qsoRstSent: q.rstSent || '',
+    qsoRstRecv: q.rstRecv || '',
+    qsoQth: q.qth || '',
+    qsoGrid: q.grid || '',
+    qsoCountry: q.countryZh || q.country || '',
+    qsoState: q.subdivision || q.state || '',
+    stationCallsign: q.stationCallsign || '',
+    stationName: q.stationName || '',
+    qslCardNo: 'DIG-自动生成'
+  }
+}
+
+function renderImageText(q) {
+  const values = imageValues(q)
+  const raw = cfg.text.template || ''
+  const rendered = raw.replace(/\{\{([\w]+)\}\}/g, (_, key) => values[key] ?? '')
+  const lines = rendered.split('\n').map((line) => line.trim()).filter(Boolean)
+  if (cfg.customText && cfg.customText.trim()) {
+    cfg.customText.split('\n').filter(Boolean).forEach((line) => lines.push(line.trim()))
+  }
+  return lines
+}
+
+function insertImageField(key) {
+  const token = `{{${key}}}`
+  const el = textTemplateRef.value?.$el?.querySelector('textarea')
+  if (!el) {
+    cfg.text.template = `${cfg.text.template || ''}${token}`
+    return
+  }
+  const start = el.selectionStart ?? cfg.text.template.length
+  const end = el.selectionEnd ?? start
+  const value = cfg.text.template || ''
+  cfg.text.template = value.slice(0, start) + token + value.slice(end)
+  nextTick(() => {
+    el.focus()
+    el.selectionStart = el.selectionEnd = start + token.length
+  })
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -292,4 +371,7 @@ async function send() {
 .loading-mask { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(241,245,249,.62); backdrop-filter: blur(3px); }
 .loading-box { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }
 @media (max-width: 1100px) { .email-grid { grid-template-columns: 1fr; } }
+
+.field-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.field-buttons .el-button { margin-left: 0; }
 </style>
