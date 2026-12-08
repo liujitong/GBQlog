@@ -119,7 +119,7 @@
                     无需寄
                   </el-button>
                   <!-- 卡寄出后把签收链接发给对方，对方点开即可签收（第二步） -->
-                  <el-button v-if="row.qsoId && ['SENT'].includes(row.status)" text type="primary" size="small"
+                  <el-button v-if="['SENT'].includes(row.status)" text type="primary" size="small"
                              @click="openSendSign(row)">
                     发签收链接
                   </el-button>
@@ -1036,10 +1036,12 @@ async function openSendSign(row) {
   sendSignForm.note = ''
   sendSignVisible.value = true
   // QSO 上记过对方邮箱的话直接带入
-  try {
-    const q = await api.get(`/qso/${row.qsoId}`)
-    sendSignForm.email = q?.email || ''
-  } catch { /* 拿不到就留空让用户填 */ }
+  if (row.qsoId) {
+    try {
+      const q = await api.get(`/qso/${row.qsoId}`)
+      sendSignForm.email = q?.email || ''
+    } catch { /* 拿不到就留空让用户填 */ }
+  }
 }
 
 async function doSendSign() {

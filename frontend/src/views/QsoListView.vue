@@ -321,8 +321,8 @@
       </template>
     </el-dialog>
 
-    <!-- 通联确认二维码：确认与签收是两个独立链接 -->
-    <el-dialog v-model="qrVisible" title="通联确认 / 卡片签收链接" width="480px" destroy-on-close>
+    <!-- 通联确认二维码 -->
+    <el-dialog v-model="qrVisible" title="通联确认链接" width="480px" destroy-on-close>
       <div class="print-area qr-box">
         <img v-if="qrImage" :src="qrImage" alt="QSO QR" class="qr-img" />
         <p class="qr-call mono">{{ qrRow?.stationCallsign }} ⇄ {{ qrRow?.callsign }}</p>
@@ -331,19 +331,17 @@
         </p>
         <p class="qr-url mono">{{ qrUrl }}</p>
       </div>
-      <p class="muted qr-tip">确认通联和签收卡片是两个独立链接，各自一步完成；对方无需注册账号。</p>
+      <p class="muted qr-tip">对方无需注册账号，打开链接即可确认此次通联。</p>
       <el-form label-width="92px" class="qr-mail-form" @submit.prevent>
         <el-form-item label="对方邮箱">
           <el-input v-model="qrMail.email" class="mono" placeholder="om@example.com" />
         </el-form-item>
         <el-form-item>
           <el-button :loading="qrMailing" @click="sendQrLink('confirm')">发确认链接</el-button>
-          <el-button :loading="qrMailing" type="success" plain @click="sendQrLink('sign')">发签收链接</el-button>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="copyQrLink">复制确认链接</el-button>
-        <el-button @click="copySignLink">复制签收链接</el-button>
         <el-button @click="printQr">打印</el-button>
         <el-button type="primary" @click="qrVisible = false">关闭</el-button>
       </template>
@@ -424,7 +422,6 @@ const qrVisible = ref(false)
 const qrImage = ref('')
 const qrUrl = ref('')
 const qrRow = ref(null)
-const qrSignUrl = ref('')
 const qrMail = reactive({ email: '' })
 const qrMailing = ref(false)
 
