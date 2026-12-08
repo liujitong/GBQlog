@@ -21,6 +21,7 @@ import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.DeviceMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.ChinaProvinces;
@@ -52,6 +53,7 @@ public class QsoService {
     private final QsoMapper qsoMapper;
     private final LogbookMapper logbookMapper;
     private final StationMapper stationMapper;
+    private final DeviceMapper deviceMapper;
     private final AppUserMapper userMapper;
     private final CallsignMapper callsignMapper;
     private final AccessService accessService;
@@ -475,6 +477,12 @@ public class QsoService {
         Map<Long, Station> stations = stationMapper.selectBatchIds(
                         list.stream().map(Qso::getStationId).distinct().toList())
                 .stream().collect(Collectors.toMap(Station::getId, Function.identity()));
+        Map<Long, xyz.mlxkj.gbqlog.domain.entity.Device> devices = list.stream()
+                .map(Qso::getDeviceId).filter(java.util.Objects::nonNull).distinct().toList().isEmpty()
+                ? Map.of()
+                : deviceMapper.selectBatchIds(list.stream().map(Qso::getDeviceId)
+                        .filter(java.util.Objects::nonNull).distinct().toList())
+                .stream().collect(Collectors.toMap(xyz.mlxkj.gbqlog.domain.entity.Device::getId, Function.identity()));
         Map<Long, AppUser> users = userMapper.selectBatchIds(
                         list.stream().map(Qso::getOperatorUserId).distinct().toList())
                 .stream().collect(Collectors.toMap(AppUser::getId, Function.identity()));
@@ -541,7 +549,20 @@ public class QsoService {
                     q.getDeviceId(), q.getQth(), q.getName(), q.getIota(), q.getSotaRef(), q.getPotaRef(),
                     q.getPropMode(), xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(q.getSatName()), q.getSatMode(),
                     q.getConfirmedAt(), q.getConfirmSource(), q.getConfirmNote(), q.getCardNeed(),
-                    q.getSignedAt(), tokenService.create(q.getId())));
+                    q.getSignedAt(),
+                    st == null ? null : st.getQth(),
+                    st == null ? null : st.getGrid(),
+                    st == null ? null : st.getCountry(),
+                    st == null ? null : st.getState(),
+                    q.getDeviceId() == null ? null : devices.get(q.getDeviceId()) == null ? null
+                            : devices.get(q.getDeviceId()).getName(),
+                    q.getDeviceId() == null ? null : devices.get(q.getDeviceId()) == null ? null
+                            : devices.get(q.getDeviceId()).getDno(),
+                    q.getDeviceId() == null ? null : devices.get(q.getDeviceId()) == null ? null
+                            : devices.get(q.getDeviceId()).getAntenna(),
+                    q.getDeviceId() == null ? null : devices.get(q.getDeviceId()) == null ? null
+                            : devices.get(q.getDeviceId()).getPowerWatts(),
+                    tokenService.create(q.getId())));
         }
         return out;
     }
