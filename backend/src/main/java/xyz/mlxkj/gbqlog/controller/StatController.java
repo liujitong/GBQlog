@@ -114,7 +114,7 @@ public class StatController {
                 r.put("attribution", "");
             }
             case "tianditu" -> {
-                String key = m.getTiandituKey() == null ? "" : m.getTiandituKey().trim();
+                String key = siteSettings.tiandituKey(m.getTiandituKey() == null ? "" : m.getTiandituKey().trim());
                 boolean ok = !key.isBlank();
                 r.put("configured", ok);
                 r.put("key", key);

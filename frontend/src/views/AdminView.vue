@@ -36,203 +36,158 @@
     <el-tabs v-model="tab" class="admin-tabs">
       <el-tab-pane label="站点设置" name="site">
         <div class="panel panel-pad">
-          <el-form :model="siteForm" label-width="110px" style="max-width: 760px">
-            <el-form-item label="站点名称"><el-input v-model="siteForm.name" placeholder="GBQlog" /></el-form-item>
-            <el-form-item label="首页标题"><el-input v-model="siteForm.title" /></el-form-item>
-            <el-form-item label="首页标语"><el-input v-model="siteForm.subtitle" type="textarea" :rows="2" /></el-form-item>
-            <el-form-item label="时区">
-              <el-select v-model="siteForm.timezone" filterable style="width: 240px">
-                <el-option v-for="tz in siteTimezones" :key="tz" :label="tz" :value="tz" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="地图底图">
-              <el-select v-model="siteForm.mapProvider" style="width: 260px">
-                <el-option label="高德街道（免 key）" value="gaode" />
-                <el-option label="高德卫星（免 key）" value="gaode-satellite" />
-                <el-option label="腾讯街道（免 key）" value="tencent" />
-                <el-option label="天地图（需配置 key）" value="tianditu" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="品牌副标题">
-              <el-input v-model="siteForm.brandSubtitle" placeholder="如 Amateur Radio Logbook，也会显示在首页大图标下方" />
-            </el-form-item>
-            <el-form-item label="站点图标">
-              <div class="asset-row">
-                <el-input v-model="siteForm.icon" placeholder="图片 URL，或点右侧上传" />
-                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
-                           :on-change="(f) => uploadSiteAsset('icon', f)">
-                  <el-button :loading="siteUploading === 'icon'">上传</el-button>
-                </el-upload>
-              </div>
-            </el-form-item>
-            <el-form-item v-if="siteForm.icon" label="图标预览">
-              <el-image :src="siteForm.icon" fit="contain" style="width: 72px; height: 72px; border-radius: 12px"
-                        :preview-src-list="[siteForm.icon]" preview-teleported />
-            </el-form-item>
-            <el-form-item label="首页背景图">
-              <div class="asset-row">
-                <el-input v-model="siteForm.background" placeholder="图片 URL，或点右侧上传" />
-                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
-                           :on-change="(f) => uploadSiteAsset('background', f)">
-                  <el-button :loading="siteUploading === 'background'">上传</el-button>
-                </el-upload>
-              </div>
-            </el-form-item>
-            <el-form-item v-if="siteForm.background" label="背景预览">
-              <el-image :src="siteForm.background" fit="cover" style="width: 220px; height: 100px; border-radius: 6px"
-                        :preview-src-list="[siteForm.background]" preview-teleported />
-            </el-form-item>
-            <el-form-item label="首页横幅背景色">
-              <el-color-picker v-model="siteForm.heroBgColor" clearable />
-              <span class="muted small" style="margin-left: 8px">留空使用默认深蓝渐变</span>
-            </el-form-item>
-            <el-form-item label="首页横幅背景图">
-              <div class="asset-row">
-                <el-input v-model="siteForm.heroBgImage" placeholder="图片 URL，或点右侧上传" />
-                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
-                           :on-change="(f) => uploadSiteAsset('heroBgImage', f)">
-                  <el-button :loading="siteUploading === 'heroBgImage'">上传</el-button>
-                </el-upload>
-              </div>
-            </el-form-item>
-            <el-form-item label="横幅文字颜色">
-              <el-color-picker v-model="siteForm.heroTextColor" clearable />
-              <span class="muted small" style="margin-left: 8px">留空使用白色</span>
-            </el-form-item>
-            <el-form-item label="日志卡片背景色">
-              <el-color-picker v-model="siteForm.bookBgColor" clearable />
-              <span class="muted small" style="margin-left: 8px">公开日志封面主色</span>
-            </el-form-item>
-            <el-form-item label="日志卡片背景图">
-              <div class="asset-row">
-                <el-input v-model="siteForm.bookBgImage" placeholder="图片 URL，或点右侧上传" />
-                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
-                           :on-change="(f) => uploadSiteAsset('bookBgImage', f)">
-                  <el-button :loading="siteUploading === 'bookBgImage'">上传</el-button>
-                </el-upload>
-              </div>
-            </el-form-item>
-            <el-form-item label="开站时间">
-              <el-date-picker v-model="siteForm.openTime" type="datetime"
-                              value-format="YYYY-MM-DDTHH:mm:ss" placeholder="用于首页稳定运行时间" />
-            </el-form-item>
-            <el-form-item label="备案号"><el-input v-model="siteForm.filingNo" placeholder="如 京ICP备xxxxxxx号" /></el-form-item>
-            <el-form-item label="首页指标">
-              <el-checkbox-group v-model="homeStatKeys">
-                <el-checkbox value="uptime">稳定运行时间</el-checkbox>
-                <el-checkbox value="qso">通联记录</el-checkbox>
-                <el-checkbox value="dxcc">DXCC 实体</el-checkbox>
-                <el-checkbox value="vucc">VUCC 网格</el-checkbox>
-                <el-checkbox value="logbooks">公开日志簿</el-checkbox>
-                <el-checkbox value="users">注册用户</el-checkbox>
-              </el-checkbox-group>
-            </el-form-item>
-            <el-form-item label="首页介绍（HTML）">
-              <div class="intro-editor">
-                <el-input v-model="siteForm.markdown" type="textarea" :rows="12" class="mono"
-                          placeholder="直接写 HTML / CSS / JS，例如：&#10;<h2>关于本站</h2>&#10;<p>这里是自我介绍…</p>&#10;<style>.hl { color: #2563eb }
-.update-terminal-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-  color: #334155;
-  font-size: 13px;
-}
-.update-terminal {
-  background: #0f172a;
-  color: #cbd5e1;
-  border-radius: 8px;
-  padding: 14px;
-  max-height: 320px;
-  overflow: auto;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  margin: 0;
-}
-.update-error {
-  color: #dc2626;
-  font-size: 12px;
-  margin-top: 8px;
-}
+          <el-tabs v-model="siteSubTab" type="border-card" class="site-subtabs">
+            <el-tab-pane label="基础信息" name="base">
+              <el-form :model="siteForm" label-width="120px" style="max-width: 760px">
+                <el-form-item label="站点名称"><el-input v-model="siteForm.name" placeholder="GBQlog" /></el-form-item>
+                <el-form-item label="首页标题"><el-input v-model="siteForm.title" /></el-form-item>
+                <el-form-item label="首页标语"><el-input v-model="siteForm.subtitle" type="textarea" :rows="2" /></el-form-item>
+                <el-form-item label="品牌副标题"><el-input v-model="siteForm.brandSubtitle" placeholder="Amateur Radio Logbook" /></el-form-item>
+                <el-form-item label="时区">
+                  <el-select v-model="siteForm.timezone" filterable style="width: 260px">
+                    <el-option v-for="tz in siteTimezones" :key="tz" :label="tz" :value="tz" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="开站时间">
+                  <el-date-picker v-model="siteForm.openTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss"
+                                  placeholder="用于首页稳定运行时间" />
+                </el-form-item>
+                <el-form-item label="备案号"><el-input v-model="siteForm.filingNo" placeholder="如 京ICP备xxxxxx号" /></el-form-item>
+              </el-form>
+            </el-tab-pane>
 
-.placeholder-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 180px;
-  overflow: auto;
-}
-.placeholder-list .el-button { margin: 0; }
-.placeholder-key {
-  margin-left: 4px;
-  opacity: .65;
-  font-size: 10px;
-}
+            <el-tab-pane label="首页外观" name="appearance">
+              <el-form :model="siteForm" label-width="120px" style="max-width: 820px">
+                <el-form-item label="站点图标">
+                  <div class="asset-row">
+                    <el-input v-model="siteForm.icon" placeholder="图片 URL，或点右侧上传" />
+                    <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                               :on-change="(f) => uploadSiteAsset('icon', f)">
+                      <el-button :loading="siteUploading === 'icon'">上传</el-button>
+                    </el-upload>
+                  </div>
+                </el-form-item>
+                <el-form-item v-if="siteForm.icon" label="图标预览">
+                  <el-image :src="siteForm.icon" fit="contain" style="width: 72px; height: 72px; border-radius: 12px"
+                            :preview-src-list="[siteForm.icon]" preview-teleported />
+                </el-form-item>
+                <el-form-item label="首页背景图">
+                  <div class="asset-row">
+                    <el-input v-model="siteForm.background" placeholder="图片 URL，或点右侧上传" />
+                    <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                               :on-change="(f) => uploadSiteAsset('background', f)">
+                      <el-button :loading="siteUploading === 'background'">上传</el-button>
+                    </el-upload>
+                  </div>
+                </el-form-item>
+                <el-form-item v-if="siteForm.background" label="背景预览">
+                  <el-image :src="siteForm.background" fit="cover" style="width: 220px; height: 100px; border-radius: 6px"
+                            :preview-src-list="[siteForm.background]" preview-teleported />
+                </el-form-item>
+                <el-form-item label="横幅背景色">
+                  <el-color-picker v-model="siteForm.heroBgColor" clearable />
+                  <span class="muted small" style="margin-left: 8px">留空使用默认深蓝渐变</span>
+                </el-form-item>
+                <el-form-item label="横幅背景图">
+                  <div class="asset-row">
+                    <el-input v-model="siteForm.heroBgImage" placeholder="图片 URL，或点右侧上传" />
+                    <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                               :on-change="(f) => uploadSiteAsset('heroBgImage', f)">
+                      <el-button :loading="siteUploading === 'heroBgImage'">上传</el-button>
+                    </el-upload>
+                  </div>
+                </el-form-item>
+                <el-form-item label="横幅文字颜色"><el-color-picker v-model="siteForm.heroTextColor" clearable /></el-form-item>
+                <el-form-item label="日志卡片背景色"><el-color-picker v-model="siteForm.bookBgColor" clearable /></el-form-item>
+                <el-form-item label="日志卡片背景图">
+                  <div class="asset-row">
+                    <el-input v-model="siteForm.bookBgImage" placeholder="图片 URL，或点右侧上传" />
+                    <el-upload :auto-upload="false" :show-file-list="false" accept="image/*"
+                               :on-change="(f) => uploadSiteAsset('bookBgImage', f)">
+                      <el-button :loading="siteUploading === 'bookBgImage'">上传</el-button>
+                    </el-upload>
+                  </div>
+                </el-form-item>
+                <el-form-item label="首页指标">
+                  <el-checkbox-group v-model="homeStatKeys">
+                    <el-checkbox value="uptime">稳定运行时间</el-checkbox>
+                    <el-checkbox value="qso">通联记录</el-checkbox>
+                    <el-checkbox value="dxcc">DXCC 实体</el-checkbox>
+                    <el-checkbox value="vucc">VUCC 网格</el-checkbox>
+                    <el-checkbox value="logbooks">公开日志簿</el-checkbox>
+                    <el-checkbox value="users">注册用户</el-checkbox>
+                  </el-checkbox-group>
+                </el-form-item>
+              </el-form>
+            </el-tab-pane>
 
-.update-restart-hint {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1e3a8a;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.update-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid #93c5fd;
-  border-top-color: #1d4ed8;
-  border-radius: 50%;
-  display: inline-block;
-  animation: update-spin .8s linear infinite;
-}
-@keyframes update-spin { to { transform: rotate(360deg); } }
+            <el-tab-pane label="介绍页" name="intro">
+              <el-form :model="siteForm" label-width="120px" style="max-width: 1000px">
+                <el-form-item label="首页介绍（HTML）">
+                  <div class="intro-editor">
+                    <el-input v-model="siteForm.markdown" type="textarea" :rows="14" class="mono"
+                              placeholder="直接写 HTML / CSS / JS" />
+                    <div v-if="siteForm.markdown" class="intro-preview">
+                      <div class="muted hint">预览</div>
+                      <IntroFrame :html="siteForm.markdown" />
+                    </div>
+                  </div>
+                </el-form-item>
+                <el-form-item label="显示选项">
+                  <el-checkbox v-model="siteForm.showPublicLogs">公开日志簿</el-checkbox>
+                  <el-checkbox v-model="siteForm.showStats">统计</el-checkbox>
+                  <el-checkbox v-model="siteForm.showQrz">QRZ</el-checkbox>
+                  <el-checkbox v-model="siteForm.showSpots">Spot</el-checkbox>
+                  <el-checkbox v-model="siteForm.showMarkdown">自定义内容</el-checkbox>
+                </el-form-item>
+                <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/N0CALL" /></el-form-item>
+                <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 N0CALL" /></el-form-item>
+                <el-form-item label="Spot 数据源">
+                  <el-checkbox v-model="spotPota">POTA</el-checkbox>
+                  <el-checkbox v-model="spotPsk">PSK Reporter</el-checkbox>
+                  <el-button size="small" :loading="spotRefreshing" @click="refreshSpots">立即刷新 Spot</el-button>
+                </el-form-item>
+              </el-form>
+            </el-tab-pane>
 
-.mail-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 44%); gap: 18px; align-items: start; }
-.template-preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #f8fafc; }
-.template-preview-head { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); }
-.template-preview-subject { padding: 10px 14px; font-weight: 600; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
-.template-preview-body { max-height: 720px; overflow: auto; padding: 0; background: #f1f5f9; }
-.template-preview-body :deep(img) { max-width: 100%; }
-@media (max-width: 1200px) { .mail-editor-grid { grid-template-columns: 1fr; } }
-</style>" />
-                <p class="muted hint">
-                  支持完整 HTML、CSS（&lt;style&gt;）与 JavaScript（&lt;script&gt;），不再使用 Markdown。
-                  内容在沙箱 iframe 里渲染，脚本取不到管理端登录态；留空则不显示。
-                </p>
-                <div v-if="siteForm.markdown" class="intro-preview">
-                  <div class="muted hint">预览</div>
-                  <IntroFrame :html="siteForm.markdown" />
-                </div>
-              </div>
-            </el-form-item>
-            <el-form-item label="QRZ 链接"><el-input v-model="siteForm.qrzUrl" placeholder="https://www.qrz.com/db/N0CALL" /></el-form-item>
-            <el-form-item label="Spot 呼号"><el-input v-model="siteForm.spotCallsigns" placeholder="多个用逗号分隔，如 N0CALL" /></el-form-item>
-            <el-form-item label="Spot 数据源">
-              <el-checkbox v-model="spotPota">POTA</el-checkbox>
-              <el-checkbox v-model="spotPsk">PSK Reporter</el-checkbox>
-              <el-button size="small" :loading="spotRefreshing" @click="refreshSpots">立即刷新 Spot</el-button>
-            </el-form-item>
-            <el-form-item label="显示选项">
-              <el-checkbox v-model="siteForm.showPublicLogs">公开日志簿</el-checkbox>
-              <el-checkbox v-model="siteForm.showStats">统计</el-checkbox>
-              <el-checkbox v-model="siteForm.showQrz">QRZ</el-checkbox>
-              <el-checkbox v-model="siteForm.showSpots">Spot</el-checkbox>
-              <el-checkbox v-model="siteForm.showMarkdown">自定义内容</el-checkbox>
-            </el-form-item>
+            <el-tab-pane label="地图底图" name="map">
+              <el-form :model="siteForm" label-width="120px" style="max-width: 760px">
+                <el-form-item label="底图提供方">
+                  <el-select v-model="siteForm.mapProvider" style="width: 280px" @change="onMapProviderChange">
+                    <el-option label="高德街道（免 key）" value="gaode" />
+                    <el-option label="高德卫星（免 key）" value="gaode-satellite" />
+                    <el-option label="腾讯街道（免 key）" value="tencent" />
+                    <el-option label="天地图（需 token）" value="tianditu" />
+                    <el-option label="不启用底图" value="none" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="天地图 Token">
+                  <el-input v-model="siteForm.mapTiandituKey" class="mono" placeholder="未配置，点击配置" readonly
+                            style="width: 320px" />
+                  <el-button style="margin-left: 8px" @click="mapTokenVisible = true">配置 Token</el-button>
+                </el-form-item>
+              </el-form>
+            </el-tab-pane>
+          </el-tabs>
+
+          <el-form label-width="0" style="margin-top: 16px">
             <el-form-item>
               <el-button type="primary" :loading="siteSaving" @click="saveSite">保存站点设置</el-button>
             </el-form-item>
           </el-form>
         </div>
+
+        <el-dialog v-model="mapTokenVisible" title="天地图 Token 配置" width="520px" destroy-on-close>
+          <el-alert type="info" :closable="false" show-icon
+                    title="天地图需要浏览器端 Token；请到天地图控制台申请后填入。" style="margin-bottom: 12px" />
+          <el-input v-model="siteForm.mapTiandituKey" class="mono" placeholder="天地图 tk" />
+          <template #footer>
+            <el-button @click="mapTokenVisible = false">取消</el-button>
+            <el-button type="primary" :loading="siteSaving" @click="saveMapToken">保存并关闭</el-button>
+          </template>
+        </el-dialog>
       </el-tab-pane>
+
       <el-tab-pane label="数据更新" name="refdata">
         <div class="panel panel-pad">
           <h3 class="section-title">DXCC 实体</h3>
@@ -365,6 +320,53 @@
                            layout="total, prev, pager, next" @current-change="loadUsers" />
           </div>
         </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="呼号管理" name="callsigns">
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 12px">
+            <el-input v-model="adminCallsignInput" class="mono" placeholder="输入执照呼号，如 N0CALL"
+                      style="width: 240px" @keyup.enter="addAdminCallsign" />
+            <el-button type="primary" :loading="adminCallsignSaving" @click="addAdminCallsign">添加呼号</el-button>
+            <el-button :icon="Refresh" @click="loadAdminCallsigns">刷新</el-button>
+            <span class="muted">呼号绑定/解绑/转移归属仅系统管理员；QSL 地址在「台站与资源 → 呼号」维护。</span>
+          </div>
+          <el-table :data="adminCallsigns" v-loading="adminCallsignLoading" style="width: 100%">
+            <el-table-column prop="callsign" label="呼号" width="150">
+              <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
+            </el-table-column>
+            <el-table-column prop="userId" label="归属用户 ID" width="130" />
+            <el-table-column label="QSL 通信地址" min-width="220" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.qslAddress || '未配置' }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="190" align="right">
+              <template #default="{ row }">
+                <el-button text type="primary" size="small" @click="openAdminTransfer(row)">转移归属</el-button>
+                <el-button text type="danger" size="small" @click="removeAdminCallsign(row)">解绑</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+
+        <el-dialog v-model="adminTransferVisible" title="转移呼号归属" width="460px" destroy-on-close>
+          <el-form label-width="90px">
+            <el-form-item label="呼号"><span class="mono strong">{{ adminTransferTarget?.callsign }}</span></el-form-item>
+            <el-form-item label="目标账号">
+              <el-select v-model="adminTransferUserId" filterable remote clearable reserve-keyword
+                         :remote-method="searchAdminTransferUsers" :loading="adminTransferSearching"
+                         placeholder="输入用户名/昵称搜索" style="width: 100%">
+                <el-option v-for="u in adminTransferCandidates" :key="u.id" :value="u.id"
+                           :label="`${u.nickname || u.username} (${u.username})`" />
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <el-alert type="warning" :closable="false" show-icon
+                    title="转移后呼号、台站归属和日志簿成员会一起迁移，原归属账号保留操作员权限。" />
+          <template #footer>
+            <el-button @click="adminTransferVisible = false">取消</el-button>
+            <el-button type="primary" :loading="adminTransferSaving" @click="doAdminTransfer">确认转移</el-button>
+          </template>
+        </el-dialog>
       </el-tab-pane>
 
       <el-tab-pane label="操作审计" name="audit">
@@ -540,7 +542,9 @@ import { utcToLocal } from '@/utils/format'
 const { t } = useI18n()
 
 const siteTimezones = ['Asia/Shanghai','Asia/Taipei','Asia/Hong_Kong','Asia/Tokyo','Asia/Seoul','UTC','Europe/London','Europe/Berlin','America/New_York','America/Los_Angeles']
-const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', brandSubtitle:'Amateur Radio Logbook', timezone:'Asia/Shanghai', mapProvider:'gaode', background:'', heroBgColor:'', heroBgImage:'', heroTextColor:'', bookBgColor:'', bookBgImage:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
+const siteSubTab = ref('base')
+const mapTokenVisible = ref(false)
+const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', brandSubtitle:'Amateur Radio Logbook', timezone:'Asia/Shanghai', mapProvider:'gaode', mapTiandituKey:'', background:'', heroBgColor:'', heroBgImage:'', heroTextColor:'', bookBgColor:'', bookBgImage:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
 const homeStatKeys = ref(['uptime','qso','dxcc','vucc'])
 const siteSaving = ref(false)
 const siteUploading = ref('')
@@ -583,6 +587,15 @@ async function loadSite() {
   const src = String(siteForm.value.spotSources || 'pota,pskreporter').toLowerCase()
   spotPota.value = src.includes('pota')
   spotPsk.value = src.includes('pskreporter')
+}
+
+function onMapProviderChange(v) {
+  if (v === 'tianditu') mapTokenVisible.value = true
+}
+
+async function saveMapToken() {
+  await saveSite()
+  mapTokenVisible.value = false
 }
 
 async function saveSite() {
@@ -805,6 +818,16 @@ const tab = ref('users')
 const stats = ref({})
 
 const users = ref([])
+const adminCallsigns = ref([])
+const adminCallsignInput = ref('')
+const adminCallsignLoading = ref(false)
+const adminCallsignSaving = ref(false)
+const adminTransferVisible = ref(false)
+const adminTransferSaving = ref(false)
+const adminTransferSearching = ref(false)
+const adminTransferTarget = ref(null)
+const adminTransferUserId = ref(null)
+const adminTransferCandidates = ref([])
 const userKeyword = ref('')
 const userPage = ref(1)
 const userSize = ref(20)
@@ -1093,6 +1116,7 @@ async function loadStats() {
 }
 
 async function loadUsers() {
+  loadAdminCallsigns()
   loadingUsers.value = true
   try {
     const data = await api.get('/admin/users', {

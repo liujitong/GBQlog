@@ -49,11 +49,25 @@ public class SiteSettingsService {
         return m;
     }
 
+    /** 管理端视图：附带不在公开页暴露的配置（如天地图 token）。 */
+    public Map<String, Object> adminView() {
+        Map<String, Object> m = new LinkedHashMap<>(publicView());
+        m.put("mapTiandituKey", get("mapTiandituKey", ""));
+        return m;
+    }
+
+    /** 天地图 token：优先数据库配置，其次环境变量。 */
+    public String tiandituKey(String fallback) {
+        String v = get("mapTiandituKey", null);
+        return v == null || v.isBlank() ? fallback : v;
+    }
+
     @Transactional
     public void save(Map<String, String> body) {
         for (String key : new String[]{"name", "title", "subtitle", "brandSubtitle", "timezone", "mapProvider", "icon", "background",
                 "heroBgColor", "heroBgImage", "heroTextColor", "bookBgColor", "bookBgImage", "markdown",
-                "qrzUrl", "spotCallsigns", "spotSources", "openTime", "filingNo", "homeStats", "autoUpdate"}) {
+                "qrzUrl", "spotCallsigns", "spotSources", "openTime", "filingNo", "homeStats", "autoUpdate",
+                "mapTiandituKey"}) {
             if (body.containsKey(key)) {
                 settings.put(K + key, trim(body.get(key)));
             }

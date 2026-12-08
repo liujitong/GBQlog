@@ -11,6 +11,7 @@ import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.dto.QsoDtos;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
+import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
@@ -43,6 +44,7 @@ public class QsoLinkService {
     private static final Duration SEND_WINDOW = Duration.ofHours(1);
 
     private final QsoMapper qsoMapper;
+    private final CallsignMapper callsignMapper;
     private final QslCardMapper qslCardMapper;
     private final StationMapper stationMapper;
     private final AccessService accessService;
@@ -101,7 +103,7 @@ public class QsoLinkService {
         vars.put("stationCallsign", stationCallsign);
         vars.put("stationName", st == null ? "" : nvl(st.getName()));
         vars.put("stationQth", st == null ? "" : nvl(st.getQth()));
-        vars.put("stationAddress", st == null ? "" : nvl(hasText(st.getAddress()) ? st.getAddress() : st.getQth()));
+        vars.put("stationAddress", callsignAddress(st == null ? null : st.getCallsign()));
         vars.put("stationGrid", st == null ? "" : nvl(st.getGrid()));
         vars.put("stationProvince", st == null ? "" : nvl(st.getState()));
         vars.put("stationCountry", st == null ? "" : nvl(st.getCountry()));
@@ -224,6 +226,16 @@ public class QsoLinkService {
             throw BizException.forbidden("只能操作自己维护的卡片");
         }
         return card;
+    }
+
+    /** 呼号级 QSL 通信地址（台站不再保存通信地址）。 */
+    private String callsignAddress(String stationCallsign) {
+        if (!hasText(stationCallsign)) return "";
+        String base = xyz.mlxkj.gbqlog.util.Callsigns.of(stationCallsign).base();
+        var cs = callsignMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
+                .<xyz.mlxkj.gbqlog.domain.entity.Callsign>lambdaQuery()
+                .eq(xyz.mlxkj.gbqlog.domain.entity.Callsign::getCallsign, base).last("LIMIT 1"));
+        return cs == null ? "" : nvl(cs.getQslAddress());
     }
 
     private static String escapeNote(String s) {

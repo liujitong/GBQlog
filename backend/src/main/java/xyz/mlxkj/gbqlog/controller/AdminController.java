@@ -111,7 +111,7 @@ public class AdminController {
     // ------------------------------------------------------------------
     @GetMapping("/site-settings")
     public ApiResponse<Map<String, Object>> siteSettings() {
-        return ApiResponse.ok(siteSettingsService.publicView());
+        return ApiResponse.ok(siteSettingsService.adminView());
     }
 
     @PutMapping("/site-settings")

@@ -33,7 +33,6 @@ public final class DomainDtos {
             BigDecimal latitude,
             BigDecimal longitude,
             String qth,
-            String address,
             String note,
             /** 省/州：中国填省份，美国填州缩写等；参与 LoTW 签名 */
             String state,
