@@ -1,0 +1,295 @@
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h2 class="page-title">邮件发送电子 QSL</h2>
+        <p class="page-sub">选择 QSO、图片模板并发送电子卡片；发送后自动生成 DIG 寄出卡</p>
+      </div>
+    </div>
+
+    <div v-if="loading" class="loading-mask">
+      <div class="loading-box"><el-icon class="is-loading" :size="24"><Loading /></el-icon>数据加载中…</div>
+    </div>
+
+    <el-tabs v-model="tab">
+      <el-tab-pane label="发送电子 QSL" name="send">
+        <div class="email-grid">
+          <div class="panel panel-pad">
+            <el-form label-width="96px">
+              <el-form-item label="QSO" required>
+                <el-select v-model="form.qsoId" filterable remote :remote-method="searchQso"
+                           :loading="searching" placeholder="输入呼号搜索" style="width: 100%">
+                  <el-option v-for="q in qsoOptions" :key="q.id" :value="q.id"
+                             :label="`${q.callsign} · ${q.band || ''} ${q.mode || ''} · ${q.qsoTimeUtc || ''}`" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="模板">
+                <el-select v-model="form.templateId" style="width: 100%" @change="applyTemplate">
+                  <el-option v-for="t in templates" :key="t.id" :label="t.name" :value="t.id" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="对方邮箱" required>
+                <el-input v-model="form.to" class="mono" placeholder="om@example.com" />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :loading="sending" @click="send">生成并发送电子 QSL</el-button>
+              </el-form-item>
+            </el-form>
+            <p class="muted">发送成功后：QSL 卡片号 DIG 开头、方向寄出、寄卡方式电子、状态直接记为已签收。</p>
+          </div>
+          <div class="panel panel-pad preview-panel">
+            <div class="chart-title">图片预览</div>
+            <canvas ref="sendCanvasEl" class="card-canvas"></canvas>
+            <p v-if="previewHint" class="muted">{{ previewHint }}</p>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="图片模板" name="templates">
+        <div class="email-grid">
+          <div class="panel panel-pad">
+            <el-form label-width="110px">
+              <el-form-item label="模板名称" required>
+                <el-input v-model="tpl.name" />
+              </el-form-item>
+              <el-form-item label="背景图片">
+                <el-input v-model="tpl.backgroundUrl" placeholder="URL 或上传" />
+                <el-upload :auto-upload="false" :show-file-list="false" accept="image/*" :on-change="uploadBg">
+                  <el-button size="small">上传图片</el-button>
+                </el-upload>
+                <el-select v-model="tpl.imageCode" clearable filterable placeholder="或从 QSL 卡面选择"
+                           style="width: 100%; margin-top: 6px" @change="applyImageCode">
+                  <el-option v-for="i in qslImages" :key="i.id" :label="i.code" :value="i.code" />
+                </el-select>
+              </el-form-item>
+              <div class="grid-2">
+                <el-form-item label="X"><el-input-number v-model="cfg.block.x" :min="0" :max="4000" /></el-form-item>
+                <el-form-item label="Y"><el-input-number v-model="cfg.block.y" :min="0" :max="4000" /></el-form-item>
+                <el-form-item label="宽"><el-input-number v-model="cfg.block.w" :min="100" :max="4000" /></el-form-item>
+                <el-form-item label="高"><el-input-number v-model="cfg.block.h" :min="80" :max="4000" /></el-form-item>
+              </div>
+              <div class="grid-2">
+                <el-form-item label="块颜色"><el-color-picker v-model="cfg.block.color" /></el-form-item>
+                <el-form-item label="透明度"><el-slider v-model="cfg.block.opacity" :min="0" :max="1" :step="0.05" /></el-form-item>
+                <el-form-item label="文字颜色"><el-color-picker v-model="cfg.text.color" /></el-form-item>
+                <el-form-item label="字号"><el-input-number v-model="cfg.text.size" :min="10" :max="80" /></el-form-item>
+              </div>
+              <el-form-item label="自定义文字">
+                <el-input v-model="cfg.customText" type="textarea" :rows="2" placeholder="可选，显示在块底部" />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :loading="savingTpl" @click="saveTemplate">保存模板</el-button>
+                <el-button @click="newTemplate">新建模板</el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+          <div class="panel panel-pad preview-panel">
+            <div class="chart-title">模板预览</div>
+            <canvas ref="tplCanvasEl" class="card-canvas"></canvas>
+          </div>
+        </div>
+      </el-tab-pane>
+    </el-tabs>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref, watch, nextTick } from 'vue'
+import { useAppStore } from '@/store/app'
+import api from '@/api'
+import { ElMessage } from 'element-plus'
+import { Loading } from '@element-plus/icons-vue'
+import { utcToLocal } from '@/utils/format'
+
+const app = useAppStore()
+const loading = ref(true)
+const tab = ref('send')
+const sendCanvasEl = ref(null)
+const tplCanvasEl = ref(null)
+const previewHint = ref('')
+const qsoOptions = ref([])
+const templates = ref([])
+const qslImages = ref([])
+const sending = ref(false)
+const savingTpl = ref(false)
+const searching = ref(false)
+const form = reactive({ qsoId: null, templateId: null, to: '' })
+const tpl = reactive({ id: null, name: '', backgroundUrl: '', imageCode: '', configJson: '' })
+const cfg = reactive({
+  block: { x: 80, y: 80, w: 1100, h: 320, color: '#000000', opacity: 0.45 },
+  text: { color: '#ffffff', size: 30 },
+  customText: ''
+})
+
+onMounted(async () => {
+  if (!app.logbooks.length) await app.loadLogbooks()
+  await Promise.all([loadTemplates(), loadImages(), searchQso('')])
+  loading.value = false
+  nextTick(() => draw(sendCanvasEl.value)); nextTick(() => draw(tplCanvasEl.value))
+})
+
+watch(() => [form.qsoId, tpl.backgroundUrl, cfg.block.x, cfg.block.y, cfg.block.w, cfg.block.h,
+  cfg.block.color, cfg.block.opacity, cfg.text.color, cfg.text.size, cfg.customText],
+  () => nextTick(() => { draw(sendCanvasEl.value); draw(tplCanvasEl.value) }), { deep: true })
+
+async function loadTemplates() {
+  templates.value = await api.get('/qsl-email/templates') || []
+  if (!templates.value.length) {
+    await newTemplate()
+    await saveTemplate()
+    templates.value = await api.get('/qsl-email/templates') || []
+  }
+  if (!form.templateId && templates.value.length) {
+    form.templateId = templates.value[0].id
+    applyTemplate()
+  }
+}
+
+async function newTemplate() {
+  Object.assign(tpl, { id: null, name: '默认电子 QSL', backgroundUrl: '', imageCode: '', configJson: '' })
+}
+
+function applyTemplate() {
+  const t = templates.value.find((x) => x.id === form.templateId)
+  if (!t) return
+  tpl.id = t.id; tpl.name = t.name; tpl.backgroundUrl = t.backgroundUrl || ''
+  try {
+    const c = JSON.parse(t.configJson || '{}')
+    Object.assign(cfg.block, c.block || {})
+    Object.assign(cfg.text, c.text || {})
+    cfg.customText = c.customText || ''
+  } catch { /* ignore */ }
+  nextTick(() => draw(sendCanvasEl.value)); nextTick(() => draw(tplCanvasEl.value))
+}
+
+async function saveTemplate() {
+  if (!tpl.name.trim()) { ElMessage.warning('请填写模板名称'); return }
+  savingTpl.value = true
+  try {
+    const body = { name: tpl.name, backgroundUrl: tpl.backgroundUrl, configJson: JSON.stringify(cfg) }
+    const r = tpl.id
+      ? await api.put(`/qsl-email/templates/${tpl.id}`, body)
+      : await api.post('/qsl-email/templates', body)
+    tpl.id = r.id
+    ElMessage.success('模板已保存')
+    await loadTemplates()
+  } finally { savingTpl.value = false }
+}
+
+async function uploadBg(file) {
+  const raw = file?.raw || file
+  if (!raw) return
+  const fd = new FormData()
+  fd.append('file', raw)
+  const url = await api.post('/qsl-email/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  tpl.backgroundUrl = typeof url === 'string' ? url : url?.url || ''
+  nextTick(() => draw(sendCanvasEl.value)); nextTick(() => draw(tplCanvasEl.value))
+}
+
+function applyImageCode(code) {
+  const img = qslImages.value.find((i) => i.code === code)
+  if (img?.imageUrl) tpl.backgroundUrl = img.imageUrl
+  nextTick(() => draw(sendCanvasEl.value)); nextTick(() => draw(tplCanvasEl.value))
+}
+
+async function loadImages() {
+  qslImages.value = await api.get('/qsl-images').catch(() => []) || []
+}
+
+async function searchQso(keyword) {
+  if (!app.currentLogbook) return
+  searching.value = true
+  try {
+    const data = await api.get(`/logbooks/${app.currentLogbook.id}/qso`, {
+      params: { callsign: keyword || undefined, size: 30, page: 1 }
+    })
+    qsoOptions.value = data.records || []
+    if (!form.qsoId && qsoOptions.value.length) form.qsoId = qsoOptions.value[0].id
+  } finally { searching.value = false }
+}
+
+function currentQso() {
+  return qsoOptions.value.find((q) => q.id === form.qsoId) || {}
+}
+
+async function draw(canvas) {
+  if (!canvas) return
+  const q = currentQso()
+  const W = 1400, H = 900
+  canvas.width = W; canvas.height = H
+  const ctx = canvas.getContext('2d')
+  ctx.clearRect(0, 0, W, H)
+  ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, 0, W, H)
+  if (tpl.backgroundUrl) {
+    try {
+      const img = await loadImage(tpl.backgroundUrl)
+      const scale = Math.max(W / img.width, H / img.height)
+      const w = img.width * scale, h = img.height * scale
+      ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h)
+    } catch {
+      previewHint.value = '背景图片无法加载（跨域或地址失效），发送时可能不包含背景'
+    }
+  }
+  const b = cfg.block
+  ctx.save()
+  ctx.globalAlpha = Number(b.opacity ?? 0.45)
+  ctx.fillStyle = b.color || '#000000'
+  roundRect(ctx, b.x, b.y, b.w, b.h, 18); ctx.fill()
+  ctx.restore()
+  ctx.fillStyle = cfg.text.color || '#fff'
+  ctx.font = `${cfg.text.size || 30}px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif`
+  const lines = [
+    `${q.callsign || '呼号'}  ·  ${q.band || '—'} ${q.mode || ''}`,
+    `时间 ${utcToLocal(q.qsoTimeUtc)}  ·  RST ${q.rstSent || '—'} / ${q.rstRecv || '—'}`,
+    `QTH ${q.qth || q.grid || '—'}`,
+    cfg.customText || ''
+  ].filter(Boolean)
+  lines.forEach((line, i) => ctx.fillText(line, b.x + 28, b.y + 50 + i * ((cfg.text.size || 30) * 1.55)))
+  previewHint.value = ''
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = reject
+    img.src = src
+  })
+}
+
+async function send() {
+  if (!form.qsoId || !form.to.trim()) { ElMessage.warning('请选择 QSO 并填写邮箱'); return }
+  if (!cfg.block) { ElMessage.warning('请先配置图片模板'); return }
+  const imageBase64 = sendCanvasEl.value.toDataURL('image/png')
+  sending.value = true
+  try {
+    const r = await api.post('/qsl-email/send', {
+      qsoId: String(form.qsoId),
+      to: form.to.trim(),
+      templateId: form.templateId ? String(form.templateId) : '',
+      imageBase64
+    })
+    ElMessage.success(`电子 QSL 已发送：${r.qslNo}`)
+    form.to = ''
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '发送失败')
+  } finally { sending.value = false }
+}
+</script>
+
+<style scoped>
+.email-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.preview-panel { display: flex; flex-direction: column; gap: 10px; }
+.card-canvas { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #f8fafc; }
+.loading-mask { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(241,245,249,.62); backdrop-filter: blur(3px); }
+.loading-box { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }
+@media (max-width: 1100px) { .email-grid { grid-template-columns: 1fr; } }
+</style>

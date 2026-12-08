@@ -291,6 +291,11 @@ public class AdminController {
     }
 
     /** 保存一个邮件模板。 */
+    @GetMapping("/mail-templates/{type}/preview")
+    public ApiResponse<Map<String, Object>> previewMailTemplate(@PathVariable String type) {
+        return ApiResponse.ok(mailTemplateService.preview(type));
+    }
+
     @PutMapping("/mail-templates/{type}")
     public ApiResponse<Void> saveMailTemplate(@PathVariable String type,
                                               @RequestBody Map<String, String> body) {

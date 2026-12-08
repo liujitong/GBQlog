@@ -135,6 +135,36 @@ public class MailService {
         }
     }
 
+    /** 发送带内嵌图片的 HTML 邮件（电子 QSL 卡片图）。 */
+    public void sendHtmlWithInlineImage(String to, String subject, String html,
+                                        byte[] image, String contentId) {
+        SmtpConfig c = resolve().orElseThrow(() -> new BizException(503,
+                "邮件服务尚未配置：请在「系统管理 → SMTP 邮件」填写，或在部署环境变量里设置 "
+                        + ENV_HOST + " / " + ENV_USERNAME + " / " + ENV_PASSWORD));
+        try {
+            JavaMailSenderImpl sender = buildSender(c);
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            if (hasText(c.from())) {
+                helper.setFrom(c.from());
+            }
+            helper.setTo(to);
+            helper.setSubject(subject == null ? "" : subject.replaceAll("[\r\n]+", " "));
+            helper.setText(html == null ? "" : html, true);
+            if (image != null && image.length > 0) {
+                helper.addInline(contentId, new org.springframework.core.io.ByteArrayResource(image),
+                        "image/png");
+            }
+            sender.send(message);
+            log.info("电子 QSL 邮件已发送 -> {}（{}）", to, subject);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("电子 QSL 邮件发送失败 -> {}（{}:{}）", to, c.host(), c.port(), e);
+            throw new BizException(500, "邮件发送失败：" + rootMessage(e));
+        }
+    }
+
     /** 管理界面「发送测试邮件」。 */
     public void testSend(String to, AuthUser user) {
         sendText(to, "[GBQlog] SMTP 测试邮件",

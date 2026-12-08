@@ -194,6 +194,14 @@
   animation: update-spin .8s linear infinite;
 }
 @keyframes update-spin { to { transform: rotate(360deg); } }
+
+.mail-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 44%); gap: 18px; align-items: start; }
+.template-preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #f8fafc; }
+.template-preview-head { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); }
+.template-preview-subject { padding: 10px 14px; font-weight: 600; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
+.template-preview-body { max-height: 720px; overflow: auto; padding: 0; background: #f1f5f9; }
+.template-preview-body :deep(img) { max-width: 100%; }
+@media (max-width: 1200px) { .mail-editor-grid { grid-template-columns: 1fr; } }
 </style>" />
                 <p class="muted hint">
                   支持完整 HTML、CSS（&lt;style&gt;）与 JavaScript（&lt;script&gt;），不再使用 Markdown。
@@ -475,7 +483,12 @@
             <code v-pre>{{key}}</code>，点击下面的按钮插入到光标处；未识别的占位符发送时会被清空。
           </p>
 
+          <div class="mail-editor-grid">
           <el-form label-width="110px" style="max-width: 920px">
+            <el-form-item label="预览">
+              <el-button :loading="templatePreviewing" @click="loadTemplatePreview">用系统随机 QSO 预览</el-button>
+              <span class="muted small" style="margin-left: 8px">右侧显示渲染结果</span>
+            </el-form-item>
             <el-form-item label="模板">
               <el-select v-model="templateType" style="width: 280px" @change="applyTemplate">
                 <el-option v-for="t in mailTemplates" :key="t.type" :label="t.label" :value="t.type" />
@@ -503,6 +516,15 @@
               <span class="muted small" style="margin-left: 10px">保存后立即生效，无需重启。</span>
             </el-form-item>
           </el-form>
+          <div class="template-preview">
+            <div class="template-preview-head">
+              <b>邮件预览</b>
+              <span class="muted" v-if="templatePreview.qsoCallsign">随机 QSO：{{ templatePreview.qsoCallsign }}</span>
+            </div>
+            <div class="template-preview-subject">{{ templatePreview.subject || '主题预览' }}</div>
+            <div class="template-preview-body" v-html="templatePreview.body || '<p class=\'muted\'>点击“预览”查看渲染结果</p>'"></div>
+          </div>
+          </div>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -916,6 +938,8 @@ const templateType = ref('confirm')
 const templateForm = ref({ subject: '', body: '' })
 const templateSaving = ref(false)
 const templateBodyRef = ref(null)
+const templatePreviewing = ref(false)
+const templatePreview = ref({})
 
 async function loadMailTemplates() {
   try {
@@ -1285,4 +1309,12 @@ function searchAudit() {
   animation: update-spin .8s linear infinite;
 }
 @keyframes update-spin { to { transform: rotate(360deg); } }
+
+.mail-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 44%); gap: 18px; align-items: start; }
+.template-preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #f8fafc; }
+.template-preview-head { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); }
+.template-preview-subject { padding: 10px 14px; font-weight: 600; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
+.template-preview-body { max-height: 720px; overflow: auto; padding: 0; background: #f1f5f9; }
+.template-preview-body :deep(img) { max-width: 100%; }
+@media (max-width: 1200px) { .mail-editor-grid { grid-template-columns: 1fr; } }
 </style>

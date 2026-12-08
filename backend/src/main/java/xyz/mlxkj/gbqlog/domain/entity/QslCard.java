@@ -35,6 +35,9 @@ public class QslCard {
     private String signedBy;
     private String note;
     private String legacyQslNo;
+    private String emailTo;
+    private LocalDateTime emailSentAt;
+    private Boolean emailBounced;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT_UPDATE)

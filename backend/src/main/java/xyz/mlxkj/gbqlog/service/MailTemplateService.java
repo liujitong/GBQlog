@@ -3,6 +3,10 @@ package xyz.mlxkj.gbqlog.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import xyz.mlxkj.gbqlog.domain.entity.Qso;
+import xyz.mlxkj.gbqlog.domain.entity.Station;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.StationMapper;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -111,6 +115,22 @@ public class MailTemplateService {
                         + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
                         + "</div></div></div>"));
 
+        DEFAULTS.put("eqsl", new Definition("eqsl", "电子 QSL 邮件",
+                "[{{siteName}}] 电子 QSL - {{stationCallsign}} ⇄ {{qsoCallsign}}",
+                "<div style=\"background:#f1f5f9;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif\">"
+                        + "<div style=\"max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;color:#334155\">"
+                        + "<p style=\"margin:0 0 12px\">你好 / Hello OM,</p>"
+                        + "<p style=\"margin:0 0 12px\">感谢与 <b>{{stationCallsign}}</b> 通联，附上本次通联的电子 QSL 卡片：</p>"
+                        + "<img src=\"cid:qslcard\" alt=\"QSL\" style=\"max-width:100%;border-radius:10px;border:1px solid #e2e8f0\" />"
+                        + "<div style=\"margin-top:14px;line-height:1.9;font-size:14px\">"
+                        + "<b>{{qsoCallsign}}</b> · {{qsoDate}} {{qsoTimeUtc}}<br>"
+                        + "波段 / 模式：{{qsoBand}} / {{qsoMode}}<br>RST：{{qsoRstSent}} / {{qsoRstRecv}}"
+                        + "</div>"
+                        + "<p style=\"margin:14px 0 0\"><a href=\"{{confirmUrl}}\" style=\"display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px\">确认这次通联</a></p>"
+                        + "{{customNote}}"
+                        + "<p style=\"margin:20px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
+                        + "</div></div>"));
+
         DEFAULTS.put("test", new Definition("test", "SMTP 测试邮件",
                 "[{{siteName}}] SMTP 测试邮件",
                 "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;padding:24px;color:#334155\">"
@@ -147,6 +167,7 @@ public class MailTemplateService {
             ph("qsoNote", "这条 QSO 的备注"),
             ph("confirmUrl", "通联确认链接"),
             ph("signUrl", "卡片签收链接"),
+            ph("qslCardNo", "电子 QSL 卡片号"),
             ph("customNote", "发送时附加备注"),
             ph("emailCode", "邮箱验证码"),
             ph("validMinutes", "验证码有效期（分钟）"),
@@ -155,6 +176,8 @@ public class MailTemplateService {
     private final AppSettingService settings;
     private final MailService mailService;
     private final SiteSettingsService siteSettings;
+    private final QsoMapper qsoMapper;
+    private final StationMapper stationMapper;
 
     public List<Map<String, Object>> list() {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -198,6 +221,44 @@ public class MailTemplateService {
         String subject = replace(value(type, "subject", d.subject()), all, false);
         String body = replace(value(type, "body", d.body()), all, true);
         return new Rendered(type, subject, body);
+    }
+
+    /** 预览：用系统里最近一条 QSO 随机填充字段，返回渲染后的主题/正文。 */
+    public Map<String, Object> preview(String type) {
+        Qso q = null;
+        try {
+            var list = qsoMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers.<Qso>lambdaQuery()
+                    .eq(Qso::getDeleted, false).orderByDesc(Qso::getId).last("LIMIT 50"));
+            if (!list.isEmpty()) {
+                q = list.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(list.size()));
+            }
+        } catch (Exception ignore) {
+            // 数据库暂不可用时仍用占位数据预览
+        }
+        Map<String, String> vars = new LinkedHashMap<>();
+        if (q != null) {
+            Station st = q.getStationId() == null ? null : stationMapper.selectById(q.getStationId());
+            vars.put("stationCallsign", st == null ? q.getStationCallsign() : st.getCallsign());
+            vars.put("stationName", st == null ? "" : st.getName());
+            vars.put("stationQth", st == null ? "" : st.getQth());
+            vars.put("stationGrid", st == null ? "" : st.getGrid());
+            vars.put("qsoCallsign", q.getCallsign());
+            vars.put("qsoDate", q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString());
+            vars.put("qsoTimeUtc", q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toString().replace('T', ' ') + " UTC");
+            vars.put("qsoBand", q.getBand());
+            vars.put("qsoMode", q.getMode());
+            vars.put("qsoRstSent", q.getRstSent());
+            vars.put("qsoRstRecv", q.getRstRecv());
+            vars.put("qsoNote", q.getRemark());
+            vars.put("qslCardNo", "DIG-PREVIEW");
+            vars.put("confirmUrl", "https://example.com/public/qso/preview");
+        }
+        Rendered r = render(type, vars);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("subject", r.subject());
+        out.put("body", r.body());
+        out.put("qsoCallsign", vars.getOrDefault("qsoCallsign", "BG2GBQ"));
+        return out;
     }
 
     /** 管理界面测试邮件，使用可配置的 test 模板。 */
