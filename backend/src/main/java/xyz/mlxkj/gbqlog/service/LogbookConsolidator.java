@@ -240,7 +240,7 @@ public class LogbookConsolidator {
             LogbookOperator row = new LogbookOperator();
             row.setLogbookId(logbookId);
             row.setUserId(userId);
-            row.setRole("OWNER");
+            row.setRole("SUPER_ADMIN");
             row.setCreatedAt(Times.now());
             operatorMapper.insert(row);
         }

@@ -96,7 +96,7 @@ class OrphanLogbookAdminTest {
                 "SELECT qso_count FROM logbook WHERE id = ?", Integer.class, orphanBook),
                 "绑定顺带把 qso_count 重算成实际行数");
         assertEquals(1, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM logbook_operator WHERE logbook_id = ? AND user_id = ? AND role = 'OWNER'",
+                "SELECT COUNT(*) FROM logbook_operator WHERE logbook_id = ? AND user_id = ? AND role = 'SUPER_ADMIN'",
                 Integer.class, orphanBook, user.id()));
 
         // ---- 普通用户用本人令牌读得到、导得出 ----
@@ -150,8 +150,12 @@ class OrphanLogbookAdminTest {
         body.put("encrypted", false);
         JsonNode res = call(HttpMethod.POST, "/api/auth/register", body, null);
         assertEquals(200, res.path("code").asInt(), res.toString());
-        return new Account(res.path("data").path("user").path("id").asLong(),
-                res.path("data").path("accessToken").asText());
+        long id = res.path("data").path("user").path("id").asLong();
+        // 新注册账号默认访客；测试模拟管理员审批为操作员
+        jdbc.update("UPDATE app_user SET role = 'OPERATOR' WHERE id = ?", id);
+        JsonNode login = call(HttpMethod.POST, "/api/auth/login", body, null);
+        assertEquals(200, login.path("code").asInt(), login.toString());
+        return new Account(id, login.path("data").path("accessToken").asText());
     }
 
     private long createStation(String token, String callsign) throws Exception {

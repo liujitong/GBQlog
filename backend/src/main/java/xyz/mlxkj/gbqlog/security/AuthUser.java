@@ -20,6 +20,16 @@ public record AuthUser(Long id, String username, String role, String scopes) {
         return "SYSTEM_ADMIN".equals(role);
     }
 
+    /** 已审批的操作员（全局账号类型）。 */
+    public boolean isOperator() {
+        return "OPERATOR".equals(role);
+    }
+
+    /** 访客/待审批账号：只能看公开信息，或被授予 VIEWER 的日志簿。 */
+    public boolean isVisitor() {
+        return "VISITOR".equals(role);
+    }
+
     /** true 表示这个主体来自 API 令牌，需要按 {@link #scopes} 收窄权限。 */
     public boolean isApiToken() {
         return scopes != null;

@@ -93,8 +93,8 @@ public class AdminService {
         }
         if (role != null && !role.isBlank()) {
             String r = role.toUpperCase(Locale.ROOT);
-            if (!List.of("SYSTEM_ADMIN", "USER").contains(r)) {
-                throw new BizException(400, "角色仅支持 SYSTEM_ADMIN/USER");
+            if (!List.of("SYSTEM_ADMIN", "OPERATOR", "VISITOR").contains(r)) {
+                throw new BizException(400, "角色仅支持 SYSTEM_ADMIN/OPERATOR/VISITOR");
             }
             user.setRole(r);
         }

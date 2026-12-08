@@ -97,7 +97,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (header == null || !header.startsWith("Bearer ")) {
             return null;
         }
-        return jwtService.parseAccessUser(header.substring(7).trim());
+        AuthUser parsed = jwtService.parseAccessUser(header.substring(7).trim());
+        if (parsed == null) {
+            return null;
+        }
+        // 角色/状态以数据库为准：管理员刚降权、禁用或审批通过的账号，
+        // 旧 JWT 不能继续带着旧权限使用。
+        AppUser current = appUserMapper.selectById(parsed.id());
+        if (current == null || !"ACTIVE".equals(current.getStatus())) {
+            return null;
+        }
+        return new AuthUser(current.getId(), current.getUsername(), current.getRole());
     }
 
     private AuthUser resolveFromApiToken(HttpServletRequest request) {

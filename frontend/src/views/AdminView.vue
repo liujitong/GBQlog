@@ -322,8 +322,9 @@
               <template #default="{ row }">
                 <el-select :model-value="row.role" size="small" style="width: 128px"
                            @change="(v) => changeUser(row, { role: v })">
-                  <el-option label="系统管理员" value="SYSTEM_ADMIN" />
-                  <el-option label="普通用户" value="USER" />
+                  <el-option label="管理员" value="SYSTEM_ADMIN" />
+                  <el-option label="操作员" value="OPERATOR" />
+                  <el-option label="访客" value="VISITOR" />
                 </el-select>
               </template>
             </el-table-column>

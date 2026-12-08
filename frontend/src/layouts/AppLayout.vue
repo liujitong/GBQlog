@@ -47,7 +47,7 @@
             <el-icon><Link /></el-icon>
             <span>第三方数据管理</span>
           </template>
-          <el-menu-item index="/lotw">LoTW 同步</el-menu-item>
+          <el-menu-item v-if="auth.isAdmin || app.canManage" index="/lotw">LoTW 同步</el-menu-item>
           <el-menu-item index="/wavelog-compat">Wavelog 兼容</el-menu-item>
           <el-menu-item index="/qrz" disabled>QRZ（即将支持）</el-menu-item>
         </el-sub-menu>
@@ -110,7 +110,7 @@
               <div class="avatar">{{ initials }}</div>
               <div class="user-meta">
                 <strong>{{ auth.user?.nickname || auth.user?.username }}</strong>
-                <span>{{ auth.isAdmin ? '系统管理员' : '操作员' }}</span>
+                <span>{{ auth.roleLabel }}</span>
               </div>
               <el-icon><ArrowDown /></el-icon>
             </div>
@@ -125,6 +125,13 @@
       </header>
 
       <main class="content">
+        <el-alert
+          v-if="auth.isVisitor && !app.loading && !app.logbooks.length"
+          type="warning" :closable="false" show-icon
+          title="账号等待管理员审批"
+          description="公开查询、签收、确认仍可使用；管理员审批并授权日志簿后即可进入后台。"
+          style="margin-bottom: 16px"
+        />
         <router-view v-slot="{ Component }">
           <transition name="fade" mode="out-in">
             <component :is="Component" />
@@ -172,7 +179,7 @@ const initials = computed(() => {
 
 onMounted(async () => {
   try {
-    await Promise.all([app.loadMeta(), app.loadLogbooks()])
+    await Promise.all([app.loadMeta(), app.loadLogbooks(), auth.fetchMe().catch(() => null)])
     siteBrand.value = { ...siteBrand.value, ...(await api.get('/meta/site').catch(() => ({}))) }
     applySiteFavicon(siteBrand.value.icon)
   } catch (e) {

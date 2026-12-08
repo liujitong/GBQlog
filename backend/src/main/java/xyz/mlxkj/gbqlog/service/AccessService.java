@@ -17,9 +17,12 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class AccessService {
 
-    public static final String OWNER = "OWNER";
+    public static final String SUPER_ADMIN = "SUPER_ADMIN";
     public static final String OPERATOR = "OPERATOR";
     public static final String VIEWER = "VIEWER";
+
+    /** 兼容旧库/旧调用点：OWNER 已改名为 SUPER_ADMIN。 */
+    public static final String OWNER = SUPER_ADMIN;
 
     private final LogbookOperatorMapper operatorMapper;
 
@@ -28,12 +31,20 @@ public class AccessService {
             return null;
         }
         if (user.isAdmin()) {
-            return OWNER;
+            return SUPER_ADMIN;
         }
         LogbookOperator row = operatorMapper.selectOne(Wrappers.<LogbookOperator>lambdaQuery()
                 .eq(LogbookOperator::getLogbookId, logbookId)
                 .eq(LogbookOperator::getUserId, user.id()));
-        return row == null ? null : row.getRole();
+        if (row == null) {
+            return null;
+        }
+        String memberRole = "OWNER".equals(row.getRole()) ? SUPER_ADMIN : row.getRole();
+        // 账号类型是访客时，只承认只读成员关系；防止“降为访客但残留操作员成员行”继续写数据
+        if (user.isVisitor()) {
+            return VIEWER.equals(memberRole) ? VIEWER : null;
+        }
+        return memberRole;
     }
 
     public boolean canRead(Long logbookId, AuthUser user) {
@@ -41,12 +52,21 @@ public class AccessService {
     }
 
     public boolean canWrite(Long logbookId, AuthUser user) {
+        if (user == null || user.isVisitor()) {
+            return false;
+        }
         String role = role(logbookId, user);
-        return OWNER.equals(role) || OPERATOR.equals(role);
+        return SUPER_ADMIN.equals(role) || OPERATOR.equals(role);
     }
 
+    /** 只有日志簿超级管理员（或全局管理员）能管理成员、台站、LoTW 等。 */
     public boolean canManage(Long logbookId, AuthUser user) {
-        return OWNER.equals(role(logbookId, user));
+        return SUPER_ADMIN.equals(role(logbookId, user));
+    }
+
+    /** 能否看到全量数据；操作员只看自己的 QSO/卡片/统计。 */
+    public boolean canSeeAll(Long logbookId, AuthUser user) {
+        return canManage(logbookId, user);
     }
 
     public void requireRead(Long logbookId, AuthUser user) {
@@ -63,7 +83,29 @@ public class AccessService {
 
     public void requireManage(Long logbookId, AuthUser user) {
         if (!canManage(logbookId, user)) {
-            throw BizException.forbidden("仅日志簿所有者可执行该操作");
+            throw BizException.forbidden("仅日志簿超级管理员可执行该操作");
+        }
+    }
+
+    /** LoTW 证书/签名是呼号级操作：只有全局管理员或任意日志簿超级管理员可用。 */
+    public void requireLotwManager(AuthUser user) {
+        if (user == null) {
+            throw BizException.forbidden("无权操作 LoTW");
+        }
+        if (user.isAdmin()) {
+            return;
+        }
+        long n = operatorMapper.selectCount(Wrappers.<LogbookOperator>lambdaQuery()
+                .eq(LogbookOperator::getUserId, user.id())
+                .eq(LogbookOperator::getRole, SUPER_ADMIN));
+        if (n == 0) {
+            throw BizException.forbidden("仅日志簿超级管理员可操作 LoTW");
+        }
+    }
+
+    public void requireOperator(AuthUser user) {
+        if (user == null || !(user.isAdmin() || user.isOperator())) {
+            throw BizException.forbidden("操作员权限不足");
         }
     }
 

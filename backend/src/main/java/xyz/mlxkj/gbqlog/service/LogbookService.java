@@ -21,6 +21,7 @@ import xyz.mlxkj.gbqlog.mapper.LogbookOperatorMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
+import xyz.mlxkj.gbqlog.util.Times;
 import xyz.mlxkj.gbqlog.util.Texts;
 
 
@@ -65,7 +66,8 @@ public class LogbookService {
         List<Logbook> logbooks = user.isAdmin()
                 ? logbookMapper.selectList(Wrappers.<Logbook>lambdaQuery().orderByAsc(Logbook::getId))
                 : logbookMapper.selectList(Wrappers.<Logbook>lambdaQuery()
-                        .inSql(Logbook::getId, "SELECT logbook_id FROM logbook_operator WHERE user_id = " + user.id())
+                        .inSql(Logbook::getId, "SELECT logbook_id FROM logbook_operator WHERE user_id = " + user.id()
+                                + (user.isVisitor() ? " AND role = 'VIEWER'" : ""))
                         .orderByAsc(Logbook::getId));
         if (logbooks.isEmpty()) {
             return List.of();
@@ -91,7 +93,11 @@ public class LogbookService {
             m.put("stationId", lb.getStationId());
             m.put("stationCallsign", st == null ? null : st.getCallsign());
             m.put("stationCount", stationCounts.getOrDefault(lb.getCallsign(), 0L));
-            m.put("qsoCount", lb.getQsoCount());
+            m.put("qsoCount", accessService.canManage(lb.getId(), user)
+                    ? lb.getQsoCount()
+                    : qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                            .eq(Qso::getLogbookId, lb.getId())
+                            .eq(Qso::getOperatorUserId, user.id())));
             // 公开链接必须由后端按 gbqlog.public-base-url 拼好：前端不再用 location.origin 兜底
             m.put("publicUrl", publicUrl(lb));
             // 成员数：管理端据此一眼看出「有数据的孤儿簿」（0 个成员 = 谁都看不见）
@@ -173,16 +179,23 @@ public class LogbookService {
                 : List.of();
         m.put("stations", stationList);
         m.put("stationCount", stationList.size());
-        m.put("qsoCount", lb.getQsoCount());
+        m.put("qsoCount", accessService.canManage(id, user)
+                ? lb.getQsoCount()
+                : qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                        .eq(Qso::getLogbookId, id)
+                        .eq(Qso::getOperatorUserId, user.id())));
         m.put("creator", creator == null ? null : creator.getNickname());
         m.put("role", accessService.role(id, user));
-        m.put("members", members(id, user));
+        m.put("members", accessService.canManage(id, user) ? members(id, user) : List.of());
         m.put("createdAt", lb.getCreatedAt());
         return m;
     }
 
     @Transactional
     public Logbook create(DomainDtos.LogbookRequest req, AuthUser user) {
+        if (!user.isAdmin()) {
+            throw BizException.forbidden("只有全局管理员可以新建呼号日志簿");
+        }
         // 日志簿是「执照呼号」的管理单位：一个呼号一本。
         // 建簿时必须能确定呼号——优先用请求里的台站，否则用账号下第一个台站。
         Station station;
@@ -226,7 +239,7 @@ public class LogbookService {
         LogbookOperator owner = new LogbookOperator();
         owner.setLogbookId(lb.getId());
         owner.setUserId(user.id());
-        owner.setRole(AccessService.OWNER);
+        owner.setRole(AccessService.SUPER_ADMIN);
         operatorMapper.insert(owner);
 
         auditService.log("LOGBOOK_CREATE", "logbook", lb.getId(), lb.getName());
@@ -349,7 +362,7 @@ public class LogbookService {
      * 当前账号可写的全部日志簿（系统管理员=全部）。
      *
      * <p>LoTW 上传是账号级操作：一次覆盖这个人所有能写的簿，不再要求先选一本。
-     * VIEWER 只读，不在范围内——不能让只读成员借别人的证书上传。</p>
+     * 操作员/VIEWER 不在范围内——不能让非超级管理员借证书上传整本日志。</p>
      */
     public List<Long> writableLogbookIds(AuthUser user) {
         if (user == null) {
@@ -362,7 +375,7 @@ public class LogbookService {
         List<LogbookOperator> rows = operatorMapper.selectList(Wrappers.<LogbookOperator>lambdaQuery()
                 .select(LogbookOperator::getLogbookId, LogbookOperator::getRole)
                 .eq(LogbookOperator::getUserId, user.id())
-                .in(LogbookOperator::getRole, AccessService.OWNER, AccessService.OPERATOR));
+                .in(LogbookOperator::getRole, AccessService.SUPER_ADMIN, AccessService.OPERATOR));
         List<Long> ids = new ArrayList<>();
         for (LogbookOperator row : rows) {
             if (row.getLogbookId() != null && !ids.contains(row.getLogbookId())) {
@@ -377,7 +390,7 @@ public class LogbookService {
      *
      * <p>两件事：① 老数据的日志簿可能没有 {@code callsign}（交付脚本的列清单漏了它），
      * 按台站补回来，否则列表里认不出这本属于哪个呼号；② 成员表为空时按
-     * <b>呼号归属账号</b> 补 OWNER。</p>
+     * <b>呼号归属账号</b> 补 SUPER_ADMIN。</p>
      *
      * <p><b>OWNER 绝不回落到导入者</b>：呼号查不到归属账号时一条成员都不写，
      * 让它留在 {@code /api/admin/logbooks/orphans} 里由管理员绑定。</p>
@@ -414,9 +427,9 @@ public class LogbookService {
         LogbookOperator row = new LogbookOperator();
         row.setLogbookId(lb.getId());
         row.setUserId(owner);
-        row.setRole(AccessService.OWNER);
+        row.setRole(AccessService.SUPER_ADMIN);
         operatorMapper.insert(row);
-        auditService.log("LOGBOOK_OWNER_HEAL", "logbook", lb.getId(), "成员表为空，按呼号归属补 OWNER user=" + owner);
+        auditService.log("LOGBOOK_OWNER_HEAL", "logbook", lb.getId(), "成员表为空，按呼号归属补 SUPER_ADMIN user=" + owner);
         return true;
     }
 
@@ -494,7 +507,7 @@ public class LogbookService {
     }
 
     public List<Map<String, Object>> members(Long logbookId, AuthUser user) {
-        accessService.requireRead(logbookId, user);
+        accessService.requireManage(logbookId, user);
         List<LogbookOperator> rows = operatorMapper.selectList(Wrappers.<LogbookOperator>lambdaQuery()
                 .eq(LogbookOperator::getLogbookId, logbookId));
         if (rows.isEmpty()) {
@@ -524,6 +537,9 @@ public class LogbookService {
             throw BizException.notFound("用户");
         }
         String role = normalizeRole(req.role());
+        if (AccessService.SUPER_ADMIN.equals(role) && !user.isAdmin()) {
+            throw BizException.forbidden("只有全局管理员可以指定日志簿超级管理员");
+        }
         LogbookOperator exists = operatorMapper.selectOne(Wrappers.<LogbookOperator>lambdaQuery()
                 .eq(LogbookOperator::getLogbookId, logbookId)
                 .eq(LogbookOperator::getUserId, req.userId()));
@@ -537,6 +553,9 @@ public class LogbookService {
             row.setRole(role);
             operatorMapper.insert(row);
         }
+        if (AccessService.OPERATOR.equals(role) || AccessService.SUPER_ADMIN.equals(role)) {
+            promoteToOperator(req.userId());
+        }
         auditService.log("MEMBER_ADD", "logbook", logbookId, "user=" + req.userId() + " role=" + role);
     }
 
@@ -549,10 +568,11 @@ public class LogbookService {
         if (row == null) {
             return;
         }
-        if (AccessService.OWNER.equals(row.getRole())) {
-            throw new BizException(400, "不能移除日志簿所有者");
+        if (AccessService.SUPER_ADMIN.equals(row.getRole())) {
+            throw new BizException(400, "不能移除日志簿超级管理员，请先由全局管理员转移归属");
         }
         operatorMapper.deleteById(row.getId());
+        demoteIfNoOperatorRole(userId);
         auditService.log("MEMBER_REMOVE", "logbook", logbookId, "user=" + userId);
     }
 
@@ -616,20 +636,21 @@ public class LogbookService {
             row = new LogbookOperator();
             row.setLogbookId(logbookId);
             row.setUserId(userId);
-            row.setRole(AccessService.OWNER);
+            row.setRole(AccessService.SUPER_ADMIN);
             operatorMapper.insert(row);
         } else {
-            row.setRole(AccessService.OWNER);
+            row.setRole(AccessService.SUPER_ADMIN);
             operatorMapper.updateById(row);
         }
         int actual = resyncQsoCount(logbookId);
+        promoteToOperator(userId);
         auditService.log("LOGBOOK_OWNER_BIND", "logbook", logbookId,
                 (lb.getCallsign() == null ? "" : lb.getCallsign() + " ") + "归属账号 user=" + userId);
 
         Map<String, Object> out = new HashMap<>();
         out.put("logbookId", logbookId);
         out.put("userId", userId);
-        out.put("role", AccessService.OWNER);
+        out.put("role", AccessService.SUPER_ADMIN);
         out.put("qsoCount", actual);
         return out;
     }
@@ -713,10 +734,10 @@ public class LogbookService {
                 target = new LogbookOperator();
                 target.setLogbookId(lb.getId());
                 target.setUserId(newUserId);
-                target.setRole(AccessService.OWNER);
+                target.setRole(AccessService.SUPER_ADMIN);
                 operatorMapper.insert(target);
             } else {
-                target.setRole(AccessService.OWNER);
+                target.setRole(AccessService.SUPER_ADMIN);
                 operatorMapper.updateById(target);
             }
             if (oldUserId == null || oldUserId.equals(newUserId)) {
@@ -725,7 +746,7 @@ public class LogbookService {
             LogbookOperator old = operatorMapper.selectOne(Wrappers.<LogbookOperator>lambdaQuery()
                     .eq(LogbookOperator::getLogbookId, lb.getId())
                     .eq(LogbookOperator::getUserId, oldUserId));
-            if (old != null && AccessService.OWNER.equals(old.getRole())) {
+            if (old != null && AccessService.SUPER_ADMIN.equals(old.getRole())) {
                 old.setRole(AccessService.OPERATOR);
                 operatorMapper.updateById(old);
             }
@@ -759,9 +780,39 @@ public class LogbookService {
 
     private String normalizeRole(String role) {
         String r = role == null ? "" : role.toUpperCase(Locale.ROOT);
-        if (!List.of(AccessService.OWNER, AccessService.OPERATOR, AccessService.VIEWER).contains(r)) {
-            throw new BizException(400, "角色仅支持 OWNER/OPERATOR/VIEWER");
+        if ("OWNER".equals(r)) {
+            r = AccessService.SUPER_ADMIN;
+        }
+        if (!List.of(AccessService.SUPER_ADMIN, AccessService.OPERATOR, AccessService.VIEWER).contains(r)) {
+            throw new BizException(400, "角色仅支持 SUPER_ADMIN/OPERATOR/VIEWER");
         }
         return r;
+    }
+
+    /** 授予操作员/超级管理员成员关系时，账号类型自动升为 OPERATOR。 */
+    private void promoteToOperator(Long userId) {
+        AppUser u = userMapper.selectById(userId);
+        if (u != null && !"SYSTEM_ADMIN".equals(u.getRole()) && !"OPERATOR".equals(u.getRole())) {
+            u.setRole("OPERATOR");
+            u.setUpdatedAt(Times.now());
+            userMapper.updateById(u);
+        }
+    }
+
+    /** 失去最后一条操作员/超级管理员成员关系时，账号降为访客。 */
+    private void demoteIfNoOperatorRole(Long userId) {
+        long left = operatorMapper.selectCount(Wrappers.<LogbookOperator>lambdaQuery()
+                .eq(LogbookOperator::getUserId, userId)
+                .in(LogbookOperator::getRole,
+                        List.of(AccessService.SUPER_ADMIN, AccessService.OPERATOR)));
+        if (left > 0) {
+            return;
+        }
+        AppUser u = userMapper.selectById(userId);
+        if (u != null && !"SYSTEM_ADMIN".equals(u.getRole())) {
+            u.setRole("VISITOR");
+            u.setUpdatedAt(Times.now());
+            userMapper.updateById(u);
+        }
     }
 }

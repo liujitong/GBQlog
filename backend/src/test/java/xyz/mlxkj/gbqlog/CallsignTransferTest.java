@@ -81,8 +81,8 @@ class CallsignTransferTest {
         // ② 台站归属
         assertEquals(b.id(), jdbc.queryForObject(
                 "SELECT owner_user_id FROM station WHERE id = ?", Long.class, stationId));
-        // ③ 成员：新 OWNER、原 OWNER 降 OPERATOR（成员行不删）
-        assertEquals("OWNER", roleOf(logbookId, b.id()));
+        // ③ 成员：新 SUPER_ADMIN、原 SUPER_ADMIN 降 OPERATOR（成员行不删）
+        assertEquals("SUPER_ADMIN", roleOf(logbookId, b.id()));
         assertEquals("OPERATOR", roleOf(logbookId, a.id()));
         // ④ 审计
         assertEquals(1, jdbc.queryForObject(
@@ -152,8 +152,12 @@ class CallsignTransferTest {
         body.put("encrypted", false);
         JsonNode res = call(HttpMethod.POST, "/api/auth/register", body, null);
         assertEquals(200, res.path("code").asInt(), res.toString());
-        return new Account(res.path("data").path("user").path("id").asLong(),
-                res.path("data").path("accessToken").asText());
+        long id = res.path("data").path("user").path("id").asLong();
+        // 新注册账号默认访客；测试模拟管理员审批为操作员
+        jdbc.update("UPDATE app_user SET role = 'OPERATOR' WHERE id = ?", id);
+        JsonNode login = call(HttpMethod.POST, "/api/auth/login", body, null);
+        assertEquals(200, login.path("code").asInt(), login.toString());
+        return new Account(id, login.path("data").path("accessToken").asText());
     }
 
     private long callsignId(String callsign) {
