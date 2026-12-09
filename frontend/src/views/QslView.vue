@@ -119,9 +119,9 @@
                     无需寄
                   </el-button>
                   <!-- 卡寄出后把签收链接发给对方，对方点开即可签收（第二步） -->
-                  <el-button v-if="['SENT'].includes(row.status)" text type="primary" size="small"
+                  <el-button v-if="!['SIGNED', 'IGNORED'].includes(row.status)" text type="primary" size="small"
                              @click="openSendSign(row)">
-                    发签收链接
+                    签收确认链接
                   </el-button>
                 </template>
                 <!-- 来卡：等待 -> 已索卡 -> 已收到（本人签收即完成，没有"签收"这一层） -->
@@ -192,7 +192,7 @@
               <template #default="{ row }">{{ row.qslRcvdDate || '—' }}</template>
             </el-table-column>
             <el-table-column label="收卡方式" width="110">
-              <template #default="{ row }">{{ viaText(row.qslRcvdVia || row.sentVia) || '—' }}</template>
+              <template #default="{ row }">{{ viaText(row.qslRcvdVia) || '—' }}</template>
             </el-table-column>
             <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
             <el-table-column label="操作" width="170" fixed="right">
@@ -453,10 +453,7 @@
                           style="width: 100%" :disabled="!receivedForm.received" />
         </el-form-item>
         <el-form-item label="收卡方式">
-          <template v-if="receivedForm.sentVia">
-            <el-input :model-value="viaText(receivedForm.sentVia)" disabled />
-          </template>
-          <el-select v-else v-model="receivedForm.via" clearable style="width: 100%" :disabled="!receivedForm.received">
+          <el-select v-model="receivedForm.via" clearable style="width: 100%" :disabled="!receivedForm.received">
             <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
           </el-select>
         </el-form-item>
@@ -467,16 +464,20 @@
       </template>
     </el-dialog>
 
-    <!-- 发送签收链接：卡寄出后，把签收页面链接发到对方邮箱（第二步由对方完成） -->
-    <el-dialog v-model="sendSignVisible" title="发送卡片签收链接" width="440px" destroy-on-close>
-      <p class="muted" style="margin-top: 0">
-        对方收到卡片后，在签收页点一下即可完成签收；与「通联确认」是两个独立链接。
+    <!-- 签收确认链接：与通联确认链接同一种窗口，只是生成卡片签收页链接 -->
+    <el-dialog v-model="sendSignVisible" title="签收确认链接" width="500px" destroy-on-close>
+      <div class="sign-link-box">
+        <img v-if="cardSignImage" :src="cardSignImage" alt="卡片签收二维码" class="sign-qr" />
+        <p class="mono sign-url">{{ cardSignUrl }}</p>
+      </div>
+      <p class="muted" style="margin: 0 0 12px">
+        对方打开链接即可确认收到卡片；与「通联确认」是两个独立链接。
       </p>
-      <el-form label-width="92px" @submit.prevent>
+      <el-form label-width="88px" @submit.prevent>
         <el-form-item label="对方呼号">
           <span class="mono">{{ sendSignRow?.contactCallsign || '—' }}</span>
         </el-form-item>
-        <el-form-item label="对方邮箱" required>
+        <el-form-item label="对方邮箱">
           <el-input v-model="sendSignForm.email" class="mono" placeholder="om@example.com"
                     @keyup.enter="doSendSign" />
         </el-form-item>
@@ -486,8 +487,9 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="sendSignVisible = false">取消</el-button>
-        <el-button type="primary" :loading="sendSignLoading" @click="doSendSign">发送</el-button>
+        <el-button @click="copyCardSignLink">复制链接</el-button>
+        <el-button :loading="sendSignLoading" @click="doSendSign">发送到邮箱</el-button>
+        <el-button type="primary" @click="sendSignVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
@@ -502,6 +504,7 @@ import api from '@/api'
 import { useAppStore } from '@/store/app'
 import { useAuthStore } from '@/store/auth'
 import { utcToLocal } from '@/utils/format'
+import QRCode from 'qrcode'
 
 const { t } = useI18n()
 const app = useAppStore()
@@ -535,7 +538,7 @@ const receivedStats = reactive({ total: 0, received: 0, pending: 0 })
 const receivedFilters = reactive({ status: '', keyword: '' })
 const receivedDialogVisible = ref(false)
 const receivedSaving = ref(false)
-const receivedForm = reactive({ id: null, callsign: '', received: false, date: '', via: '', sentVia: '' })
+const receivedForm = reactive({ id: null, callsign: '', received: false, date: '', via: '' })
 const receivedDialogTitle = ref('编辑收卡信息')
 
 const editorVisible = ref(false)
@@ -776,15 +779,14 @@ function openReceived(row, markReceived = false) {
     callsign: row.callsign,
     received: markReceived ? true : !!row.received,
     date: markReceived ? today : (row.qslRcvdDate || ''),
-    via: row.sentVia || row.qslRcvdVia || '',
-    sentVia: row.sentVia || ''
+    via: row.qslRcvdVia || ''
   })
   receivedDialogTitle.value = markReceived ? '标记收到 QSL 卡片' : '编辑收卡信息'
   receivedDialogVisible.value = true
 }
 
 async function saveReceived() {
-  if (receivedForm.received && !receivedForm.via && !receivedForm.sentVia) {
+  if (receivedForm.received && !receivedForm.via) {
     ElMessage.warning('请选择收卡方式')
     return
   }
@@ -793,7 +795,7 @@ async function saveReceived() {
     await api.put(`/qso/${receivedForm.id}/qsl-received`, {
       received: receivedForm.received,
       date: receivedForm.date || null,
-      via: receivedForm.sentVia || receivedForm.via || null
+      via: receivedForm.via || null
     })
     ElMessage.success('已保存')
     receivedDialogVisible.value = false
@@ -1029,11 +1031,21 @@ const sendSignVisible = ref(false)
 const sendSignRow = ref(null)
 const sendSignLoading = ref(false)
 const sendSignForm = reactive({ email: '', note: '' })
+const cardSignUrl = ref('')
+const cardSignImage = ref('')
 
 async function openSendSign(row) {
   sendSignRow.value = row
   sendSignForm.email = ''
   sendSignForm.note = ''
+  try {
+    const link = await api.get(`/qsl/${row.id}/public-link`)
+    cardSignUrl.value = link.signUrl
+    cardSignImage.value = await QRCode.toDataURL(link.signUrl, { width: 320, margin: 1 })
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '生成签收链接失败')
+    return
+  }
   sendSignVisible.value = true
   // QSO 上记过对方邮箱的话直接带入
   if (row.qsoId) {
@@ -1120,4 +1132,8 @@ async function remove(row) {
 .qsl-stat { display: flex; flex-direction: column; gap: 2px; }
 .qsl-stat b { font-size: 20px; line-height: 1.2; }
 .qsl-stat b.ok { color: #16a34a; }
+
+.sign-link-box { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sign-qr { width: 200px; height: 200px; border: 1px solid var(--line); border-radius: 10px; padding: 6px; background: #fff; }
+.sign-url { font-size: 11px; color: var(--muted); word-break: break-all; text-align: center; }
 </style>

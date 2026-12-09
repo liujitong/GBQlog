@@ -343,26 +343,6 @@ public class QslService {
      * 收卡管理只统计纸卡/电子 QSL 卡片的 QSL_RCVD，不包含 LoTW。
      * LoTW 确认只写 lotw_rcvd / confirm_source，绝不写 qsl_rcvd*。
      */
-    /** 该 QSO 的发卡方式：QSO 优先，缺失时回落到 OUT 卡（兼容历史数据）。 */
-    private String outgoingVia(Qso q) {
-        String via = normalizeViaOrNull(q.getQslSentVia());
-        if (via != null) {
-            return via;
-        }
-        List<QslCard> cards = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
-                .eq(QslCard::getQsoId, q.getId())
-                .eq(QslCard::getDirection, "OUT")
-                .isNotNull(QslCard::getQslVia)
-                .orderByDesc(QslCard::getId));
-        for (QslCard c : cards) {
-            String v = normalizeViaOrNull(c.getQslVia());
-            if (v != null) {
-                return v;
-            }
-        }
-        return null;
-    }
-
     /**
      * 收卡管理：以 QSO 的 {@code qsl_rcvd*} 为数据源分页。
      * 发卡管理仍然走 {@code qsl_card} 的 OUT 记录。
@@ -407,7 +387,6 @@ public class QslService {
             m.put("qslRcvd", q.getQslRcvd());
             m.put("qslRcvdDate", q.getQslRcvdDate());
             m.put("qslRcvdVia", q.getQslRcvdVia());
-            m.put("sentVia", outgoingVia(q));
             m.put("qslSent", q.getQslSent());
             m.put("country", q.getCountry());
             m.put("grid", q.getGrid());
@@ -440,10 +419,8 @@ public class QslService {
         }
         boolean received = Boolean.TRUE.equals(req.received());
         LocalDate date = received ? (req.date() != null ? req.date() : LocalDate.now()) : null;
+        // 收卡方式按实际填写；不根据发卡方式/寄出卡反推，收发卡互不关联。
         String via = normalizeViaOrNull(req.via());
-        if (via == null) {
-            via = outgoingVia(qso);
-        }
         // 必须用 update wrapper 显式 set null：MyBatis-Plus updateById 默认忽略 null，
         // 否则撤销收到后 qsl_rcvd_date / qsl_rcvd_via 会留在库里。
         qsoMapper.update(null, Wrappers.<Qso>lambdaUpdate()

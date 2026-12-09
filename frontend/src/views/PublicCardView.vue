@@ -35,14 +35,8 @@
           <el-form-item label="签收人" required>
             <el-input v-model="form.callsign" class="mono" placeholder="你的呼号" />
           </el-form-item>
-          <el-form-item label="收卡方式">
-            <el-input v-if="card.qslVia" :model-value="viaText(card.qslVia)" disabled />
-            <el-select v-else v-model="form.qslVia" placeholder="选择收卡方式" style="width: 100%">
-              <el-option label="卡片局 (Bureau)" value="B" />
-              <el-option label="直邮 (Direct)" value="D" />
-              <el-option label="电子 (Electronic)" value="E" />
-              <el-option label="管理员 (Manager)" value="M" />
-            </el-select>
+          <el-form-item label="发卡方式">
+            <el-input :model-value="card.qslVia ? viaText(card.qslVia) : '—'" disabled />
           </el-form-item>
           <el-form-item label="备注">
             <el-input v-model="form.note" maxlength="255" placeholder="可选" />
@@ -70,7 +64,7 @@ const loading = ref(true)
 const error = ref('')
 const saving = ref(false)
 const card = ref({})
-const form = reactive({ callsign: '', qslVia: '', note: '' })
+const form = reactive({ callsign: '', note: '' })
 
 const viaText = (v) => ({ B: '卡片局', D: '直邮', H: '面交', E: '电子', M: '管理员' }[v] || v)
 
@@ -82,7 +76,6 @@ async function load() {
   try {
     card.value = await api.get(`/public/card/${route.params.token}`)
     form.callsign = card.value.contactCallsign || ''
-    form.qslVia = card.value.qslVia || ''
   } catch (e) {
     error.value = e?.message || ''
   } finally {
@@ -95,15 +88,10 @@ async function doSign() {
     ElMessage.warning('请填写签收人呼号')
     return
   }
-  if (!card.value.qslVia && !form.qslVia) {
-    ElMessage.warning('请选择收卡方式')
-    return
-  }
   saving.value = true
   try {
     await api.post(`/public/card/${route.params.token}/sign`, {
       callsign: form.callsign.trim(),
-      qslVia: card.value.qslVia || form.qslVia,
       note: form.note.trim() || undefined
     })
     ElMessage.success('签收成功')
