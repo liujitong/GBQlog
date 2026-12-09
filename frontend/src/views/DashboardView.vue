@@ -2,249 +2,352 @@
   <div class="page">
     <div class="page-head">
       <div>
-        <h2 class="page-title">{{ t('nav.dashboard') }}</h2>
-        <p class="page-sub" v-if="logbook">
-          {{ logbook.name }}
-          <el-tag size="small" effect="plain" class="role-tag">{{ roleText }}</el-tag>
-        </p>
-        <p class="page-sub" v-else>还没有可用的日志簿，先完成初始配置</p>
+        <h2 class="page-title">系统仪表板</h2>
+        <p class="page-sub">运行状态、资源占用、数据资产与处理量；QSO 分析请前往统计分析</p>
       </div>
-      <div class="toolbar" v-if="logbook">
-        <el-button :icon="Plus" type="primary" @click="$router.push('/qso?new=1')">新增 QSO</el-button>
-        <el-button :icon="Postcard" @click="$router.push('/qsl')">卡片管理</el-button>
+      <div class="toolbar">
+        <span v-if="data.admin" class="muted small">每 30 秒自动刷新</span>
+        <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
 
-    <div v-if="loading" class="loading-mask">
+    <div v-if="loading && !data.generatedAt" class="loading-mask">
       <div class="loading-box">
-        <el-icon class="is-loading" :size="26"><Loading /></el-icon>
+        <el-icon class="is-loading" :size="24"><Loading /></el-icon>
         <span>数据加载中…</span>
       </div>
     </div>
 
-    <div v-if="!logbook" class="panel empty-state">
-      <el-icon :size="42" color="#1f6feb"><Compass /></el-icon>
-      <h3>开始你的第一本日志</h3>
-      <p class="muted">按顺序完成：绑定呼号 → 创建台站 → 创建日志簿。</p>
-      <div class="onboard-actions">
-        <el-button type="primary" @click="$router.push('/resources?tab=stations')">配置台站</el-button>
-        <el-button @click="$router.push('/logbooks')">日志簿</el-button>
-      </div>
-    </div>
+    <template v-if="data.generatedAt">
+      <el-alert v-if="!data.admin" type="info" :closable="false" show-icon class="scope-alert"
+                title="当前为普通账号视图：仅展示你有权限读取的日志簿聚合数据；主机与资源信息不对普通账号开放。" />
 
-    <template v-else>
-      <div class="stat-grid">
-        <div class="stat-card">
-          <div class="stat-label">通联总数</div>
-          <div class="stat-value">{{ data.qsoTotal ?? 0 }}</div>
-          <div class="stat-hint">当前日志簿累计</div>
+      <!-- 系统状态 -->
+      <div v-if="data.system" class="status-strip panel">
+        <div class="status-item">
+          <span class="status-dot up"></span>
+          <div><span>服务状态</span><b>运行中</b></div>
         </div>
-        <div class="stat-card accent">
-          <div class="stat-label">本月通联</div>
-          <div class="stat-value">{{ data.thisMonth ?? 0 }}</div>
-          <div class="stat-hint">本月新增 QSO</div>
+        <div class="status-item">
+          <el-icon><Cpu /></el-icon>
+          <div><span>版本</span><b>v{{ data.system.version || '—' }}</b></div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">VUCC 网格</div>
-          <div class="stat-value">{{ data.vucc ?? 0 }}</div>
-          <div class="stat-hint">6 位网格 {{ data.grids6 ?? 0 }} 个</div>
+        <div class="status-item">
+          <el-icon><Timer /></el-icon>
+          <div><span>运行时长</span><b>{{ duration(data.system.uptimeSeconds) }}</b></div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">DXCC 实体</div>
-          <div class="stat-value">{{ data.dxccCount ?? 0 }}</div>
-          <div class="stat-hint">按实体去重</div>
+        <div class="status-item">
+          <el-icon><Monitor /></el-icon>
+          <div><span>部署方式</span><b>{{ data.system.deployment || '—' }}</b></div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">QSL 待处理</div>
-          <div class="stat-value">{{ data.qslPending ?? 0 }}</div>
-          <div class="stat-hint">寄出未签收 {{ data.cardOutNotSigned ?? 0 }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">已收到来卡</div>
-          <div class="stat-value">{{ data.cardInReceived ?? 0 }}</div>
-          <div class="stat-hint">等待来卡 {{ data.cardInWaiting ?? 0 }}</div>
+        <div class="status-item">
+          <el-icon><Connection /></el-icon>
+          <div><span>数据库</span><b :class="data.system.database?.status === 'UP' ? 'ok' : 'bad'">
+            {{ data.system.database?.status === 'UP' ? '正常' : '异常' }}
+            <small v-if="data.system.database?.latencyMs != null">{{ data.system.database.latencyMs }} ms</small>
+          </b></div>
         </div>
       </div>
 
-      <div class="system-grid">
-        <div class="system-card"><el-icon><Monitor /></el-icon><div><span>设备</span><b>{{ data.devices ?? 0 }}</b></div></div>
-        <div class="system-card"><el-icon><OfficeBuilding /></el-icon><div><span>台站</span><b>{{ data.stations ?? 0 }}</b></div></div>
-        <div class="system-card"><el-icon><Collection /></el-icon><div><span>日志簿</span><b>{{ data.logbookCount ?? 0 }}</b></div></div>
-        <div class="system-card"><el-icon><Timer /></el-icon><div><span>运行时长</span><b>{{ uptimeText }}</b></div></div>
-        <div class="system-card"><el-icon><Cpu /></el-icon><div><span>版本</span><b>v{{ data.version || app.meta?.version || '—' }}</b></div></div>
-      </div>
-
-      <div class="chart-grid">
-        <div class="panel panel-pad col-8">
-          <div class="chart-title">通联趋势（按月）</div>
-          <ChartBox :option="monthlyOption" />
+      <!-- 资源占用（仅管理员） -->
+      <template v-if="data.system">
+        <div class="section-head">
+          <h3>运行资源</h3>
+          <span class="muted small">主机与 JVM 实时指标，后端缓存 5 秒</span>
         </div>
-        <div class="panel panel-pad col-4">
-          <div class="chart-title">卡片状态</div>
-          <div class="card-progress">
-            <div class="cp-row"><span>待处理</span><b>{{ data.qslPending ?? 0 }}</b></div>
-            <div class="cp-row"><span>寄出未签收</span><b>{{ data.cardOutNotSigned ?? 0 }}</b></div>
-            <div class="cp-row"><span>对方已签收</span><b>{{ data.cardOutSigned ?? 0 }}</b></div>
-            <div class="cp-row"><span>已收到来卡</span><b>{{ data.cardInReceived ?? 0 }}</b></div>
+        <div class="resource-grid">
+          <div class="panel panel-pad resource-card">
+            <div class="resource-head"><span>CPU 使用率</span><b>{{ pct(data.system.resources?.cpuPercent) }}</b></div>
+            <el-progress :percentage="clamp(data.system.resources?.cpuPercent)" :stroke-width="8"
+                         :show-text="false" color="#1f6feb" />
+            <div class="resource-foot">
+              <span>进程 {{ pct(data.system.resources?.processCpuPercent) }}</span>
+              <span>负载 {{ data.system.resources?.loadAverage ?? '—' }}</span>
+              <span>{{ data.system.resources?.cores ?? '—' }} 核</span>
+            </div>
           </div>
-        </div>
-        <div class="panel panel-pad col-4">
-          <div class="chart-title">波段分布</div>
-          <ChartBox :option="bandOption" />
-        </div>
-        <div class="panel panel-pad col-4">
-          <div class="chart-title">模式分布</div>
-          <ChartBox :option="modeOption" />
-        </div>
-        <div class="panel panel-pad col-4">
-          <div class="chart-title">主要 DXCC</div>
-          <div class="country-list">
-            <div v-for="c in topCountries" :key="c.name" class="country-row">
-              <CountryTag :item="c" />
-              <b>{{ c.value }}</b>
+          <div class="panel panel-pad resource-card">
+            <div class="resource-head"><span>内存使用</span><b>{{ pct(data.system.resources?.memoryPercent) }}</b></div>
+            <el-progress :percentage="clamp(data.system.resources?.memoryPercent)" :stroke-width="8"
+                         :show-text="false" color="#0f9d94" />
+            <div class="resource-foot">
+              <span>{{ bytes(data.system.resources?.memoryUsedBytes) }} / {{ bytes(data.system.resources?.memoryTotalBytes) }}</span>
+            </div>
+          </div>
+          <div class="panel panel-pad resource-card">
+            <div class="resource-head"><span>磁盘使用</span><b>{{ pct(data.system.resources?.storage?.diskPercent) }}</b></div>
+            <el-progress :percentage="clamp(data.system.resources?.storage?.diskPercent)" :stroke-width="8"
+                         :show-text="false" color="#f59e0b" />
+            <div class="resource-foot">
+              <span>可用 {{ bytes(data.system.resources?.storage?.diskUsableBytes) }}</span>
+              <span>总 {{ bytes(data.system.resources?.storage?.diskTotalBytes) }}</span>
+            </div>
+          </div>
+          <div class="panel panel-pad resource-card">
+            <div class="resource-head"><span>JVM 堆内存</span><b>{{ pct(data.system.resources?.jvmHeapPercent) }}</b></div>
+            <el-progress :percentage="clamp(data.system.resources?.jvmHeapPercent)" :stroke-width="8"
+                         :show-text="false" color="#8b5cf6" />
+            <div class="resource-foot">
+              <span>{{ bytes(data.system.resources?.jvmHeapUsedBytes) }} / {{ bytes(data.system.resources?.jvmHeapMaxBytes) }}</span>
+            </div>
+          </div>
+          <div class="panel panel-pad resource-card compact">
+            <div class="resource-head"><span>JVM 线程</span><b>{{ data.system.resources?.jvmThreads ?? '—' }}</b></div>
+            <div class="resource-foot">
+              <span>GC {{ data.system.resources?.gcCount ?? 0 }} 次 / {{ durationMs(data.system.resources?.gcTimeMs) }}</span>
+            </div>
+          </div>
+          <div class="panel panel-pad resource-card compact">
+            <div class="resource-head"><span>存储占用</span><b>{{ bytes((data.system.resources?.storage?.databaseBytes || 0) + (data.system.resources?.storage?.uploadBytes || 0)) }}</b></div>
+            <div class="resource-foot">
+              <span>数据库 {{ bytes(data.system.resources?.storage?.databaseBytes) }}</span>
+              <span>上传 {{ bytes(data.system.resources?.storage?.uploadBytes) }}</span>
             </div>
           </div>
         </div>
 
-        <div class="panel col-12">
-          <div class="panel-pad recent-head">
-            <div class="chart-title" style="margin: 0">最近卡片</div>
-            <el-button text type="primary" @click="$router.push('/qsl')">卡片管理</el-button>
+        <div class="system-columns">
+          <div class="panel panel-pad">
+            <div class="chart-title">机器与运行环境</div>
+            <div class="info-list">
+              <div><span>操作系统</span><b>{{ data.system.resources?.host?.os || '—' }} {{ data.system.resources?.host?.osVersion }}</b></div>
+              <div><span>架构</span><b>{{ data.system.resources?.host?.arch || '—' }}</b></div>
+              <div><span>CPU</span><b>{{ data.system.resources?.host?.cpuModel || '—' }}</b></div>
+              <div><span>核心数</span><b>{{ data.system.resources?.host?.cores ?? '—' }}</b></div>
+              <div><span>物理内存</span><b>{{ bytes(data.system.resources?.host?.memoryTotalBytes) }}</b></div>
+              <div><span>容器内存限额</span><b>{{ bytes(data.system.resources?.host?.containerMemoryLimitBytes) }}</b></div>
+              <div><span>启动时间</span><b>{{ utcToLocal(data.system.startedAt) }}</b></div>
+            </div>
           </div>
-          <el-table :data="data.recentCards || []" style="width: 100%">
-            <el-table-column label="卡片号" width="160">
-              <template #default="{ row }"><span class="mono">{{ row.qslNo }}</span></template>
-            </el-table-column>
-            <el-table-column label="方向" width="90">
-              <template #default="{ row }">
-                <el-tag size="small" :type="row.direction === 'OUT' ? 'warning' : 'success'" effect="plain">
-                  {{ row.direction === 'OUT' ? '寄出' : '收到' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="呼号" width="130">
-              <template #default="{ row }"><span class="mono call">{{ row.contactCallsign || '—' }}</span></template>
-            </el-table-column>
-            <el-table-column label="状态" width="140">
-              <template #default="{ row }">{{ statusText(row.status) }}</template>
-            </el-table-column>
-            <el-table-column label="方式" width="100">
-              <template #default="{ row }">{{ viaText(row.qslVia) }}</template>
-            </el-table-column>
-            <el-table-column label="时间" min-width="170">
-              <template #default="{ row }">{{ utcToLocal(row.signedAt || row.sentAt || row.createdAt) }}</template>
-            </el-table-column>
-            <template #empty><span class="muted">还没有卡片记录</span></template>
+          <div class="panel panel-pad">
+            <div class="chart-title">服务组件</div>
+            <div class="component-list">
+              <div v-for="c in data.system.components || []" :key="c.name" class="component-row">
+                <span>{{ c.name }}</span>
+                <el-tag size="small" :type="c.status === '运行中' || c.status === '正常' ? 'success' : 'danger'"
+                        effect="plain">{{ c.status }}</el-tag>
+              </div>
+            </div>
+            <p class="muted small component-hint">不读取 Docker Socket，不展示环境变量、密钥、容器 ID、主机名和内网地址。</p>
+          </div>
+        </div>
+      </template>
+
+      <!-- 数据资产 -->
+      <div class="section-head">
+        <h3>{{ data.admin ? '系统数据资产' : '我的数据资产' }}</h3>
+        <span class="muted small">{{ data.admin ? '全系统累计' : '有权限读取的日志簿范围' }}</span>
+      </div>
+      <div class="asset-grid">
+        <div class="asset-card accent"><span>QSO 记录</span><b>{{ n(data.data.qsoTotal) }}</b><small>累计通联</small></div>
+        <div class="asset-card"><span>日志簿</span><b>{{ n(data.data.logbooks) }}</b><small>可读日志簿</small></div>
+        <div class="asset-card"><span>呼号</span><b>{{ n(data.data.callsigns) }}</b><small>已配置</small></div>
+        <div class="asset-card"><span>台站</span><b>{{ n(data.data.stations) }}</b><small>已配置</small></div>
+        <div class="asset-card"><span>设备</span><b>{{ n(data.data.devices) }}</b><small>已配置</small></div>
+        <div class="asset-card"><span>QSL 卡片</span><b>{{ n(data.data.cards) }}</b><small>收发记录</small></div>
+        <div v-if="data.admin" class="asset-card"><span>用户</span><b>{{ n(data.data.users) }}</b><small>注册账号</small></div>
+      </div>
+
+      <!-- 存储跨度 -->
+      <div class="span-grid">
+        <div class="panel panel-pad span-card">
+          <div class="chart-title">数据时间跨度</div>
+          <div class="span-main" v-if="data.data.earliestQso">
+            <div><span>最早 QSO</span><b>{{ date(data.data.earliestQso) }}</b></div>
+            <div class="span-arrow">→</div>
+            <div><span>最新 QSO</span><b>{{ date(data.data.latestQso) }}</b></div>
+          </div>
+          <p v-else class="muted">暂无 QSO 数据</p>
+          <div class="span-note">
+            跨度 <b>{{ spanText }}</b>
+          </div>
+        </div>
+        <div class="panel panel-pad span-card">
+          <div class="chart-title">数据年份分布</div>
+          <div class="year-chart"><ChartBox :option="yearOption" /></div>
+        </div>
+      </div>
+
+      <!-- 处理量与日志簿 -->
+      <div class="span-grid">
+        <div v-if="data.data.processing" class="panel panel-pad">
+          <div class="chart-title">本系统处理量</div>
+          <div class="process-list">
+            <div><span>ADIF / QLog / Wavelog 导入</span><b>{{ n(data.data.processing.imports) }}</b></div>
+            <div><span>CSV 导出</span><b>{{ n(data.data.processing.exports) }}</b></div>
+            <div><span>LoTW 上传 / 下载</span><b>{{ n(data.data.processing.lotw) }}</b></div>
+            <div><span>电子 QSL 发送</span><b>{{ n(data.data.processing.eqsl) }}</b></div>
+            <div><span>卡片签收确认</span><b>{{ n(data.data.processing.cardsSigned) }}</b></div>
+          </div>
+        </div>
+        <div class="panel panel-pad">
+          <div class="chart-title">日志簿数据量</div>
+          <el-table :data="data.data.logbookRows || []" size="small" max-height="260" style="width: 100%">
+            <el-table-column prop="name" label="日志簿" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="count" label="QSO" width="100" align="right" />
+            <template #empty><span class="muted">暂无数据</span></template>
           </el-table>
         </div>
       </div>
+
+      <p class="dashboard-foot muted small">
+        生成时间 {{ utcToLocal(data.generatedAt) }} · 仅展示权限范围内的聚合数据
+      </p>
     </template>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Plus, Compass, Postcard, Loading, Monitor, OfficeBuilding,
-  Collection, Timer, Cpu
+  Refresh, Loading, Cpu, Timer, Monitor, Connection
 } from '@element-plus/icons-vue'
 import api from '@/api'
-import { useAppStore } from '@/store/app'
 import ChartBox from '@/components/ChartBox.vue'
 import { utcToLocal } from '@/utils/format'
-import CountryTag from '@/components/CountryTag.vue'
 
 const { t } = useI18n()
-const app = useAppStore()
 const data = ref({})
 const loading = ref(false)
-const palette = ['#1f6feb', '#0f9d94', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4']
+let timer = null
 
-const logbook = computed(() => app.currentLogbook)
-const roleText = computed(() => ({ SUPER_ADMIN: '超级管理员', OPERATOR: '操作员', VIEWER: '只读' }[logbook.value?.role] || ''))
-const topCountries = computed(() => (data.value.byCountry || []).slice(0, 5))
-
-const uptimeText = computed(() => {
-  let s = Number(data.value.uptimeSeconds || 0)
-  const d = Math.floor(s / 86400); s %= 86400
-  const h = Math.floor(s / 3600); s %= 3600
-  const m = Math.floor(s / 60)
-  return d ? `${d}天${h}小时` : (h ? `${h}小时${m}分` : `${m}分`)
+const yearOption = computed(() => {
+  const rows = data.value.data?.years || []
+  return {
+    color: ['#1f6feb'],
+    tooltip: { trigger: 'axis' },
+    grid: { left: 42, right: 16, top: 16, bottom: 28 },
+    xAxis: { type: 'category', data: rows.map((r) => String(r.year)), axisLabel: { color: '#6b7a90', fontSize: 11 } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f8' } }, axisLabel: { color: '#6b7a90', fontSize: 11 } },
+    series: [{ type: 'bar', barMaxWidth: 28, data: rows.map((r) => r.count), itemStyle: { borderRadius: [4, 4, 0, 0] } }]
+  }
 })
 
-const STATUS = {
-  PENDING: '待处理', QUEUED: '已排期', SENT: '已寄出', SIGNED: '对方已签收',
-  EXPECTED: '等待来卡', REQUESTED: '已索卡', RECEIVED: '已收到', IGNORED: '无需寄出', CANCELLED: '已取消'
-}
-const statusText = (s) => STATUS[s] || s || '—'
-const viaText = (v) => ({ B: '卡片局', D: '直邮', H: '面交', E: '电子', M: '管理员' }[v] || '—')
+const spanText = computed(() => {
+  const d = data.value.data || {}
+  if (!d.earliestQso) return '—'
+  let months = Number(d.spanMonths || 0)
+  const years = Math.floor(months / 12)
+  months %= 12
+  return years ? `${years} 年 ${months} 个月` : `${months} 个月`
+})
 
 onMounted(async () => {
-  await app.loadMeta()
   await load()
+  timer = setInterval(load, 30000)
 })
-watch(() => app.currentLogbook?.id, load)
+onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
 async function load() {
-  if (!logbook.value) { data.value = {}; return }
   loading.value = true
   try {
-    data.value = await api.get('/stats/dashboard', { params: { logbookId: logbook.value.id } })
+    data.value = await api.get('/dashboard/overview')
   } finally {
     loading.value = false
   }
 }
 
-function pieOption(items, name) {
-  const rows = (items || []).slice(0, 8).map((i) => ({ name: i.name, value: i.value }))
-  return {
-    color: palette,
-    tooltip: { trigger: 'item' },
-    legend: { type: 'scroll', bottom: 0, textStyle: { color: '#6b7a90', fontSize: 11 } },
-    series: [{
-      name, type: 'pie', radius: ['46%', '68%'], center: ['50%', '44%'],
-      itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
-      label: { show: false }, data: rows
-    }]
-  }
+function n(v) {
+  if (v == null) return '0'
+  return Number(v).toLocaleString('zh-CN')
 }
 
-const monthlyOption = computed(() => {
-  const rows = (data.value.byMonth || []).slice(-12)
-  return {
-    color: ['#1f6feb'],
-    tooltip: { trigger: 'axis' },
-    grid: { left: 36, right: 16, top: 18, bottom: 28 },
-    xAxis: { type: 'category', data: rows.map((r) => r.month.slice(2)), axisLabel: { color: '#6b7a90', fontSize: 11 } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f8' } }, axisLabel: { color: '#6b7a90', fontSize: 11 } },
-    series: [{
-      type: 'line', smooth: true, symbolSize: 6, data: rows.map((r) => r.value),
-      areaStyle: { color: 'rgba(31,111,235,0.15)' }, lineStyle: { width: 2.5 }
-    }]
-  }
-})
-const bandOption = computed(() => pieOption(data.value.byBand, '波段'))
-const modeOption = computed(() => pieOption(data.value.byMode, '模式'))
+function pct(v) {
+  return v == null ? '—' : `${Number(v).toFixed(1)}%`
+}
+
+function clamp(v) {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0
+}
+
+function bytes(v) {
+  if (v == null) return '—'
+  const n = Number(v)
+  if (!Number.isFinite(n) || n <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  let x = n
+  while (x >= 1024 && i < units.length - 1) { x /= 1024; i++ }
+  return `${x.toFixed(x >= 100 || i === 0 ? 0 : 1)} ${units[i]}`
+}
+
+function duration(seconds) {
+  let s = Number(seconds || 0)
+  const d = Math.floor(s / 86400); s %= 86400
+  const h = Math.floor(s / 3600); s %= 3600
+  const m = Math.floor(s / 60)
+  return d ? `${d} 天 ${h} 小时` : (h ? `${h} 小时 ${m} 分` : `${m} 分`)
+}
+
+function durationMs(ms) {
+  const s = Math.floor(Number(ms || 0) / 1000)
+  return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`
+}
+
+function date(v) {
+  return v ? utcToLocal(v).slice(0, 10) : '—'
+}
 </script>
 
 <style scoped>
-.role-tag { margin-left: 8px; }
-.onboard-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
-.recent-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.call { font-weight: 650; color: var(--text); }
-.system-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
-.system-card { display: flex; align-items: center; gap: 12px; padding: 16px 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
-.system-card .el-icon { font-size: 24px; color: #1f6feb; }
-.system-card div { display: flex; flex-direction: column; gap: 2px; }
-.system-card span { font-size: 12px; color: var(--muted); }
-.system-card b { font-size: 18px; }
-.card-progress { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
-.cp-row { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: #f8fafc; }
-.cp-row span { color: var(--muted); font-size: 13px; }
-.country-list { display: flex; flex-direction: column; gap: 9px; padding-top: 4px; }
-.country-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
-.loading-mask { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(241,245,249,.62); backdrop-filter: blur(3px); }
-.loading-box { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; box-shadow: 0 10px 30px rgba(15,23,42,.12); color: #334155; font-size: 14px; }
-@media (max-width: 1100px) { .system-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+.scope-alert { margin-bottom: 14px; }
+.status-strip { display: flex; flex-wrap: wrap; gap: 8px 30px; padding: 14px 20px; margin-bottom: 18px; }
+.status-item { display: flex; align-items: center; gap: 9px; min-width: 150px; }
+.status-item .el-icon { color: var(--primary); font-size: 18px; }
+.status-item div { display: flex; flex-direction: column; }
+.status-item span { color: var(--muted); font-size: 11px; }
+.status-item b { font-size: 14px; }
+.status-item small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.12); }
+.ok { color: #16a34a; } .bad { color: #dc2626; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 10px; }
+.section-head h3 { margin: 0; font-size: 15px; }
+.resource-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.resource-card { padding: 14px 16px; }
+.resource-card.compact { display: flex; flex-direction: column; justify-content: center; }
+.resource-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.resource-head span { color: var(--muted); font-size: 12px; }
+.resource-head b { font-size: 17px; }
+.resource-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--muted); font-size: 11px; }
+.system-columns { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; margin-bottom: 20px; }
+.info-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+.info-list div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line); padding: 6px 0; }
+.info-list span { color: var(--muted); font-size: 12px; }
+.info-list b { font-size: 12px; text-align: right; word-break: break-all; }
+.component-list { display: flex; flex-direction: column; gap: 8px; }
+.component-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.component-hint { margin: 12px 0 0; line-height: 1.6; }
+.asset-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.asset-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.asset-card.accent { background: linear-gradient(135deg, #0f172a, #1e3a8a); border-color: #1e3a8a; color: #fff; }
+.asset-card span { color: var(--muted); font-size: 12px; }
+.asset-card.accent span, .asset-card.accent small { color: rgba(255,255,255,.7); }
+.asset-card b { font-size: 24px; line-height: 1.1; }
+.asset-card small { color: var(--muted); font-size: 11px; }
+.year-chart { height: 220px; }
+.span-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 16px; }
+.span-main { display: flex; align-items: center; gap: 18px; margin: 10px 0 14px; }
+.span-main div { display: flex; flex-direction: column; gap: 3px; }
+.span-main span { color: var(--muted); font-size: 11px; }
+.span-main b { font-size: 18px; }
+.span-arrow { color: var(--muted); font-size: 20px; }
+.span-note { color: var(--muted); font-size: 13px; }
+.span-note b { color: var(--text); font-size: 16px; margin-left: 4px; }
+.process-list { display: flex; flex-direction: column; }
+.process-list div { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px dashed var(--line); }
+.process-list span { color: var(--muted); font-size: 12px; }
+.process-list b { font-size: 15px; }
+.dashboard-foot { margin: 16px 0 4px; text-align: right; }
+@media (max-width: 1400px) {
+  .resource-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .asset-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .system-columns, .span-grid { grid-template-columns: 1fr; }
+  .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .info-list { grid-template-columns: 1fr; }
+}
 </style>
