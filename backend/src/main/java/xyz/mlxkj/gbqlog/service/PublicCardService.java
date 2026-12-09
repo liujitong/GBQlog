@@ -83,15 +83,8 @@ public class PublicCardService {
                 && !card.getContactCallsign().equalsIgnoreCase(by)) {
             throw new BizException(400, "签收人与收件呼号不匹配");
         }
-        // 发卡方式已经登记时，签收渠道必须与发卡方式一致；只有未登记时才允许对方选择。
-        String via = card.getQslVia();
-        if (via == null || via.isBlank()) {
-            via = normalizeVia(qslVia);
-            if (via == null) {
-                throw new BizException(400, "请选择收卡方式");
-            }
-            card.setQslVia(via);
-        }
+        // 签收确认窗口只确认“对方已收到”，不写/不修改发卡方式；
+        // 发卡方式由寄卡管理维护，收卡方式由收卡管理按实际填写，二者互不关联。
         card.setStatus("SIGNED");
         card.setSignedAt(Times.now());
         card.setSignedBy(by);
@@ -121,19 +114,7 @@ public class PublicCardService {
         return card;
     }
 
-    private static String normalizeVia(String v) {
-        if (v == null || v.isBlank()) {
-            return null;
-        }
-        String s = v.trim().toUpperCase(Locale.ROOT);
-        return switch (s) {
-            case "B", "BUREAU" -> "B";
-            case "D", "DIRECT", "H", "HAND" -> "D";
-            case "E", "ELECTRONIC" -> "E";
-            case "M", "MANAGER" -> "M";
-            default -> null;
-        };
-    }
+
 
     private static String nullToEmpty(String s) {
         return s == null ? "" : s;

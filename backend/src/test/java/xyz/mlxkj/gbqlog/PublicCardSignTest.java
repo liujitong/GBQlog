@@ -76,13 +76,15 @@ class PublicCardSignTest {
         assertEquals("BG2CARD", view.path("data").path("stationCallsign").asText());
 
         JsonNode signed = call(HttpMethod.POST, "/api/public/card/" + token + "/sign",
-                Map.of("callsign", "JA1CARD", "qslVia", "B", "note", "eyeball"), null);
+                Map.of("callsign", "JA1CARD", "qslVia", "D", "note", "eyeball"), null);
         assertEquals(200, signed.path("code").asInt(), signed.toString());
 
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT status, signed_by, note FROM qsl_card WHERE id = ?", cardId);
+                "SELECT status, signed_by, note, qsl_via FROM qsl_card WHERE id = ?", cardId);
         assertEquals("SIGNED", row.get("status"));
         assertEquals("JA1CARD", row.get("signed_by"));
+        // 签收窗口不允许改发卡方式：卡片登记 B，对方传入 D 也必须保持 B
+        assertEquals("B", row.get("qsl_via"));
         assertTrue(String.valueOf(row.get("note")).contains("eyeball"));
         // 没有 QSO 时不能凭空创建 QSO
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM qso WHERE logbook_id = ?", Integer.class, logbookId));
