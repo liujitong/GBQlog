@@ -148,6 +148,9 @@ public class QsoService {
         if (hasText(f.qslRcvd())) {
             w.eq(Qso::getQslRcvd, f.qslRcvd());
         }
+        if (Boolean.TRUE.equals(f.hideCardSent())) {
+            w.and(q -> q.isNull(Qso::getQslSent).or().ne(Qso::getQslSent, "Y"));
+        }
         if (f.operatorId() != null) {
             w.eq(Qso::getOperatorUserId, f.operatorId());
         }

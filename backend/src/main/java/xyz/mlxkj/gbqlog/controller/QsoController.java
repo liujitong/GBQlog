@@ -40,9 +40,10 @@ public class QsoController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(defaultValue = "time_desc") String sort) {
+            @RequestParam(defaultValue = "time_desc") String sort,
+            @RequestParam(required = false) Boolean hideCardSent) {
         QsoDtos.QsoFilter filter = new QsoDtos.QsoFilter(callsign, band, mode, start, end, qslSent,
-                qslRcvd, operatorId, keyword, page, size, sort);
+                qslRcvd, operatorId, keyword, page, size, sort, hideCardSent);
         return ApiResponse.ok(qsoService.page(logbookId, filter, SecurityUtils.requireUser()));
     }
 
@@ -75,7 +76,7 @@ public class QsoController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "time_desc") String sort) {
         QsoDtos.QsoFilter filter = new QsoDtos.QsoFilter(callsign, band, mode, start, end, qslSent,
-                qslRcvd, operatorId, keyword, 1, 100000, sort);
+                qslRcvd, operatorId, keyword, 1, 100000, sort, null);
         byte[] data = qsoService.exportCsv(logbookId, filter, SecurityUtils.requireUser());
         String filename = "gbqlog-" + logbookId + "-" + LocalDate.now() + ".csv";
         return ResponseEntity.ok()
