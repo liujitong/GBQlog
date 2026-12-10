@@ -110,4 +110,7 @@ export default {
   "免责声明": "Disclaimer",
   "介绍": "Introduction",
   "SPOT 信息": "SPOT info"
+,
+  "请确认收到卡片。": "Please confirm that you received the card.",
+  "请确认这次通联。": "Please confirm this contact."
 }

@@ -471,7 +471,7 @@
         <p class="mono sign-url">{{ cardSignUrl }}</p>
       </div>
       <p class="muted" style="margin: 0 0 12px">
-        对方打开链接即可确认收到卡片；与「通联确认」是两个独立链接。
+        对方打开链接即可确认收到卡片。
       </p>
       <el-form label-width="88px" @submit.prevent>
         <el-form-item label="对方呼号">

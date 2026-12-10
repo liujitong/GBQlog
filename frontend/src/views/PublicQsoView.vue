@@ -10,9 +10,7 @@
         <div>
           <h1>{{ mode === 'card' ? siteName + ' 卡片签收' : siteName + ' 通联确认' }}</h1>
           <p class="muted">
-            {{ mode === 'card'
-              ? '收到实寄 QSL 卡片后在此签收；确认通联请用确认链接，两件事互不影响'
-              : '确认这次通联是否属实；签收卡片请用签收链接，两件事互不影响' }}
+            {{ mode === 'card' ? '请确认收到卡片。' : '请确认这次通联。' }}
           </p>
         </div>
       </div>
@@ -144,7 +142,6 @@
         <section v-if="mode === 'card'" class="block">
           <div class="block-head">
             <h2>卡片签收</h2>
-            <span class="muted">收到实寄 QSL 卡片后请在此签收，与通联确认互不影响</span>
           </div>
 
           <el-form v-if="!qso.signed" :model="signForm" label-width="112px" class="pub-form">

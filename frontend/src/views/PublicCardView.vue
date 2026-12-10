@@ -4,7 +4,7 @@
       <header class="head">
         <div>
           <h1>QSL 卡片签收</h1>
-          <p class="muted">使用卡片编号 {{ card.qslNo || '—' }} 签收，不需要登录</p>
+          <p class="muted">{{ card.qslNo || '—' }}</p>
         </div>
       </header>
 
