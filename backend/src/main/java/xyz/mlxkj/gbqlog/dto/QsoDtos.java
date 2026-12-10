@@ -242,7 +242,7 @@ public final class QsoDtos {
      * 访客在公开页填自己的邮箱，由系统把本台通信地址发过去。
      * 老版本是 GET + 明文参数，这里改为绑定 QSO 令牌的 POST。
      */
-    public record AddressMailRequest(String email) {
+    public record AddressMailRequest(String email, String lang) {
     }
 
     /**
@@ -253,7 +253,9 @@ public final class QsoDtos {
             @jakarta.validation.constraints.NotBlank(message = "请填写对方邮箱") String email,
             @jakarta.validation.constraints.NotBlank(message = "请选择要发送的链接类型") String kind,
             /** 可选附言，会附在邮件正文开头 */
-            String note
+            String note,
+            /** zh / en */
+            String lang
     ) {
     }
 

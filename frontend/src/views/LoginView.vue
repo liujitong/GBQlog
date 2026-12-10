@@ -91,7 +91,7 @@ import { ElMessage } from 'element-plus'
 import api from '@/api'
 import { useAuthStore } from '@/store/auth'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
@@ -153,7 +153,7 @@ async function sendCode() {
     ElMessage.warning('请先填写邮箱')
     return
   }
-  const result = await api.post('/auth/email-code', { email: registerForm.email, purpose: 'REGISTER' })
+  const result = await api.post('/auth/email-code', { email: registerForm.email, purpose: 'REGISTER', lang: locale.value.startsWith('en') ? 'en' : 'zh' })
   if (result?.devCode) {
     ElMessage.success(`开发模式验证码：${result.devCode}`)
     registerForm.code = result.devCode

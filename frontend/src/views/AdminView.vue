@@ -492,6 +492,12 @@
                 <el-option v-for="t in mailTemplates" :key="t.type" :label="t.label" :value="t.type" />
               </el-select>
             </el-form-item>
+            <el-form-item label="语言">
+              <el-radio-group v-model="templateLang" @change="applyTemplate">
+                <el-radio-button label="zh">中文</el-radio-button>
+                <el-radio-button label="en">English</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
             <el-form-item label="邮件主题">
               <el-input v-model="templateForm.subject" class="mono" />
             </el-form-item>
@@ -955,6 +961,8 @@ const mailTesting = ref(false)
 const mailTemplates = ref([])
 const mailPlaceholders = ref([])
 const templateType = ref('confirm')
+const templateLang = ref('zh')
+const mailTestLang = ref('zh')
 const templateForm = ref({ subject: '', body: '' })
 const templateSaving = ref(false)
 const templateBodyRef = ref(null)
@@ -978,8 +986,9 @@ async function loadMailTemplates() {
 function applyTemplate() {
   const t = mailTemplates.value.find(x => x.type === templateType.value)
   if (t) {
-    templateForm.value.subject = t.subject || ''
-    templateForm.value.body = t.body || ''
+    const en = templateLang.value === 'en'
+    templateForm.value.subject = (en ? t.subjectEn : t.subject) || ''
+    templateForm.value.body = (en ? t.bodyEn : t.body) || ''
   }
   loadTemplatePreview()
 }
@@ -1008,7 +1017,7 @@ function insertPlaceholder(key) {
 async function loadTemplatePreview() {
   templatePreviewing.value = true
   try {
-    templatePreview.value = await api.get(`/admin/mail-templates/${templateType.value}/preview`)
+    templatePreview.value = await api.get(`/admin/mail-templates/${templateType.value}/preview`, { params: { lang: templateLang.value } })
   } catch (e) {
     if (!e?._notified) ElMessage.error(e?.message || '预览加载失败')
   } finally {
@@ -1042,7 +1051,7 @@ async function resetTemplate() {
   } catch (e) { return }
   templateSaving.value = true
   try {
-    await api.post(`/admin/mail-templates/${templateType.value}/reset`)
+    await api.post(`/admin/mail-templates/${templateType.value}/reset`, { lang: templateLang.value })
     await loadMailTemplates()
     ElMessage.success('已恢复默认模板')
   } catch (e) {
@@ -1098,7 +1107,7 @@ async function testMail() {
   }
   mailTesting.value = true
   try {
-    await api.post('/admin/mail-settings/test', { email: mailForm.value.testTo.trim() })
+    await api.post('/admin/mail-settings/test', { email: mailForm.value.testTo.trim(), lang: mailTestLang.value })
     ElMessage.success('测试邮件已发送，请查收')
   } catch (e) {
     /* 拦截器已提示 */

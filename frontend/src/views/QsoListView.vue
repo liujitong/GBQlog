@@ -336,6 +336,12 @@
         <el-form-item label="对方邮箱">
           <el-input v-model="qrMail.email" class="mono" placeholder="om@example.com" />
         </el-form-item>
+        <el-form-item label="邮件语言">
+          <el-select v-model="qrLang" style="width: 180px">
+            <el-option label="中文" value="zh" />
+            <el-option label="English" value="en" />
+          </el-select>
+        </el-form-item>
         <el-form-item>
           <el-button :loading="qrMailing" @click="sendQrLink('confirm')">发确认链接</el-button>
         </el-form-item>
@@ -424,6 +430,7 @@ const qrUrl = ref('')
 const qrRow = ref(null)
 const qrMail = reactive({ email: '' })
 const qrMailing = ref(false)
+const qrLang = ref('zh')
 
 function onSatChange(v) {
   if (v) form.propMode = form.propMode || 'SAT'
@@ -737,7 +744,8 @@ async function sendQrLink(kind) {
   try {
     const res = await api.post(`/qso/${qrRow.value.id}/send-link`, {
       email: qrMail.email.trim(),
-      kind
+      kind,
+      lang: qrLang.value
     })
     ElMessage.success(`已发送${kind === 'sign' ? '签收' : '确认'}链接到 ${res?.to || qrMail.email}`)
   } catch (e) {

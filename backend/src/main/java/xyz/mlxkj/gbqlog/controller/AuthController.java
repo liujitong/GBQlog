@@ -41,7 +41,7 @@ public class AuthController {
     @PostMapping("/email-code")
     public ApiResponse<Map<String, Object>> emailCode(@Valid @RequestBody AuthDtos.CodeRequest req) {
         String purpose = req.purpose() == null || req.purpose().isBlank() ? "REGISTER" : req.purpose();
-        String devCode = emailService.sendCode(req.email(), purpose, props.getAuth().getCodeMinutes());
+        String devCode = emailService.sendCode(req.email(), purpose, props.getAuth().getCodeMinutes(), req.lang());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("sent", true);
         if (devCode != null) {

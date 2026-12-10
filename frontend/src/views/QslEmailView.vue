@@ -31,6 +31,12 @@
               <el-form-item label="对方邮箱" required>
                 <el-input v-model="form.to" class="mono" placeholder="om@example.com" />
               </el-form-item>
+              <el-form-item label="邮件语言">
+                <el-select v-model="form.lang" style="width: 180px">
+                  <el-option label="中文" value="zh" />
+                  <el-option label="English" value="en" />
+                </el-select>
+              </el-form-item>
               <el-form-item>
                 <el-button type="primary" :loading="sending" @click="send">生成并发送电子 QSL</el-button>
               </el-form-item>
@@ -126,30 +132,50 @@ const qslImages = ref([])
 const sending = ref(false)
 const savingTpl = ref(false)
 const searching = ref(false)
-const form = reactive({ qsoId: null, templateId: null, to: '' })
+const form = reactive({ qsoId: null, templateId: null, to: '', lang: 'zh' })
 const tpl = reactive({ id: null, name: '', backgroundUrl: '', imageCode: '', configJson: '' })
 const cfg = reactive({
   block: { x: 80, y: 80, w: 1100, h: 320, color: '#000000', opacity: 0.45 },
   text: {
     color: '#ffffff',
     size: 30,
-    template: '{{qsoCallsign}}  ·  {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
+    template: '{{qsoCallsign}}  ·  {{qsoFreqMhz}} MHz {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
   },
   customText: ''
 })
 
 const imageFields = [
   { key: 'qsoCallsign', label: '对方呼号' },
+  { key: 'qsoName', label: '对方姓名' },
+  { key: 'qsoEmail', label: '对方邮箱' },
   { key: 'qsoDate', label: '通联日期' },
   { key: 'qsoTime', label: '通联时间' },
+  { key: 'qsoFreqMhz', label: '通联频率' },
   { key: 'qsoBand', label: '波段' },
   { key: 'qsoMode', label: '模式' },
+  { key: 'qsoSubmode', label: '子模式' },
+  { key: 'qsoTxPower', label: '发射功率' },
   { key: 'qsoRstSent', label: '我方 RST' },
   { key: 'qsoRstRecv', label: '对方 RST' },
   { key: 'qsoQth', label: '对方 QTH' },
   { key: 'qsoGrid', label: '对方网格' },
   { key: 'qsoCountry', label: '国家/地区' },
   { key: 'qsoState', label: '省/州' },
+  { key: 'qsoCont', label: '大洲' },
+  { key: 'qsoCqZone', label: 'CQ 区' },
+  { key: 'qsoItuZone', label: 'ITU 区' },
+  { key: 'qsoIota', label: 'IOTA 编号' },
+  { key: 'qsoSota', label: 'SOTA 编号' },
+  { key: 'qsoPota', label: 'POTA 编号' },
+  { key: 'qsoPropMode', label: '传播模式' },
+  { key: 'qsoSatName', label: '卫星名称' },
+  { key: 'qsoSatMode', label: '卫星模式' },
+  { key: 'qsoQslVia', label: 'QSL 方式' },
+  { key: 'qsoQslSent', label: 'QSL 已寄出' },
+  { key: 'qsoQslRcvd', label: 'QSL 已收到' },
+  { key: 'qsoOperator', label: '操作员' },
+  { key: 'qsoLogbook', label: '日志簿' },
+  { key: 'qsoRemark', label: 'QSO 备注' },
   { key: 'stationCallsign', label: '本台呼号' },
   { key: 'stationName', label: '台站名称' },
   { key: 'myQth', label: '我方 QTH' },
@@ -200,7 +226,7 @@ function applyTemplate() {
     Object.assign(cfg.block, c.block || {})
     Object.assign(cfg.text, c.text || {})
     if (!cfg.text.template) {
-      cfg.text.template = '{{qsoCallsign}}  ·  {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
+      cfg.text.template = '{{qsoCallsign}}  ·  {{qsoFreqMhz}} MHz {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
     }
     cfg.customText = c.customText || ''
   } catch { /* ignore */ }
@@ -291,16 +317,36 @@ async function draw(canvas) {
 function imageValues(q) {
   return {
     qsoCallsign: q.callsign || '',
+    qsoName: q.name || '',
+    qsoEmail: q.email || '',
     qsoDate: q.qsoTimeUtc ? q.qsoTimeUtc.slice(0, 10) : '',
     qsoTime: q.qsoTimeUtc ? utcToLocal(q.qsoTimeUtc) : '',
+    qsoFreqMhz: q.freqMhz != null ? `${q.freqMhz} MHz` : '',
     qsoBand: q.band || '',
     qsoMode: q.mode || '',
+    qsoSubmode: q.submode || '',
+    qsoTxPower: q.txPower != null ? `${q.txPower} W` : '',
     qsoRstSent: q.rstSent || '',
     qsoRstRecv: q.rstRecv || '',
     qsoQth: q.qth || '',
     qsoGrid: q.grid || '',
     qsoCountry: q.countryZh || q.country || '',
     qsoState: q.subdivision || q.state || '',
+    qsoCont: q.cont || '',
+    qsoCqZone: q.cqz != null ? `CQ ${q.cqz}` : '',
+    qsoItuZone: q.ituz != null ? `ITU ${q.ituz}` : '',
+    qsoIota: q.iota || '',
+    qsoSota: q.sotaRef || '',
+    qsoPota: q.potaRef || '',
+    qsoPropMode: q.propMode || '',
+    qsoSatName: q.satName || '',
+    qsoSatMode: q.satMode || '',
+    qsoQslVia: q.qslVia || '',
+    qsoQslSent: q.qslSent || '',
+    qsoQslRcvd: q.qslRcvd || '',
+    qsoOperator: q.operatorCallsign || '',
+    qsoLogbook: q.logbookName || '',
+    qsoRemark: q.remark || q.notes || '', 
     stationCallsign: q.stationCallsign || '',
     stationName: q.stationName || '',
     myQth: q.stationQth || '',
@@ -370,6 +416,7 @@ async function send() {
       qsoId: String(form.qsoId),
       to: form.to.trim(),
       templateId: form.templateId ? String(form.templateId) : '',
+      lang: form.lang,
       imageBase64
     })
     ElMessage.success(`电子 QSL 已发送：${r.qslNo}`)

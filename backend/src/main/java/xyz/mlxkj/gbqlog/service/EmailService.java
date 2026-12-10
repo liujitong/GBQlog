@@ -29,7 +29,7 @@ public class EmailService {
      * 生成验证码并尝试发送。返回 devCode 仅用于未配置 SMTP 的开发环境
      * （此时验证码会打印在服务端日志里）。
      */
-    public String sendCode(String email, String purpose, int validMinutes) {
+    public String sendCode(String email, String purpose, int validMinutes, String lang) {
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
         EmailCode row = new EmailCode();
         row.setEmail(email);
@@ -47,7 +47,7 @@ public class EmailService {
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("emailCode", code);
         vars.put("validMinutes", String.valueOf(validMinutes));
-        mailTemplateService.send("verify", email, vars);
+        mailTemplateService.send("verify", email, lang, vars);
         return null;
     }
 
