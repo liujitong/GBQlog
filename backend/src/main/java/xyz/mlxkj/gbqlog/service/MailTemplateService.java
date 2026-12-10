@@ -70,7 +70,6 @@ public class MailTemplateService {
                                 + qsoInfo("zh")
                                 + "<p style=\"margin:14px 0 12px\">麻烦你确认一下这次通联是否真实发生：</p>"
                                 + action("zh", "{{confirmUrl}}", "确认这次通联")
-                                + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">确认通联与卡片签收是两件独立的事，本邮件只用于确认通联。</p>"
                                 + "{{customNote}}"
                                 + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
         EN_DEFAULTS.put("confirm", new Definition("confirm", "Contact confirmation link",
@@ -81,7 +80,6 @@ public class MailTemplateService {
                                 + qsoInfo("en")
                                 + "<p style=\"margin:14px 0 12px\">Please confirm whether this contact took place:</p>"
                                 + action("en", "{{confirmUrl}}", "Confirm this contact")
-                                + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">Contact confirmation and QSL card receipt are independent. This email is only for confirming the contact.</p>"
                                 + "{{customNote}}"
                                 + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
 

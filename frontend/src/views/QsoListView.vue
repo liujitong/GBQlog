@@ -331,7 +331,6 @@
         </p>
         <p class="qr-url mono">{{ qrUrl }}</p>
       </div>
-      <p class="muted qr-tip">对方无需注册账号，打开链接即可确认此次通联。</p>
       <el-form label-width="92px" class="qr-mail-form" @submit.prevent>
         <el-form-item label="对方邮箱">
           <el-input v-model="qrMail.email" class="mono" placeholder="om@example.com" />

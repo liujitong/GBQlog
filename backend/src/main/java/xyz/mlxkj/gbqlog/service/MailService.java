@@ -169,7 +169,7 @@ public class MailService {
     public void testSend(String to, AuthUser user) {
         sendText(to, "[GBQlog] SMTP 测试邮件",
                 "这是一封 GBQlog 的测试邮件。\n收到它说明 SMTP 配置有效，"
-                        + "公开页的「索取通信地址」「发送确认/签收链接」都可以正常发信了。\n\n73!");
+                        + "SMTP 配置正常。\n\n73!");
         auditService.log("MAIL_SETTINGS_TEST", "app_setting", null, "测试邮件发送至 " + maskEmail(to));
     }
 
