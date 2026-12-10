@@ -22,6 +22,9 @@
                   <el-option v-for="q in qsoOptions" :key="q.id" :value="q.id"
                              :label="`${q.callsign} · ${q.band || ''} ${q.mode || ''} · ${q.qsoTimeUtc || ''}`" />
                 </el-select>
+                <el-checkbox v-model="hideCardSent" style="margin-top: 4px" @change="onHideCardSentChange">
+                  隐藏已发卡 QSO
+                </el-checkbox>
               </el-form-item>
               <el-form-item label="模板">
                 <el-select v-model="form.templateId" style="width: 100%" @change="applyTemplate">
@@ -132,6 +135,7 @@ const qslImages = ref([])
 const sending = ref(false)
 const savingTpl = ref(false)
 const searching = ref(false)
+const hideCardSent = ref(true)
 const form = reactive({ qsoId: null, templateId: null, to: '', lang: 'zh' })
 const tpl = reactive({ id: null, name: '', backgroundUrl: '', imageCode: '', configJson: '' })
 const cfg = reactive({
@@ -296,7 +300,7 @@ async function searchQso(keyword) {
   searching.value = true
   try {
     const data = await api.get(`/logbooks/${app.currentLogbook.id}/qso`, {
-      params: { callsign: keyword || undefined, size: 30, page: 1 }
+      params: { callsign: keyword || undefined, size: 30, page: 1, hideCardSent: hideCardSent.value }
     })
     qsoOptions.value = data.records || []
     if (!form.qsoId && qsoOptions.value.length) form.qsoId = qsoOptions.value[0].id
@@ -469,6 +473,8 @@ async function send() {
     })
     ElMessage.success(`电子 QSL 已发送：${r.qslNo}`)
     form.to = ''
+    form.qsoId = null
+    await searchQso('')
   } catch (e) {
     if (!e?._notified) ElMessage.error(e?.message || '发送失败')
   } finally { sending.value = false }

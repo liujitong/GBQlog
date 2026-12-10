@@ -272,7 +272,9 @@ public final class QsoDtos {
             String keyword,
             int page,
             int size,
-            String sort
+            String sort,
+            /** 电子 QSL 发卡用：true = 隐藏 QSO 日志里已发卡（QSL_SENT=Y）的记录 */
+            Boolean hideCardSent
     ) {
     }
 }
