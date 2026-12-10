@@ -8,11 +8,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVRecord;
 import xyz.mlxkj.gbqlog.domain.entity.RefDataStatus;
 import xyz.mlxkj.gbqlog.domain.entity.RefSatellite;
 import xyz.mlxkj.gbqlog.mapper.RefDataStatusMapper;
 import xyz.mlxkj.gbqlog.mapper.RefSatelliteMapper;
-import xyz.mlxkj.gbqlog.util.SatelliteNames;
 import xyz.mlxkj.gbqlog.util.SatelliteNames;
 import xyz.mlxkj.gbqlog.util.Times;
 
@@ -26,8 +28,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 参考数据更新：业余卫星 / POTA 公园。
@@ -43,7 +43,6 @@ public class SatelliteDataService {
     private static final String SAT_URL =
             "https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=json";
     private static final String POTA_URL = "https://pota.app/all_parks_ext.csv";
-    private static final Pattern CSV_FIELD = Pattern.compile("\"([^\"]*)\"");
 
     private final RefSatelliteMapper satelliteMapper;
     private final RefDataStatusMapper statusMapper;
@@ -126,24 +125,24 @@ public class SatelliteDataService {
             String body = get(POTA_URL);
             List<Object[]> rows = new ArrayList<>();
             LocalDateTime now = Times.now();
-            String[] lines = body.split("\\r?\\n");
-            for (int i = 1; i < lines.length; i++) {
-                String line = lines[i].trim();
-                if (line.isEmpty()) {
-                    continue;
+            // CSV 库：https://commons.apache.org/proper/commons-csv/
+            // 替代旧的正则匹配：POTA 字段可能含逗号、引号或换行，正则只能处理最简单的情况。
+            try (CSVParser parser = CSVParser.parse(body, CSVFormat.DEFAULT)) {
+                boolean header = true;
+                for (CSVRecord record : parser) {
+                    if (header) {
+                        header = false;
+                        continue;
+                    }
+                    if (record.size() < 3 || record.get(0).isBlank()) {
+                        continue;
+                    }
+                    boolean active = "1".equals(record.get(2).trim())
+                            || "true".equalsIgnoreCase(record.get(2).trim());
+                    Double lat = record.size() > 5 ? parseDouble(record.get(5)) : null;
+                    Double lon = record.size() > 6 ? parseDouble(record.get(6)) : null;
+                    rows.add(new Object[]{record.get(0).trim(), record.get(1).trim(), active, lat, lon, now});
                 }
-                List<String> f = new ArrayList<>();
-                Matcher m = CSV_FIELD.matcher(line);
-                while (m.find()) {
-                    f.add(m.group(1));
-                }
-                if (f.size() < 3 || f.get(0).isBlank()) {
-                    continue;
-                }
-                boolean active = "1".equals(f.get(2).trim()) || "true".equalsIgnoreCase(f.get(2).trim());
-                Double lat = f.size() > 5 ? parseDouble(f.get(5)) : null;
-                Double lon = f.size() > 6 ? parseDouble(f.get(6)) : null;
-                rows.add(new Object[]{f.get(0).trim(), f.get(1).trim(), active, lat, lon, now});
             }
             jdbc.update("DELETE FROM ref_pota_park");
             if (!rows.isEmpty()) {

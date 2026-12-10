@@ -12,10 +12,6 @@ import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.SiteSettingsService;
 import xyz.mlxkj.gbqlog.service.SpotService;
 import xyz.mlxkj.gbqlog.service.StatService;
-import xyz.mlxkj.gbqlog.service.RefDataService;
-import xyz.mlxkj.gbqlog.service.SatelliteDataService;
-import xyz.mlxkj.gbqlog.service.SiteSettingsService;
-import xyz.mlxkj.gbqlog.service.SpotService;
 import xyz.mlxkj.gbqlog.service.UpdateService;
 
 import java.util.LinkedHashMap;

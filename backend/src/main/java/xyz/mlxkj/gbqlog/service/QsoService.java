@@ -7,6 +7,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVPrinter;
 import org.springframework.transaction.annotation.Transactional;
 import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.common.PageResult;
@@ -89,42 +91,39 @@ public class QsoService {
         }
         w.last("LIMIT 100000");
         List<Qso> list = qsoMapper.selectList(w);
+        // CSV 库：https://commons.apache.org/proper/commons-csv/
+        // 统一处理逗号、引号、换行转义，替代手写 csvRow。
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("CALL,QSO_DATE,TIME_ON_UTC,BAND,FREQ_MHZ,MODE,SUBMODE,RST_SENT,RST_RCVD,")
-                .append("GRID,COUNTRY,COUNTRY_EN,DXCC,SUBDIVISION,CQZ,ITUZ,IOTA,SOTA,POTA,QSL_SENT,QSL_RCVD,LOTW,EQSL,")
-                .append("STATION_CALLSIGN,OPERATOR,REMARK\n");
-        for (Qso q : list) {
-            csvRow(sb, q.getCallsign(),
-                    q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString(),
-                    q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalTime().toString(),
-                    q.getBand(), q.getFreqMhz() == null ? "" : q.getFreqMhz().toPlainString(),
-                    q.getMode(), q.getSubmode(), q.getRstSent(), q.getRstRecv(), q.getGrid(),
-                    q.getCountry(), dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
-                    q.getDxcc() == null ? "" : q.getDxcc().toString(),
-                    q.getSubdivision(),
-                    q.getCqz() == null ? "" : q.getCqz().toString(),
-                    q.getItuz() == null ? "" : q.getItuz().toString(),
-                    q.getIota(), q.getSotaRef(), q.getPotaRef(),
-                    q.getQslSent(), q.getQslRcvd(), q.getLotwSent(), q.getEqslSent(),
-                    q.getStationCallsign(), q.getOperatorCallsign(), q.getRemark());
+        CSVFormat format = CSVFormat.DEFAULT.builder()
+                .setHeader("CALL", "QSO_DATE", "TIME_ON_UTC", "BAND", "FREQ_MHZ", "MODE", "SUBMODE",
+                        "RST_SENT", "RST_RCVD", "GRID", "COUNTRY", "COUNTRY_EN", "DXCC", "SUBDIVISION",
+                        "CQZ", "ITUZ", "IOTA", "SOTA", "POTA", "QSL_SENT", "QSL_RCVD", "LOTW", "EQSL",
+                        "STATION_CALLSIGN", "OPERATOR", "REMARK")
+                .build();
+        try (CSVPrinter printer = new CSVPrinter(sb, format)) {
+            for (Qso q : list) {
+                printer.printRecord(q.getCallsign(),
+                        q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString(),
+                        q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalTime().toString(),
+                        q.getBand(), q.getFreqMhz() == null ? "" : q.getFreqMhz().toPlainString(),
+                        q.getMode(), q.getSubmode(), q.getRstSent(), q.getRstRecv(), q.getGrid(),
+                        q.getCountry(), dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
+                        q.getDxcc() == null ? "" : q.getDxcc().toString(),
+                        q.getSubdivision(),
+                        q.getCqz() == null ? "" : q.getCqz().toString(),
+                        q.getItuz() == null ? "" : q.getItuz().toString(),
+                        q.getIota(), q.getSotaRef(), q.getPotaRef(),
+                        q.getQslSent(), q.getQslRcvd(), q.getLotwSent(), q.getEqslSent(),
+                        q.getStationCallsign(), q.getOperatorCallsign(), q.getRemark());
+            }
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("CSV 导出失败", e);
         }
         auditService.log("QSO_EXPORT_CSV", "logbook", logbookId, "导出 " + list.size() + " 条");
         return sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    private void csvRow(StringBuilder sb, String... cells) {
-        for (int i = 0; i < cells.length; i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            String v = cells[i] == null ? "" : cells[i].replace("\r", " ").replace("\n", " ");
-            if (v.contains(",") || v.contains("\"")) {
-                v = '"' + v.replace("\"", "\"\"") + '"';
-            }
-            sb.append(v);
-        }
-        sb.append('\n');
-    }
+
 
     private LambdaQueryWrapper<Qso> buildQuery(Long logbookId, QsoDtos.QsoFilter f) {
         LambdaQueryWrapper<Qso> w = Wrappers.<Qso>lambdaQuery().eq(Qso::getLogbookId, logbookId);
