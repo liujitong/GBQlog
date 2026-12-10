@@ -60,7 +60,7 @@ GBQlog 面向个人 / 团队业余无线电台站，用于记录与管理通联�
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
 | 运行时 | JDK 21 | LTS，使用 record / switch pattern / text block |
-| 后端 | Spring Boot 3.3.5、Spring Security 6、MyBatis-Plus 3.5.9、Flyway 10 | 无状态 JWT，方法级 `@PreAuthorize` |
+| 后端 | Spring Boot 3.3.5、Spring Security 6、MyBatis-Plus 3.5.9、Flyway 10、Apache Commons CSV | 无状态 JWT，方法级 `@PreAuthorize`；CSV 解析/导出不手写 |
 | 数据库 | MySQL 8（生产）/ H2 文件库（开发） | 双 profile，Schema 由 Flyway 管理 |
 | 前端 | Vue 3.5、Vite 6、Element Plus、Pinia、vue-i18n、ECharts | 中英双语，响应式布局 |
 | 三维 | three.js（仅地球页按需加载） | 陆地轮廓用 Natural Earth 110m 数据在浏览器里现画贴图，不依赖任何外部图片/CDN，内网可用 |
@@ -152,7 +152,7 @@ gbqlog/
 │   │   ├── mapper/          # MyBatis-Plus Mapper
 │   │   ├── security/        # JWT、API Token、当前用户
 │   │   ├── service/         # 业务逻辑（含 ADIF、DXCC、迁移）
-│   │   └── util/            # 网格换算等
+│   │   └── util/            # 领域工具（网格、ADIF、DXCC 等）
 │   ├── src/main/resources/
 │   │   ├── db/migration/    # Flyway V1 建表、V2 参考数据
 │   │   ├── cty.txt          # DXCC 前缀库

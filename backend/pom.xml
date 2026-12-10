@@ -13,7 +13,7 @@
 
     <groupId>xyz.mlxkj</groupId>
     <artifactId>gbqlog-server</artifactId>
-    <version>1.55.0</version>
+    <version>1.55.1</version>
     <name>gbqlog-server</name>
     <description>GBQlog - 业余无线电通联日志管理系统（多操作员版）</description>
 
@@ -102,6 +102,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- CSV 解析/导出：替代手写正则与逗号拼接，见 docs/技术/依赖与复用.md -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>1.12.0</version>
+        </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
