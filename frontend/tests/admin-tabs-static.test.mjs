@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const admin = fs.readFileSync(path.join(root, 'src/views/AdminView.vue'), 'utf8')
 const resources = fs.readFileSync(path.join(root, 'src/views/ResourcesView.vue'), 'utf8')
+const eqsl = fs.readFileSync(path.join(root, 'src/views/QslEmailView.vue'), 'utf8')
 
 /**
  * 回归测试：1.52.0 的页面能正常渲染，但模板引用的处理器在 <script setup> 中不存在，
@@ -37,4 +38,12 @@ test('ResourcesView 呼号页只保留 QSL 地址维护，折叠按钮处理器�
   assert.match(resources, /qsl-address/, '缺少 QSL 地址保存调用')
   assert.doesNotMatch(resources, /呼号前后缀说明/, '呼号前后缀说明应已移除')
   assert.doesNotMatch(resources, /添加呼号/, '资源页不应再有添加呼号权限')
+})
+
+test('电子 QSL 图片模板提供完整字段并带频率/邮件语言', () => {
+  for (const key of ['qsoFreqMhz', 'qsoEmail', 'qsoName', 'qsoOperatorName', 'qsoLotwSent', 'qsoDevicePower', 'myAntenna']) {
+    assert.match(eqsl, new RegExp(`key: '${key}'`), `电子QSL字段缺少 ${key}`)
+  }
+  assert.match(eqsl, /form\.lang/, '电子QSL发送表单缺少邮件语言选择')
+  assert.match(eqsl, /邮件语言/, '电子QSL发送表单缺少邮件语言标签')
 })

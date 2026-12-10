@@ -78,8 +78,18 @@ class MailBilingualTest {
         assertTrue(confirm != null);
         assertEquals("EN TEST SUBJECT", confirm.path("subjectEn").asText());
 
+        // 自定义模板即使没有页脚，渲染时也必须补上统一页脚
+        assertEquals(200, call(HttpMethod.PUT, "/api/admin/mail-templates/confirm",
+                Map.of("lang", "zh", "subject", "自定义主题", "body", "<p>自定义模板无页脚</p>"), admin)
+                .path("code").asInt());
+        JsonNode customPreview = call(HttpMethod.GET, "/api/admin/mail-templates/confirm/preview?lang=zh", null, admin);
+        assertTrue(customPreview.path("data").path("body").asText().contains("生成并发送"),
+                "自定义模板渲染后必须自动补页脚");
+
         assertEquals(200, call(HttpMethod.POST, "/api/admin/mail-templates/confirm/reset",
                 Map.of("lang", "en"), admin).path("code").asInt());
+        assertEquals(200, call(HttpMethod.POST, "/api/admin/mail-templates/confirm/reset",
+                Map.of("lang", "zh"), admin).path("code").asInt());
         JsonNode afterReset = call(HttpMethod.GET, "/api/admin/mail-templates", null, admin);
         assertTrue(!afterReset.toString().contains("EN TEST SUBJECT"), "英文模板恢复默认失败");
     }

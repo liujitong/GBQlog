@@ -44,196 +44,175 @@ public class MailTemplateService {
             </div>""";
 
     static {
+        String zhTone = "linear-gradient(135deg,#0f172a,#1e3a8a)";
+        String enTone = "linear-gradient(135deg,#0f172a,#1e3a8a)";
+        String zhSignTone = "linear-gradient(135deg,#0f172a,#0e7490)";
+        String enSignTone = "linear-gradient(135deg,#0f172a,#0e7490)";
+
         DEFAULTS.put("verify", new Definition("verify", "邮箱验证码",
                 "[{{siteName}}] 邮箱验证码",
-                """
-                <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#f1f5f9;padding:28px">
-                  <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden">
-                    <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 26px;color:#fff">
-                      <div style="font-size:13px;letter-spacing:2px;opacity:.8">{{siteName}}</div>
-                      <div style="font-size:22px;font-weight:700;margin-top:4px">邮箱验证码</div>
-                    </div>
-                    <div style="padding:26px">
-                      <p style="margin:0 0 14px;color:#334155">你好，你的验证码是：</p>
-                      <div style="font-size:30px;font-weight:700;letter-spacing:8px;color:#1e3a8a;background:#eff6ff;border-radius:10px;padding:14px;text-align:center">{{emailCode}}</div>
-                      <p style="margin:14px 0 0;color:#64748b;font-size:13px">验证码 {{validMinutes}} 分钟内有效，如非本人操作请忽略这封邮件。</p>
-                    </div>
-                  </div>
-                </div>
-                """));
+                shell("zh", "邮箱验证码", zhTone,
+                        "<p style=\"margin:0 0 14px\">你好，你的验证码是：</p>"
+                                + "<div style=\"font-size:30px;font-weight:700;letter-spacing:8px;color:#1e3a8a;background:#eff6ff;border-radius:10px;padding:14px;text-align:center\">{{emailCode}}</div>"
+                                + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">验证码 {{validMinutes}} 分钟内有效，如非本人操作请忽略这封邮件。</p>")));
+        EN_DEFAULTS.put("verify", new Definition("verify", "Email verification",
+                "[{{siteName}}] Email verification code",
+                shell("en", "Email verification", enTone,
+                        "<p style=\"margin:0 0 14px\">Hello, your verification code is:</p>"
+                                + "<div style=\"font-size:30px;font-weight:700;letter-spacing:8px;color:#1e3a8a;background:#eff6ff;border-radius:10px;padding:14px;text-align:center\">{{emailCode}}</div>"
+                                + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">The code is valid for {{validMinutes}} minutes. If you did not request it, please ignore this email.</p>")));
 
-        String linkStyle = "display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;margin:6px 6px 6px 0";
-        String box = "max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
         DEFAULTS.put("confirm", new Definition("confirm", "通联确认链接",
                 "[{{siteName}}] 通联确认 - {{stationCallsign}} ⇄ {{qsoCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:28px\">"
-                        + "<div style=\"" + box + "\">"
-                        + "<div style=\"background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 26px;color:#fff\">"
-                        + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
-                        + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">通联确认</div></div>"
-                        + "<div style=\"padding:26px;color:#334155\">"
-                        + "<p style=\"margin:0 0 12px\">老朋友你好 / Hello OM,</p>"
-                        + "<p style=\"margin:0 0 8px\">我的日志里记录了这次通联：</p>"
-                        + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;line-height:1.9\">"
-                        + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>"
-                        + "时间：{{qsoTimeUtc}}<br>频率 / 波段 / 模式：{{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>"
-                        + "RST：{{qsoRstSent}} / {{qsoRstRecv}}{{qsoExtra}}</div>"
-                        + "<p style=\"margin:0 0 12px\">麻烦你确认一下这次通联是否真实发生：</p>"
-                        + "<a href=\"{{confirmUrl}}\" style=\"" + linkStyle + "\">确认这次通联</a>"
-                        + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">确认通联与卡片签收是两件独立的事，本邮件只用于确认通联。</p>"
-                        + "{{customNote}}"
-                        + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
-                        + "</div></div></div>"));
+                shell("zh", "通联确认", zhTone,
+                        "<p style=\"margin:0 0 12px\">老朋友你好，</p>"
+                                + "<p style=\"margin:0 0 8px\">我的日志里记录了这次通联：</p>"
+                                + qsoInfo("zh")
+                                + "<p style=\"margin:14px 0 12px\">麻烦你确认一下这次通联是否真实发生：</p>"
+                                + action("zh", "{{confirmUrl}}", "确认这次通联")
+                                + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">确认通联与卡片签收是两件独立的事，本邮件只用于确认通联。</p>"
+                                + "{{customNote}}"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
+        EN_DEFAULTS.put("confirm", new Definition("confirm", "Contact confirmation link",
+                "[{{siteName}}] Contact confirmation - {{stationCallsign}} ⇄ {{qsoCallsign}}",
+                shell("en", "Contact confirmation", enTone,
+                        "<p style=\"margin:0 0 12px\">Hello OM,</p>"
+                                + "<p style=\"margin:0 0 8px\">I have this contact in my log:</p>"
+                                + qsoInfo("en")
+                                + "<p style=\"margin:14px 0 12px\">Please confirm whether this contact took place:</p>"
+                                + action("en", "{{confirmUrl}}", "Confirm this contact")
+                                + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">Contact confirmation and QSL card receipt are independent. This email is only for confirming the contact.</p>"
+                                + "{{customNote}}"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
 
         DEFAULTS.put("sign", new Definition("sign", "卡片签收链接",
                 "[{{siteName}}] QSL 卡片签收 - {{stationCallsign}} ⇄ {{qsoCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:28px\">"
-                        + "<div style=\"" + box + "\">"
-                        + "<div style=\"background:linear-gradient(135deg,#0f172a,#0e7490);padding:22px 26px;color:#fff\">"
-                        + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
-                        + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">QSL 卡片签收</div></div>"
-                        + "<div style=\"padding:26px;color:#334155\">"
-                        + "<p style=\"margin:0 0 12px\">老朋友你好 / Hello OM,</p>"
-                        + "<p style=\"margin:0 0 8px\">我的 QSL 卡片已经寄出：</p>"
-                        + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;line-height:1.9\">"
-                        + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>"
-                        + "时间：{{qsoTimeUtc}}<br>频率 / 波段 / 模式：{{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}{{qsoExtra}}</div>"
-                        + "<a href=\"{{signUrl}}\" style=\"" + linkStyle + "\">我已收到卡片，签收</a>"
-                        + "{{customNote}}"
-                        + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
-                        + "</div></div></div>"));
+                shell("zh", "QSL 卡片签收", zhSignTone,
+                        "<p style=\"margin:0 0 12px\">老朋友你好，</p>"
+                                + "<p style=\"margin:0 0 8px\">我的 QSL 卡片已经寄出：</p>"
+                                + qsoInfo("zh")
+                                + "<p style=\"margin:14px 0 12px\">收到卡片后，请点下面的链接确认签收：</p>"
+                                + action("zh", "{{signUrl}}", "我已收到卡片，签收")
+                                + "{{customNote}}"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
+        EN_DEFAULTS.put("sign", new Definition("sign", "QSL card receipt link",
+                "[{{siteName}}] QSL card receipt - {{stationCallsign}} ⇄ {{qsoCallsign}}",
+                shell("en", "QSL card receipt", enSignTone,
+                        "<p style=\"margin:0 0 12px\">Hello OM,</p>"
+                                + "<p style=\"margin:0 0 8px\">My QSL card has been sent:</p>"
+                                + qsoInfo("en")
+                                + "<p style=\"margin:14px 0 12px\">When you receive it, please confirm receipt with the button below:</p>"
+                                + action("en", "{{signUrl}}", "I received the card")
+                                + "{{customNote}}"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
 
-        Definition signDef = DEFAULTS.get("sign");
-        String signConfirmedBody = signDef.body().replaceAll(
-                "<a href=\"\\{\\{confirmUrl}}[^>]*>.*?</a>", "");
         DEFAULTS.put("signConfirmed", new Definition("signConfirmed", "卡片签收（通联已确认）",
-                signDef.subject(), signConfirmedBody));
+                DEFAULTS.get("sign").subject(),
+                shell("zh", "QSL 卡片签收", zhSignTone,
+                        "<p style=\"margin:0 0 12px\">老朋友你好，</p>"
+                                + "<p style=\"margin:0 0 8px\">我的 QSL 卡片已经寄出：</p>"
+                                + qsoInfo("zh")
+                                + "{{customNote}}"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
+        EN_DEFAULTS.put("signConfirmed", new Definition("signConfirmed", "Card receipt (contact confirmed)",
+                EN_DEFAULTS.get("sign").subject(),
+                shell("en", "QSL card receipt", enSignTone,
+                        "<p style=\"margin:0 0 12px\">Hello OM,</p>"
+                                + "<p style=\"margin:0 0 8px\">My QSL card has been sent:</p>"
+                                + qsoInfo("en")
+                                + "{{customNote}}"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
 
         DEFAULTS.put("address", new Definition("address", "通信地址邮件",
                 "我的通信地址 / My QSL address - {{stationCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:28px\">"
-                        + "<div style=\"" + box + "\">"
-                        + "<div style=\"background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 26px;color:#fff\">"
-                        + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
-                        + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">我的通信地址</div></div>"
-                        + "<div style=\"padding:26px;color:#334155\">"
-                        + "<p style=\"margin:0 0 12px\">老朋友你好 / Hello OM,</p>"
-                        + "<p style=\"margin:0 0 8px\">非常感谢你与我通联，我的通信地址如下：</p>"
-                        + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:14px;line-height:1.9\">"
-                        + "<b>{{stationAddress}}</b> {{stationCallsign}} &lt;收&gt;<br>{{stationName}}"
-                        + "</div>"
-                        + "<p style=\"margin:0 0 8px\">你我的通联记录：<b>{{qsoCallsign}}</b> · {{qsoTimeUtc}} · {{qsoBand}} {{qsoMode}}</p>"
-                        + "<p style=\"margin:0 0 8px;color:#64748b\">如需 QSL 卡片，请来信注明你的呼号与邮寄地址。</p>"
-                        + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
-                        + "</div></div></div>"));
+                shell("zh", "我的通信地址", zhTone,
+                        "<p style=\"margin:0 0 12px\">老朋友你好，</p>"
+                                + "<p style=\"margin:0 0 8px\">非常感谢你与我通联，我的通信地址如下：</p>"
+                                + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:14px;line-height:1.9\">"
+                                + "<b>{{stationAddress}}</b> {{stationCallsign}} &lt;收&gt;<br>{{stationName}}</div>"
+                                + qsoInfo("zh")
+                                + "<p style=\"margin:12px 0 8px;color:#64748b\">如需 QSL 卡片，请来信注明你的呼号与邮寄地址。</p>"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
+        EN_DEFAULTS.put("address", new Definition("address", "Mailing address",
+                "My QSL address - {{stationCallsign}}",
+                shell("en", "My mailing address", enTone,
+                        "<p style=\"margin:0 0 12px\">Hello OM,</p>"
+                                + "<p style=\"margin:0 0 8px\">Thank you for the contact. My mailing address is:</p>"
+                                + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:14px;line-height:1.9\">"
+                                + "<b>{{stationAddress}}</b> {{stationCallsign}} &lt;TO&gt;<br>{{stationName}}</div>"
+                                + qsoInfo("en")
+                                + "<p style=\"margin:12px 0 8px;color:#64748b\">If you need a QSL card, please include your callsign and mailing address in your reply.</p>"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
 
         DEFAULTS.put("eqsl", new Definition("eqsl", "电子 QSL 邮件",
                 "[{{siteName}}] 电子 QSL - {{stationCallsign}} ⇄ {{qsoCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif\">"
-                        + "<div style=\"max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;color:#334155\">"
-                        + "<p style=\"margin:0 0 12px\">你好 / Hello OM,</p>"
-                        + "<p style=\"margin:0 0 12px\">感谢与 <b>{{stationCallsign}}</b> 通联，附上本次通联的电子 QSL 卡片：</p>"
-                        + "<img src=\"cid:qslcard\" alt=\"QSL\" style=\"max-width:100%;border-radius:10px;border:1px solid #e2e8f0\" />"
-                        + "<div style=\"margin-top:14px;line-height:1.9;font-size:14px\">"
-                        + "<b>{{qsoCallsign}}</b> · {{qsoDate}} {{qsoTimeUtc}}<br>"
-                        + "频率 / 波段 / 模式：{{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>RST：{{qsoRstSent}} / {{qsoRstRecv}}"
-                        + "</div>"
-                        + "<p style=\"margin:14px 0 0\"><a href=\"{{confirmUrl}}\" style=\"display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px\">确认这次通联</a></p>"
-                        + "{{customNote}}"
-                        + "<p style=\"margin:20px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>"
-                        + "</div></div>"));
+                shell("zh", "电子 QSL", "linear-gradient(135deg,#0f172a,#0e7490)",
+                        "<p style=\"margin:0 0 12px\">你好，</p>"
+                                + "<p style=\"margin:0 0 12px\">感谢与 <b>{{stationCallsign}}</b> 通联，附上本次通联的电子 QSL 卡片：</p>"
+                                + "<img src=\"cid:qslcard\" alt=\"QSL\" style=\"max-width:100%;border-radius:10px;border:1px solid #e2e8f0\" />"
+                                + "<div style=\"margin-top:14px\">" + qsoInfo("zh") + "</div>"
+                                + "<p style=\"margin:14px 0 0\">" + action("zh", "{{confirmUrl}}", "确认这次通联") + "</p>"
+                                + "{{customNote}}"
+                                + "<p style=\"margin:20px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
+        EN_DEFAULTS.put("eqsl", new Definition("eqsl", "Electronic QSL email",
+                "[{{siteName}}] Electronic QSL - {{stationCallsign}} ⇄ {{qsoCallsign}}",
+                shell("en", "Electronic QSL", "linear-gradient(135deg,#0f172a,#0e7490)",
+                        "<p style=\"margin:0 0 12px\">Hello OM,</p>"
+                                + "<p style=\"margin:0 0 12px\">Thank you for the contact with <b>{{stationCallsign}}</b>. Here is the electronic QSL card:</p>"
+                                + "<img src=\"cid:qslcard\" alt=\"QSL\" style=\"max-width:100%;border-radius:10px;border:1px solid #e2e8f0\" />"
+                                + "<div style=\"margin-top:14px\">" + qsoInfo("en") + "</div>"
+                                + "<p style=\"margin:14px 0 0\">" + action("en", "{{confirmUrl}}", "Confirm this contact") + "</p>"
+                                + "{{customNote}}"
+                                + "<p style=\"margin:20px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
 
         DEFAULTS.put("test", new Definition("test", "SMTP 测试邮件",
                 "[{{siteName}}] SMTP 测试邮件",
-                "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;padding:24px;color:#334155\">"
-                        + "<h2 style=\"margin:0 0 10px;color:#1e3a8a\">{{siteName}} SMTP 测试</h2>"
-                        + "<p>这是一封测试邮件。收到它说明 SMTP 配置有效，公开页的「索取通信地址」「发送确认/签收链接」都可以正常发信了。</p>"
-                        + "<p style=\"margin-top:22px\">73!<br><b>{{operatorCallsign}}</b></p></div>"));
-
-        String enBox = "max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#334155";
-        String enLink = "display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;margin:6px 6px 6px 0";
-        EN_DEFAULTS.put("verify", new Definition("verify", "Email verification",
-                "[{{siteName}}] Email verification code",
-                "<div style=\"background:#f1f5f9;padding:28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif\">"
-                        + "<div style=\"max-width:520px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden\">"
-                        + "<div style=\"background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 26px;color:#fff\">"
-                        + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
-                        + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">Email verification</div></div>"
-                        + "<div style=\"padding:26px;color:#334155\"><p style=\"margin:0 0 14px\">Hello, your verification code is:</p>"
-                        + "<div style=\"font-size:30px;font-weight:700;letter-spacing:8px;color:#1e3a8a;background:#eff6ff;border-radius:10px;padding:14px;text-align:center\">{{emailCode}}</div>"
-                        + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">The code is valid for {{validMinutes}} minutes. If you did not request it, please ignore this email.</p></div></div></div>"));
-
-        EN_DEFAULTS.put("confirm", new Definition("confirm", "Contact confirmation link",
-                "[{{siteName}}] Contact confirmation - {{stationCallsign}} ⇄ {{qsoCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:28px\"><div style=\"" + enBox + "\">"
-                        + "<div style=\"background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 26px;color:#fff\">"
-                        + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
-                        + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">Contact confirmation</div></div>"
-                        + "<div style=\"padding:26px\"><p style=\"margin:0 0 12px\">Hello OM,</p>"
-                        + "<p style=\"margin:0 0 8px\">I have this contact in my log:</p>"
-                        + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;line-height:1.9\">"
-                        + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>Time: {{qsoTimeUtc}}<br>Frequency / Band / Mode: {{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>"
-                        + "RST: {{qsoRstSent}} / {{qsoRstRecv}}{{qsoExtra}}</div>"
-                        + "<p style=\"margin:0 0 12px\">Please confirm whether this contact took place:</p>"
-                        + "<a href=\"{{confirmUrl}}\" style=\"" + enLink + "\">Confirm this contact</a>"
-                        + "<p style=\"margin:14px 0 0;color:#64748b;font-size:13px\">Contact confirmation and QSL card receipt are independent. This email is only for confirming the contact.</p>"
-                        + "{{customNote}}<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p></div></div></div>"));
-
-        EN_DEFAULTS.put("sign", new Definition("sign", "QSL card receipt link",
-                "[{{siteName}}] QSL card receipt - {{stationCallsign}} ⇄ {{qsoCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:28px\"><div style=\"" + enBox + "\">"
-                        + "<div style=\"background:linear-gradient(135deg,#0f172a,#0e7490);padding:22px 26px;color:#fff\">"
-                        + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
-                        + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">QSL card receipt</div></div>"
-                        + "<div style=\"padding:26px\"><p style=\"margin:0 0 12px\">Hello OM,</p>"
-                        + "<p style=\"margin:0 0 8px\">My QSL card has been sent:</p>"
-                        + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;line-height:1.9\">"
-                        + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>Time: {{qsoTimeUtc}}<br>Frequency / Band / Mode: {{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}{{qsoExtra}}</div>"
-                        + "<a href=\"{{signUrl}}\" style=\"" + enLink + "\">I received the card</a>{{customNote}}"
-                        + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p></div></div></div>"));
-
-        Definition enSignDef = EN_DEFAULTS.get("sign");
-        String enSignConfirmedBody = enSignDef.body().replaceAll(
-                "<a href=\"\\{\\{signUrl}}[^>]*>.*?</a>", "");
-        EN_DEFAULTS.put("signConfirmed", new Definition("signConfirmed", "Card receipt (contact confirmed)",
-                enSignDef.subject(), enSignConfirmedBody));
-
-        EN_DEFAULTS.put("address", new Definition("address", "Mailing address",
-                "My QSL address - {{stationCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:28px\"><div style=\"" + enBox + "\">"
-                        + "<div style=\"background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 26px;color:#fff\">"
-                        + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
-                        + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">My mailing address</div></div>"
-                        + "<div style=\"padding:26px\"><p style=\"margin:0 0 12px\">Hello OM,</p>"
-                        + "<p style=\"margin:0 0 8px\">Thank you for the contact. My mailing address is:</p>"
-                        + "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:14px;line-height:1.9\">"
-                        + "<b>{{stationAddress}}</b> {{stationCallsign}} &lt;TO&gt;<br>{{stationName}}</div>"
-                        + "<p style=\"margin:0 0 8px\">Our contact: <b>{{qsoCallsign}}</b> · {{qsoTimeUtc}} · {{qsoFreqMhz}} MHz · {{qsoBand}} {{qsoMode}}</p>"
-                        + "<p style=\"margin:0 0 8px;color:#64748b\">If you need a QSL card, please include your callsign and mailing address in your reply.</p>"
-                        + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p></div></div></div>"));
-
-        EN_DEFAULTS.put("eqsl", new Definition("eqsl", "Electronic QSL email",
-                "[{{siteName}}] Electronic QSL - {{stationCallsign}} ⇄ {{qsoCallsign}}",
-                "<div style=\"background:#f1f5f9;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif\">"
-                        + "<div style=\"max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;color:#334155\">"
-                        + "<p style=\"margin:0 0 12px\">Hello OM,</p>"
-                        + "<p style=\"margin:0 0 12px\">Thank you for the contact with <b>{{stationCallsign}}</b>. Here is the electronic QSL card:</p>"
-                        + "<img src=\"cid:qslcard\" alt=\"QSL\" style=\"max-width:100%;border-radius:10px;border:1px solid #e2e8f0\" />"
-                        + "<div style=\"margin-top:14px;line-height:1.9;font-size:14px\"><b>{{qsoCallsign}}</b> · {{qsoDate}} {{qsoTimeUtc}}<br>"
-                        + "Frequency / Band / Mode: {{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>RST: {{qsoRstSent}} / {{qsoRstRecv}}</div>"
-                        + "<p style=\"margin:14px 0 0\"><a href=\"{{confirmUrl}}\" style=\"display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px\">Confirm this contact</a></p>"
-                        + "{{customNote}}<p style=\"margin:20px 0 0\">73!<br><b>{{operatorCallsign}}</b></p></div></div>"));
-
+                shell("zh", "SMTP 测试", zhTone,
+                        "<p style=\"margin:0 0 10px\">这是一封测试邮件。收到它说明 SMTP 配置有效。</p>"
+                                + "<p style=\"margin:0\">公开页的「索取通信地址」「发送确认/签收链接」和电子 QSL 都可以正常发信。</p>"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
         EN_DEFAULTS.put("test", new Definition("test", "SMTP test email",
                 "[{{siteName}}] SMTP test email",
-                "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;padding:24px;color:#334155\">"
-                        + "<h2 style=\"margin:0 0 10px;color:#1e3a8a\">{{siteName}} SMTP test</h2>"
-                        + "<p>This is a test email. If you received it, the SMTP configuration works.</p>"
-                        + "<p style=\"margin-top:22px\">73!<br><b>{{operatorCallsign}}</b></p></div>"));
+                shell("en", "SMTP test", enTone,
+                        "<p style=\"margin:0 0 10px\">This is a test email. If you received it, the SMTP configuration works.</p>"
+                                + "<p style=\"margin:0\">Address requests, confirmation/sign links and electronic QSL emails should work as well.</p>"
+                                + "<p style=\"margin:22px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
+    }
 
-        // 所有默认模板统一加不醒目页脚；用户自定义模板不强制追加。
-        DEFAULTS.replaceAll((k, d) -> new Definition(d.type(), d.label(), d.subject(), d.body() + FOOTER_ZH));
-        EN_DEFAULTS.replaceAll((k, d) -> new Definition(d.type(), d.label(), d.subject(), d.body() + FOOTER_EN));
+    /** 统一邮件外壳：品牌头部 + 正文 + 不醒目页脚。 */
+    private static String shell(String lang, String title, String tone, String inner) {
+        String footer = "en".equals(lang) ? FOOTER_EN : FOOTER_ZH;
+        return "<div style=\"background:#f1f5f9;padding:26px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif\">"
+                + "<div style=\"max-width:600px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;color:#334155\">"
+                + "<div style=\"background:" + tone + ";padding:22px 26px;color:#fff\">"
+                + "<div style=\"font-size:13px;letter-spacing:2px;opacity:.8\">{{siteName}}</div>"
+                + "<div style=\"font-size:22px;font-weight:700;margin-top:4px\">" + title + "</div></div>"
+                + "<div style=\"padding:26px\">" + inner + "</div>"
+                + footer
+                + "</div></div>";
+    }
+
+    /** QSO 摘要块：中英双语模板共用字段。 */
+    private static String qsoInfo(String lang) {
+        if ("en".equals(lang)) {
+            return "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin:0 0 14px;line-height:1.9\">"
+                    + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>"
+                    + "Time: {{qsoTimeUtc}}<br>"
+                    + "Frequency / Band / Mode: {{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>"
+                    + "RST: {{qsoRstSent}} / {{qsoRstRecv}}<br>"
+                    + "QTH: {{qsoQth}} · GRID: {{qsoGrid}}{{qsoExtra}}</div>";
+        }
+        return "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin:0 0 14px;line-height:1.9\">"
+                + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>"
+                + "时间：{{qsoTimeUtc}}<br>"
+                + "频率 / 波段 / 模式：{{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>"
+                + "RST：{{qsoRstSent}} / {{qsoRstRecv}}<br>"
+                + "QTH：{{qsoQth}} · 网格：{{qsoGrid}}{{qsoExtra}}</div>";
+    }
+
+    private static String action(String lang, String url, String text) {
+        return "<a href=\"" + url + "\" style=\"display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600\">"
+                + text + "</a>";
     }
 
     /** 管理页可插入的占位符。 */
@@ -345,6 +324,11 @@ public class MailTemplateService {
         }
         String subject = replace(value(type, l, "subject", d.subject()), all, false);
         String body = replace(value(type, l, "body", d.body()), all, true);
+        // 即使用户保存过自定义模板，也保证统一页脚存在（避免历史自定义模板漏页脚）。
+        String footerMarker = "en".equals(l) ? "Generated and sent by" : "生成并发送";
+        if (!body.contains(footerMarker)) {
+            body += "en".equals(l) ? FOOTER_EN : FOOTER_ZH;
+        }
         return new Rendered(type, l, subject, body);
     }
 

@@ -545,7 +545,7 @@ public class QsoService {
                     q.getQslRcvdVia(), q.getLotwSent(), q.getLotwRcvd(), q.getEqslSent(),
                     q.getEqslRcvd(), q.getRemark(), q.getNotes(),
                     q.getPeerAntenna(), q.getAntenna(), q.getRig(),
-                    q.getDeviceId(), q.getQth(), q.getName(), q.getIota(), q.getSotaRef(), q.getPotaRef(),
+                    q.getDeviceId(), q.getQth(), q.getName(), q.getEmail(), q.getIota(), q.getSotaRef(), q.getPotaRef(),
                     q.getPropMode(), xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(q.getSatName()), q.getSatMode(),
                     q.getConfirmedAt(), q.getConfirmSource(), q.getConfirmNote(), q.getCardNeed(),
                     q.getSignedAt(),

@@ -202,6 +202,12 @@
                 @keyup.enter="doSendAddress"
               />
             </el-form-item>
+            <el-form-item label="邮件语言">
+              <el-select v-model="mailForm.lang" style="width: 180px">
+                <el-option label="中文" value="zh" />
+                <el-option label="English" value="en" />
+              </el-select>
+            </el-form-item>
             <el-form-item>
               <el-button :loading="mailing" @click="doSendAddress">把本台地址发到我的邮箱</el-button>
               <span class="muted" style="margin-left: 12px; font-size: 12px">
@@ -240,7 +246,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled } from '@element-plus/icons-vue'
@@ -251,6 +257,7 @@ import PublicLangBar from '@/components/PublicLangBar.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
 
 const { locale: publicLocale } = usePublicLang()
+const isEnPublic = computed(() => String(publicLocale.value || '').toLowerCase().startsWith('en'))
 const route = useRoute()
 const token = computed(() => route.params.token)
 /**
@@ -272,7 +279,8 @@ const version = ref('')
 
 const confirmForm = reactive({ callsign: '', rstSent: '', rstRecv: '', antenna: '', cardNeed: '1', note: '' })
 const signForm = reactive({ callsign: '', qslVia: 'B', note: '' })
-const mailForm = reactive({ email: '' })
+const mailForm = reactive({ email: '', lang: 'zh' })
+watch(isEnPublic, (v) => { mailForm.lang = v ? 'en' : 'zh' }, { immediate: true })
 const mailing = ref(false)
 
 /** 在两个独立页面之间跳转（链接各自独立，这里只是导航捷径） */
@@ -388,7 +396,7 @@ async function doSendAddress() {
   }
   mailing.value = true
   try {
-    const res = await api.post(`/public/qso/${token.value}/address-mail`, { email: mailForm.email.trim(), lang: String(publicLocale.value || '').toLowerCase().startsWith('en') ? 'en' : 'zh' })
+    const res = await api.post(`/public/qso/${token.value}/address-mail`, { email: mailForm.email.trim(), lang: mailForm.lang })
     ElMessage.success('已发送到 ' + (res?.to || mailForm.email))
   } catch (e) {
     // 公开页拦截器不弹提示，这里自己弹（一条）
