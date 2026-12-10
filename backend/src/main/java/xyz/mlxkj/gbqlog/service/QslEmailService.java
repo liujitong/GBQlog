@@ -11,6 +11,7 @@ import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.mapper.EqslTemplateMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
+import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.Times;
 
@@ -34,6 +35,7 @@ public class QslEmailService {
     private final EqslTemplateMapper templateMapper;
     private final QsoMapper qsoMapper;
     private final QslCardMapper cardMapper;
+    private final StationMapper stationMapper;
     private final AccessService accessService;
     private final MailTemplateService mailTemplateService;
     private final MailService mailService;
@@ -152,7 +154,12 @@ public class QslEmailService {
         String base = props.getPublicBaseUrl() == null ? "" : props.getPublicBaseUrl().trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         vars.put("confirmUrl", base + "/public/qso/" + tokenService.create(qsoId));
-        vars.put("stationCallsign", qso.getStationCallsign());
+        xyz.mlxkj.gbqlog.domain.entity.Station st = qso.getStationId() == null ? null
+                : stationMapper.selectById(qso.getStationId());
+        vars.put("stationCallsign", st == null ? qso.getStationCallsign() : nvl(st.getCallsign()));
+        vars.put("stationName", st == null ? "" : nvl(st.getName()));
+        vars.put("stationQth", st == null ? "" : nvl(st.getQth()));
+        vars.put("stationGrid", st == null ? "" : nvl(st.getGrid()));
         vars.put("operatorCallsign", qso.getStationCallsign());
         vars.put("customNote", "");
         MailTemplateService.Rendered rendered = mailTemplateService.render("eqsl",
