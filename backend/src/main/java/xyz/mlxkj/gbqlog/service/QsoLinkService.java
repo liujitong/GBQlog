@@ -110,13 +110,33 @@ public class QsoLinkService {
         vars.put("stationCqZone", st == null || st.getCqZone() == null ? "" : String.valueOf(st.getCqZone()));
         vars.put("stationItuZone", st == null || st.getItuZone() == null ? "" : String.valueOf(st.getItuZone()));
         vars.put("qsoCallsign", nvl(q.getCallsign()));
+        vars.put("qsoName", nvl(q.getName()));
+        vars.put("qsoEmail", nvl(q.getEmail()));
         vars.put("qsoDate", q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString());
         vars.put("qsoTimeUtc", time);
+        vars.put("qsoFreqMhz", q.getFreqMhz() == null ? "" : q.getFreqMhz().stripTrailingZeros().toPlainString());
         vars.put("qsoBand", nvl(q.getBand()));
         vars.put("qsoMode", nvl(q.getMode()));
+        vars.put("qsoSubmode", nvl(q.getSubmode()));
+        vars.put("qsoTxPower", q.getTxPower() == null ? "" : q.getTxPower().stripTrailingZeros().toPlainString() + " W");
         vars.put("qsoRstSent", nvl(q.getRstSent()));
         vars.put("qsoRstRecv", nvl(q.getRstRecv()));
+        vars.put("qsoQth", nvl(q.getQth()));
+        vars.put("qsoGrid", nvl(q.getGrid()));
+        vars.put("qsoCountry", nvl(q.getCountry()));
+        vars.put("qsoState", nvl(q.getState()));
+        vars.put("qsoCont", nvl(q.getCont()));
+        vars.put("qsoCqZone", q.getCqz() == null ? "" : String.valueOf(q.getCqz()));
+        vars.put("qsoItuZone", q.getItuz() == null ? "" : String.valueOf(q.getItuz()));
+        vars.put("qsoIota", nvl(q.getIota()));
+        vars.put("qsoSota", nvl(q.getSotaRef()));
+        vars.put("qsoPota", nvl(q.getPotaRef()));
+        vars.put("qsoPropMode", nvl(q.getPropMode()));
         vars.put("qsoSatName", nvl(q.getSatName()));
+        vars.put("qsoSatMode", nvl(q.getSatMode()));
+        vars.put("qsoQslVia", nvl(q.getQslVia()));
+        vars.put("qsoQslSent", nvl(q.getQslSent()));
+        vars.put("qsoQslRcvd", nvl(q.getQslRcvd()));
         vars.put("qsoNote", nvl(q.getRemark()));
         vars.put("qsoExtra", hasText(q.getSatName()) ? " · 卫星 " + q.getSatName() : "");
         vars.put("confirmUrl", confirmUrl);
@@ -135,7 +155,7 @@ public class QsoLinkService {
             }
             templateType = "confirm";
         }
-        mailTemplateService.send(templateType, to, vars);
+        mailTemplateService.send(templateType, to, req.lang(), vars);
         auditService.log("QSO_LINK_SEND", "qso", id,
                 ("sign".equals(kind) ? "签收链接" : "确认链接") + "发送至 " + MailService.maskEmail(to));
 
@@ -190,13 +210,33 @@ public class QsoLinkService {
         vars.put("stationQth", st == null ? "" : nvl(st.getQth()));
         vars.put("stationGrid", st == null ? "" : nvl(st.getGrid()));
         vars.put("qsoCallsign", nvl(card.getContactCallsign()));
+        vars.put("qsoName", q == null ? "" : nvl(q.getName()));
+        vars.put("qsoEmail", q == null ? "" : nvl(q.getEmail()));
         vars.put("qsoDate", q == null || q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString());
         vars.put("qsoTimeUtc", q == null || q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().format(UTC_FMT) + " UTC");
+        vars.put("qsoFreqMhz", q == null || q.getFreqMhz() == null ? "" : q.getFreqMhz().stripTrailingZeros().toPlainString());
         vars.put("qsoBand", q == null ? "" : nvl(q.getBand()));
         vars.put("qsoMode", q == null ? "" : nvl(q.getMode()));
+        vars.put("qsoSubmode", q == null ? "" : nvl(q.getSubmode()));
+        vars.put("qsoTxPower", q == null || q.getTxPower() == null ? "" : q.getTxPower().stripTrailingZeros().toPlainString() + " W");
         vars.put("qsoRstSent", q == null ? "" : nvl(q.getRstSent()));
         vars.put("qsoRstRecv", q == null ? "" : nvl(q.getRstRecv()));
+        vars.put("qsoQth", q == null ? "" : nvl(q.getQth()));
+        vars.put("qsoGrid", q == null ? "" : nvl(q.getGrid()));
+        vars.put("qsoCountry", q == null ? "" : nvl(q.getCountry()));
+        vars.put("qsoState", q == null ? "" : nvl(q.getState()));
+        vars.put("qsoCont", q == null ? "" : nvl(q.getCont()));
+        vars.put("qsoCqZone", q == null || q.getCqz() == null ? "" : String.valueOf(q.getCqz()));
+        vars.put("qsoItuZone", q == null || q.getItuz() == null ? "" : String.valueOf(q.getItuz()));
+        vars.put("qsoIota", q == null ? "" : nvl(q.getIota()));
+        vars.put("qsoSota", q == null ? "" : nvl(q.getSotaRef()));
+        vars.put("qsoPota", q == null ? "" : nvl(q.getPotaRef()));
+        vars.put("qsoPropMode", q == null ? "" : nvl(q.getPropMode()));
         vars.put("qsoSatName", q == null ? "" : nvl(q.getSatName()));
+        vars.put("qsoSatMode", q == null ? "" : nvl(q.getSatMode()));
+        vars.put("qsoQslVia", nvl(card.getQslVia()));
+        vars.put("qsoQslSent", q == null ? "" : nvl(q.getQslSent()));
+        vars.put("qsoQslRcvd", q == null ? "" : nvl(q.getQslRcvd()));
         vars.put("qsoNote", card.getNote() == null ? "" : card.getNote());
         vars.put("qsoExtra", "");
         vars.put("confirmUrl", baseUrl() + "/public/card/" + tokenService.createCard(card.getId()));
@@ -205,7 +245,7 @@ public class QsoLinkService {
                 ? "<div style=\"margin-top:16px;padding:12px 14px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#9a3412\">"
                 + escapeNote(req.note().trim()) + "</div>" : "");
         vars.put("siteName", String.valueOf(siteSettings.publicView().getOrDefault("name", "GBQlog")));
-        mailTemplateService.send("sign", to, vars);
+        mailTemplateService.send("sign", to, req.lang(), vars);
         auditService.log("CARD_LINK_SEND", "qsl_card", cardId,
                 "签收链接发送至 " + MailService.maskEmail(to));
         Map<String, Object> out = new LinkedHashMap<>();

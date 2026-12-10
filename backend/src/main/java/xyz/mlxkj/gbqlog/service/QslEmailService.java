@@ -119,14 +119,35 @@ public class QslEmailService {
         String qslNo = "DIG" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT)
                 + String.format("%02d", RANDOM.nextInt(100));
         Map<String, String> vars = new LinkedHashMap<>();
-        vars.put("qsoCallsign", qso.getCallsign());
+        vars.put("qsoCallsign", nvl(qso.getCallsign()));
+        vars.put("qsoName", nvl(qso.getName()));
+        vars.put("qsoEmail", nvl(qso.getEmail()));
         vars.put("qsoDate", qso.getQsoTimeUtc() == null ? "" : qso.getQsoTimeUtc().toLocalDate().toString());
         vars.put("qsoTimeUtc", qso.getQsoTimeUtc() == null ? "" : qso.getQsoTimeUtc().toString().replace('T', ' ') + " UTC");
-        vars.put("qsoBand", qso.getBand());
-        vars.put("qsoMode", qso.getMode());
-        vars.put("qsoRstSent", qso.getRstSent());
-        vars.put("qsoRstRecv", qso.getRstRecv());
-        vars.put("qsoNote", qso.getRemark());
+        vars.put("qsoFreqMhz", qso.getFreqMhz() == null ? "" : qso.getFreqMhz().stripTrailingZeros().toPlainString());
+        vars.put("qsoBand", nvl(qso.getBand()));
+        vars.put("qsoMode", nvl(qso.getMode()));
+        vars.put("qsoSubmode", nvl(qso.getSubmode()));
+        vars.put("qsoTxPower", qso.getTxPower() == null ? "" : qso.getTxPower().stripTrailingZeros().toPlainString() + " W");
+        vars.put("qsoRstSent", nvl(qso.getRstSent()));
+        vars.put("qsoRstRecv", nvl(qso.getRstRecv()));
+        vars.put("qsoQth", nvl(qso.getQth()));
+        vars.put("qsoGrid", nvl(qso.getGrid()));
+        vars.put("qsoCountry", nvl(qso.getCountry()));
+        vars.put("qsoState", nvl(qso.getState()));
+        vars.put("qsoCont", nvl(qso.getCont()));
+        vars.put("qsoCqZone", qso.getCqz() == null ? "" : String.valueOf(qso.getCqz()));
+        vars.put("qsoItuZone", qso.getItuz() == null ? "" : String.valueOf(qso.getItuz()));
+        vars.put("qsoIota", nvl(qso.getIota()));
+        vars.put("qsoSota", nvl(qso.getSotaRef()));
+        vars.put("qsoPota", nvl(qso.getPotaRef()));
+        vars.put("qsoPropMode", nvl(qso.getPropMode()));
+        vars.put("qsoSatName", nvl(qso.getSatName()));
+        vars.put("qsoSatMode", nvl(qso.getSatMode()));
+        vars.put("qsoQslVia", nvl(qso.getQslVia()));
+        vars.put("qsoQslSent", nvl(qso.getQslSent()));
+        vars.put("qsoQslRcvd", nvl(qso.getQslRcvd()));
+        vars.put("qsoNote", nvl(qso.getRemark()));
         vars.put("qslCardNo", qslNo);
         String base = props.getPublicBaseUrl() == null ? "" : props.getPublicBaseUrl().trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
@@ -134,7 +155,8 @@ public class QslEmailService {
         vars.put("stationCallsign", qso.getStationCallsign());
         vars.put("operatorCallsign", qso.getStationCallsign());
         vars.put("customNote", "");
-        MailTemplateService.Rendered rendered = mailTemplateService.render("eqsl", vars);
+        MailTemplateService.Rendered rendered = mailTemplateService.render("eqsl",
+                req.getOrDefault("lang", "zh"), vars);
         // 用后端绝对地址替换确认链接
         StringBuilder html = new StringBuilder(rendered.body());
         mailService.sendHtmlWithInlineImage(to, rendered.subject(), html.toString(), image, "qslcard");
@@ -172,6 +194,10 @@ public class QslEmailService {
         out.put("to", to);
         out.put("subject", rendered.subject());
         return out;
+    }
+
+    private static String nvl(String s) {
+        return s == null ? "" : s;
     }
 
     private byte[] decodeImage(String data) {

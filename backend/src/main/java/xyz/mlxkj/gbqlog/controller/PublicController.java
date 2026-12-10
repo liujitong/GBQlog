@@ -52,7 +52,7 @@ public class PublicController {
     @PostMapping("/qso/{token}/address-mail")
     public ApiResponse<Map<String, Object>> addressMail(@PathVariable String token,
                                                         @RequestBody(required = false) QsoDtos.AddressMailRequest body) {
-        return ApiResponse.ok(publicLogService.sendAddress(token, body == null ? null : body.email()));
+        return ApiResponse.ok(publicLogService.sendAddress(token, body == null ? null : body.email(), body == null ? "zh" : body.lang()));
     }
 
     // ---------- 卡片签收（链接绑定 qsl_card，不绑定 QSO） ----------

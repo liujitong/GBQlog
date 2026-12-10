@@ -173,7 +173,7 @@ public class PublicLogService {
      * 等于一个开放的邮件转发器。这里绑定到具体一条 QSO 的签名令牌，并做频率限制，
      * 只有拿到二维码/链接的人才能触发。
      */
-    public Map<String, Object> sendAddress(String token, String email) {
+    public Map<String, Object> sendAddress(String token, String email, String lang) {
         Long qsoId = tokenService.parse(token);
         Qso q = qsoMapper.selectById(qsoId);
         if (q == null || Boolean.TRUE.equals(q.getDeleted())) {
@@ -242,7 +242,7 @@ public class PublicLogService {
         vars.put("qsoNote", nvl(q.getRemark()));
         vars.put("qsoExtra", hasText(q.getSatName()) ? " · 卫星 " + q.getSatName() : "");
 
-        mailTemplateService.send("address", to, vars);
+        mailTemplateService.send("address", to, lang, vars);
         auditService.log("PUBLIC_ADDRESS_MAIL", "qso", q.getId(),
                 "访客索取通信地址，已发送至 " + maskEmail(to));
 

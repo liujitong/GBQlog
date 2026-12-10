@@ -481,6 +481,12 @@
           <el-input v-model="sendSignForm.email" class="mono" placeholder="om@example.com"
                     @keyup.enter="doSendSign" />
         </el-form-item>
+        <el-form-item label="邮件语言">
+          <el-select v-model="sendSignLang" style="width: 180px">
+            <el-option label="中文" value="zh" />
+            <el-option label="English" value="en" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="附言">
           <el-input v-model="sendSignForm.note" type="textarea" :rows="2" maxlength="300"
                     placeholder="可选，会附在邮件正文开头" />
@@ -1033,6 +1039,7 @@ const sendSignLoading = ref(false)
 const sendSignForm = reactive({ email: '', note: '' })
 const cardSignUrl = ref('')
 const cardSignImage = ref('')
+const sendSignLang = ref('zh')
 
 async function openSendSign(row) {
   sendSignRow.value = row
@@ -1065,7 +1072,8 @@ async function doSendSign() {
   try {
     const res = await api.post(`/qsl/${sendSignRow.value.id}/send-sign-link`, {
       email: sendSignForm.email.trim(),
-      note: sendSignForm.note.trim() || undefined
+      note: sendSignForm.note.trim() || undefined,
+      lang: sendSignLang.value
     })
     ElMessage.success('签收链接已发送到 ' + (res?.to || sendSignForm.email))
     sendSignVisible.value = false

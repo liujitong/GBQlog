@@ -250,7 +250,7 @@ import CountryTag from '@/components/CountryTag.vue'
 import PublicLangBar from '@/components/PublicLangBar.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
 
-usePublicLang()
+const { locale: publicLocale } = usePublicLang()
 const route = useRoute()
 const token = computed(() => route.params.token)
 /**
@@ -388,7 +388,7 @@ async function doSendAddress() {
   }
   mailing.value = true
   try {
-    const res = await api.post(`/public/qso/${token.value}/address-mail`, { email: mailForm.email.trim() })
+    const res = await api.post(`/public/qso/${token.value}/address-mail`, { email: mailForm.email.trim(), lang: String(publicLocale.value || '').toLowerCase().startsWith('en') ? 'en' : 'zh' })
     ElMessage.success('已发送到 ' + (res?.to || mailForm.email))
   } catch (e) {
     // 公开页拦截器不弹提示，这里自己弹（一条）

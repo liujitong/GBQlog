@@ -30,7 +30,8 @@ public final class AuthDtos {
             @Size(max = 32, message = "昵称最多 32 个字符") String nickname,
             @Email(message = "邮箱格式不正确") String email,
             String code,
-            boolean encrypted
+            boolean encrypted,
+            String lang
     ) {
     }
 
@@ -67,7 +68,7 @@ public final class AuthDtos {
     ) {
     }
 
-    public record CodeRequest(@NotBlank(message = "邮箱不能为空") @Email(message = "邮箱格式不正确") String email, String purpose) {
+    public record CodeRequest(@NotBlank(message = "邮箱不能为空") @Email(message = "邮箱格式不正确") String email, String purpose, String lang) {
     }
 
     public record SettingRequest(String locale, String theme, String timezone, Long defaultLogbookId, Boolean publicQso) {

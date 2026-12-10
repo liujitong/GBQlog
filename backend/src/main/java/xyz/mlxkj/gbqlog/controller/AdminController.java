@@ -292,22 +292,25 @@ public class AdminController {
 
     /** 保存一个邮件模板。 */
     @GetMapping("/mail-templates/{type}/preview")
-    public ApiResponse<Map<String, Object>> previewMailTemplate(@PathVariable String type) {
-        return ApiResponse.ok(mailTemplateService.preview(type));
+    public ApiResponse<Map<String, Object>> previewMailTemplate(
+            @PathVariable String type,
+            @RequestParam(defaultValue = "zh") String lang) {
+        return ApiResponse.ok(mailTemplateService.preview(type, lang));
     }
 
     @PutMapping("/mail-templates/{type}")
     public ApiResponse<Void> saveMailTemplate(@PathVariable String type,
                                               @RequestBody Map<String, String> body) {
-        mailTemplateService.save(type, body.get("subject"), body.get("body"));
+        mailTemplateService.save(type, body.getOrDefault("lang", "zh"), body.get("subject"), body.get("body"));
         auditService.log("MAIL_TEMPLATE_UPDATE", "app_setting", null, "邮件模板 " + type);
         return ApiResponse.ok(null);
     }
 
     /** 恢复一个邮件模板的默认内容。 */
     @PostMapping("/mail-templates/{type}/reset")
-    public ApiResponse<Void> resetMailTemplate(@PathVariable String type) {
-        mailTemplateService.reset(type);
+    public ApiResponse<Void> resetMailTemplate(@PathVariable String type,
+                                               @RequestBody(required = false) Map<String, String> body) {
+        mailTemplateService.reset(type, body.getOrDefault("lang", "zh"));
         auditService.log("MAIL_TEMPLATE_RESET", "app_setting", null, "邮件模板 " + type);
         return ApiResponse.ok(null);
     }
@@ -318,7 +321,8 @@ public class AdminController {
         if (to.isEmpty()) {
             throw new xyz.mlxkj.gbqlog.common.BizException(400, "请填写测试收件邮箱");
         }
-        mailTemplateService.sendTest(to, SecurityUtils.requireUser().username());
+        mailTemplateService.sendTest(to, SecurityUtils.requireUser().username(),
+                body.getOrDefault("lang", "zh"));
         return ApiResponse.ok();
     }
 
