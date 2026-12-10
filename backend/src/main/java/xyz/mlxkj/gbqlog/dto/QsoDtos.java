@@ -140,6 +140,7 @@ public final class QsoDtos {
             Long deviceId,
             String qth,
             String name,
+            String email,
             String iota,
             String sotaRef,
             String potaRef,
