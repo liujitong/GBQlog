@@ -143,7 +143,7 @@ const cfg = reactive({
   text: {
     color: '#ffffff',
     size: 30,
-    template: '{{qsoCallsign}}  ·  {{qsoFreqMhz}} MHz {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
+    template: '{{qsoCallsign}}  ·  {{qsoFreqMhz}} MHz {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{myQth}}  ·  GRID {{myGrid}}'
   },
   customText: ''
 })
@@ -254,7 +254,7 @@ function applyTemplate() {
     Object.assign(cfg.block, c.block || {})
     Object.assign(cfg.text, c.text || {})
     if (!cfg.text.template) {
-      cfg.text.template = '{{qsoCallsign}}  ·  {{qsoFreqMhz}} MHz {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{qsoQth}}  ·  GRID {{qsoGrid}}'
+      cfg.text.template = '{{qsoCallsign}}  ·  {{qsoFreqMhz}} MHz {{qsoBand}} {{qsoMode}}\n时间 {{qsoTime}}  ·  RST {{qsoRstSent}} / {{qsoRstRecv}}\nQTH {{myQth}}  ·  GRID {{myGrid}}'
     }
     cfg.customText = c.customText || ''
   } catch { /* ignore */ }

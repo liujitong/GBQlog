@@ -517,6 +517,7 @@
             <el-form-item>
               <el-button type="primary" :loading="templateSaving" @click="saveTemplate">保存模板</el-button>
               <el-button :loading="templateSaving" @click="resetTemplate">恢复默认</el-button>
+              <el-button @click="formatTemplateBody">格式化 HTML</el-button>
               <el-button :loading="templatePreviewing" @click="loadTemplatePreview">预览</el-button>
               <span class="muted small" style="margin-left: 10px">保存后立即生效，无需重启。</span>
             </el-form-item>
@@ -542,6 +543,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import IntroFrame from '@/components/IntroFrame.vue'
+import { html_beautify } from 'js-beautify'
 import api from '@/api'
 import { utcToLocal } from '@/utils/format'
 
@@ -988,7 +990,7 @@ function applyTemplate() {
   if (t) {
     const en = templateLang.value === 'en'
     templateForm.value.subject = (en ? t.subjectEn : t.subject) || ''
-    templateForm.value.body = (en ? t.bodyEn : t.body) || ''
+    templateForm.value.body = formatHtml((en ? t.bodyEn : t.body) || '')
   }
   loadTemplatePreview()
 }
@@ -1014,6 +1016,26 @@ function insertPlaceholder(key) {
   })
 }
 
+function formatHtml(html) {
+  if (!html) return ''
+  try {
+    return html_beautify(html, {
+      indent_size: 2,
+      preserve_newlines: true,
+      max_preserve_newlines: 2,
+      wrap_line_length: 0,
+      end_with_newline: false
+    })
+  } catch {
+    return html
+  }
+}
+
+function formatTemplateBody() {
+  templateForm.value.body = formatHtml(templateForm.value.body)
+  ElMessage.success('HTML 已格式化')
+}
+
 async function loadTemplatePreview() {
   templatePreviewing.value = true
   try {
@@ -1030,12 +1052,18 @@ async function saveTemplate() {
   try {
     await api.put(`/admin/mail-templates/${templateType.value}`, {
       subject: templateForm.value.subject,
-      body: templateForm.value.body
+      body: templateForm.value.body,
+      lang: templateLang.value
     })
     const t = mailTemplates.value.find(x => x.type === templateType.value)
     if (t) {
-      t.subject = templateForm.value.subject
-      t.body = templateForm.value.body
+      if (templateLang.value === 'en') {
+        t.subjectEn = templateForm.value.subject
+        t.bodyEn = templateForm.value.body
+      } else {
+        t.subject = templateForm.value.subject
+        t.body = templateForm.value.body
+      }
     }
     ElMessage.success('邮件模板已保存并生效')
   } catch (e) {

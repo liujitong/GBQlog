@@ -26,6 +26,8 @@ test('AdminView 用户管理/呼号管理所需的处理器与页签都存在', 
   assert.match(admin, /loadAdminCallsigns\(\)/, '用户管理/呼号管理列表未触发加载')
   assert.match(admin, /api\.get\('\/callsigns'\)/, '呼号列表接口未调用')
   assert.match(admin, /api\.get\('\/admin\/users'/, '用户列表接口未调用')
+  assert.match(admin, /lang: templateLang\.value/, '邮件模板保存未携带当前语言')
+  assert.match(admin, /t\.subjectEn = templateForm\.value\.subject/, '英文模板保存后未更新本地缓存')
 })
 
 test('ResourcesView 呼号页只保留 QSL 地址维护，折叠按钮处理器存在', () => {

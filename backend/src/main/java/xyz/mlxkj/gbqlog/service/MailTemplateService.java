@@ -198,14 +198,14 @@ public class MailTemplateService {
                     + "Time: {{qsoTimeUtc}}<br>"
                     + "Frequency / Band / Mode: {{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>"
                     + "RST: {{qsoRstSent}} / {{qsoRstRecv}}<br>"
-                    + "QTH: {{qsoQth}} · GRID: {{qsoGrid}}{{qsoExtra}}</div>";
+                    + "QTH: {{stationQth}} · GRID: {{stationGrid}}{{qsoExtra}}</div>";
         }
         return "<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin:0 0 14px;line-height:1.9\">"
                 + "<b>{{stationCallsign}}</b> ⇄ <b>{{qsoCallsign}}</b><br>"
                 + "时间：{{qsoTimeUtc}}<br>"
                 + "频率 / 波段 / 模式：{{qsoFreqMhz}} MHz / {{qsoBand}} / {{qsoMode}}<br>"
                 + "RST：{{qsoRstSent}} / {{qsoRstRecv}}<br>"
-                + "QTH：{{qsoQth}} · 网格：{{qsoGrid}}{{qsoExtra}}</div>";
+                + "QTH：{{stationQth}} · 网格：{{stationGrid}}{{qsoExtra}}</div>";
     }
 
     private static String action(String lang, String url, String text) {

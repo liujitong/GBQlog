@@ -1,6 +1,6 @@
 {
   "name": "gbqlog-web",
-  "version": "1.55.4",
+  "version": "1.55.5",
   "private": true,
   "author": "GBQlog contributors",
   "license": "MIT",
@@ -19,6 +19,7 @@
     "echarts": "^5.6.0",
     "element-plus": "^2.9.2",
     "flag-icon-css": "^4.1.7",
+    "js-beautify": "^1.15.1",
     "jsencrypt": "^3.3.2",
     "leaflet": "^1.9.4",
     "marked": "^18.4.0",
