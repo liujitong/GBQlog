@@ -629,15 +629,7 @@ async function openEdit(row) {
     remark: data.remark || '',
     notes: data.notes || ''
   })
-  detail.value = {
-      subdivision: data.subdivision,
-      subdivisionEn: data.subdivisionEn,
-      state: data.state,
-      cqz: data.cqz,
-      ituz: data.ituz,
-      lotwRcvd: data.lotwRcvd,
-      lotwSent: data.lotwSent
-    }
+  detail.value = data
   editorVisible.value = true
 }
 
@@ -675,6 +667,24 @@ async function save() {
       rstSent: form.rstSent || null,
       rstRecv: form.rstRecv || null,
       txPower: form.txPower ? Number(form.txPower) : null,
+      rxPower: detail.value.rxPower ?? null,
+      freqRxMhz: detail.value.freqRxMhz ?? null,
+      submode: detail.value.submode || null,
+      lat: form.lat === '' ? null : Number(form.lat),
+      lon: form.lon === '' ? null : Number(form.lon),
+      state: detail.value.state || null,
+      cnty: detail.value.cnty || null,
+      wwffRef: detail.value.wwffRef || null,
+      qslSentVia: detail.value.qslSentVia || null,
+      qslRcvdVia: detail.value.qslRcvdVia || null,
+      lotwRcvd: detail.value.lotwRcvd || 'N',
+      eqslRcvd: detail.value.eqslRcvd || 'N',
+      contestId: detail.value.contestId || null,
+      srx: detail.value.srx || null,
+      stx: detail.value.stx || null,
+      satMode: form.satMode || null,
+      email: detail.value.email || null,
+      qslVia: detail.value.qslVia || null,
       grid: form.grid || null,
       qth: form.qth || null,
       name: form.name || null,

@@ -598,6 +598,9 @@ public class QsoService {
                             : devices.get(q.getDeviceId()).getAntenna(),
                     q.getDeviceId() == null ? null : devices.get(q.getDeviceId()) == null ? null
                             : devices.get(q.getDeviceId()).getPowerWatts(),
+                    q.getFreqRxMhz(), q.getRxPower(), q.getLat(), q.getLon(),
+                    q.getCnty(), q.getWwffRef(), q.getContestId(), q.getSrx(), q.getStx(),
+                    q.getMyGrid(), q.getMyLat(), q.getMyLon(),
                     tokenService.create(q.getId())));
         }
         return out;

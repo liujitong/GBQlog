@@ -498,7 +498,9 @@ public class MailTemplateService {
         String out = text;
         for (Map.Entry<String, String> e : vars.entrySet()) {
             String v = e.getValue() == null ? "" : e.getValue();
-            out = out.replace("{{" + e.getKey() + "}}", html ? escapeHtml(v) : v);
+            // customNote 由调用方自行转义并包成安全 HTML；这里若再 escape 会显示成 &lt;div&gt;。
+            out = out.replace("{{" + e.getKey() + "}}", html && !"customNote".equals(e.getKey())
+                    ? escapeHtml(v) : v);
         }
         // 未提供的占位符统一清空，避免把 {{xxx}} 原样发给对方
         return out.replaceAll("\\{\\{[A-Za-z0-9_]+}}", "");

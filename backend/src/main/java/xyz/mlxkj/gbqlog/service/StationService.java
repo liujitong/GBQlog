@@ -14,6 +14,7 @@ import xyz.mlxkj.gbqlog.dto.DomainDtos;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.util.Callsigns;
 import xyz.mlxkj.gbqlog.util.GridUtil;
@@ -32,6 +33,7 @@ import java.util.Locale;
 public class StationService {
 
     private final StationMapper stationMapper;
+    private final QsoMapper qsoMapper;
     private final CallsignMapper callsignMapper;
     private final LogbookMapper logbookMapper;
     private final DxccService dxccService;
@@ -218,6 +220,11 @@ public class StationService {
         long logbooks = logbookMapper.selectCount(Wrappers.<Logbook>lambdaQuery().eq(Logbook::getStationId, id));
         if (logbooks > 0) {
             throw new BizException(400, "该台站下仍有日志簿，请先删除或转移日志簿");
+        }
+        long qsos = qsoMapper.selectCount(Wrappers.<xyz.mlxkj.gbqlog.domain.entity.Qso>lambdaQuery()
+                .eq(xyz.mlxkj.gbqlog.domain.entity.Qso::getStationId, id));
+        if (qsos > 0) {
+            throw new BizException(400, "该台站下仍有 " + qsos + " 条 QSO，请使用折叠而不是删除");
         }
         stationMapper.deleteById(station.getId());
         auditService.log("STATION_DELETE", "station", id, station.getCallsign());
