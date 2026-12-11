@@ -227,6 +227,11 @@
             </el-button>
             <el-switch v-model="autoUpdateEnabled" active-text="自动更新"
                        @change="saveAutoUpdate" style="margin-left: 14px" />
+            <el-select v-model="updateSource" style="width: 150px; margin-left: 10px" title="更新源">
+              <el-option label="自动（较新）" value="auto" />
+              <el-option label="GitHub" value="github" />
+              <el-option label="Gitee" value="gitee" />
+            </el-select>
             <el-button type="warning" :loading="updateApplying || updateRunning"
                        @click="applyUpdate">立即更新</el-button>
             <el-link v-if="updateInfo?.url" :href="updateInfo.url" target="_blank" type="primary">
@@ -632,6 +637,7 @@ let restartTimer = null
 const updateRestarting = ref(false)
 let updateTimer = null
 const updateLoading = ref(false)
+const updateSource = ref('auto')
 
 async function checkUpdate() {
   updateLoading.value = true
@@ -652,7 +658,8 @@ async function applyUpdate() {
   updateApplying.value = true
   updateError.value = ''
   try {
-    const r = await api.post('/admin/update/apply', null, { silent: true })
+    const params = updateSource.value === 'auto' ? undefined : { source: updateSource.value }
+    const r = await api.post('/admin/update/apply', null, { silent: true, params })
     if (!r.started) {
       if (r.running) {
         updateDialog.value = true

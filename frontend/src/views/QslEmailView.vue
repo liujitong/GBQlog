@@ -42,7 +42,6 @@
               </el-form-item>
               <el-form-item>
                 <el-button type="primary" :loading="sending" @click="send">发送电子 QSL</el-button>
-                <span class="muted small" style="margin-left: 8px">邮件发送模板背景原图，QSO 字段在正文中</span>
               </el-form-item>
             </el-form>
             <p class="muted">发送成功后：QSL 卡片号 DIG 开头、方向寄出、寄卡方式电子、状态直接记为已签收。</p>
@@ -462,13 +461,12 @@ function loadImage(src) {
 async function send() {
   if (!form.qsoId || !form.to.trim()) { ElMessage.warning('请选择 QSO 并填写邮箱'); return }
   if (!cfg.block) { ElMessage.warning('请先配置图片模板'); return }
-  if (!tpl.backgroundUrl) { ElMessage.warning('请先给图片模板设置背景图'); return }
-  // 邮件只发送模板背景原图，避免把渲染后的合成图写入或传输；QSO 字段在邮件正文。
+  // 邮件发送渲染后的电子卡；卡片管理只记录模板背景 URL，不保存渲染图。
   let imageBase64
   try {
-    imageBase64 = await imageUrlToDataUrl(tpl.backgroundUrl)
+    imageBase64 = sendCanvasEl.value.toDataURL('image/png')
   } catch (e) {
-    ElMessage.error('背景图无法读取；请使用本站上传的图片，或检查图片地址')
+    ElMessage.error('背景图片跨域，无法生成图片；请改用本站上传的图片')
     return
   }
   sending.value = true

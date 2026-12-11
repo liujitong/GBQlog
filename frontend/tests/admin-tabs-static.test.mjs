@@ -68,9 +68,9 @@ test('收卡支持不关联 QSO，公开日志簿卡片动态已脱敏', () => {
 })
 
 
-test('电子 QSL 邮件发送模板背景原图，而不是 canvas 合成图', () => {
-  assert.match(eqsl, /imageUrlToDataUrl\(tpl\.backgroundUrl\)/, '发送时未读取模板背景图')
-  assert.doesNotMatch(eqsl, /const imageBase64 = sendCanvasEl\.value\.toDataURL/, '不应再发送 canvas 合成图')
+test('电子 QSL 邮件发送渲染图，卡片记录使用模板背景 URL', () => {
+  assert.match(eqsl, /sendCanvasEl\.value\.toDataURL\('image\/png'\)/, '邮件应发送渲染图')
+  assert.doesNotMatch(eqsl, /imageUrlToDataUrl/, '不应再读取背景原图作为邮件图')
 })
 
 
@@ -80,4 +80,11 @@ test('编辑 QSO 时保留未暴露字段与台站显示', () => {
     assert.ok(qsoList.includes(key), `QSO payload 缺少 ${key}`)
   }
   assert.match(qsoList, /label="台站"/, 'QSO 列表缺少台站列')
+})
+
+
+test('系统更新允许选择 GitHub/Gitee 源', () => {
+  assert.match(admin, /updateSource/, '缺少更新源状态')
+  assert.match(admin, /value="gitee"/, '缺少 Gitee 选项')
+  assert.match(admin, /source: updateSource\.value/, '更新请求未携带源')
 })

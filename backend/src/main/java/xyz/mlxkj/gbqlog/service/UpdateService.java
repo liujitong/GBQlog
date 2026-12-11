@@ -69,6 +69,33 @@ public class UpdateService {
     }
 
     /** 选版本更新的那个源；版本相同时优先 GitHub。 */
+    /** 按管理员选择的源（github/gitee）重排检查结果；auto 保持“较新版本”结果。 */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> selectSource(Map<String, Object> info, String source) {
+        String wanted = source == null ? "" : source.trim().toLowerCase(java.util.Locale.ROOT);
+        if (wanted.isBlank() || "auto".equals(wanted)) {
+            info.put("selectedSource", "auto");
+            return info;
+        }
+        Object raw = info.get("sources");
+        if (!(raw instanceof java.util.List<?> list)) return info;
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) continue;
+            if (!wanted.equals(String.valueOf(m.get("source")))) continue;
+            Map<String, Object> out = new LinkedHashMap<>(info);
+            out.putAll((Map<String, Object>) m);
+            out.put("selectedSource", wanted);
+            out.put("current", info.get("current"));
+            out.put("checkedAt", info.get("checkedAt"));
+            out.put("sources", info.get("sources"));
+            String latest = String.valueOf(out.get("latest"));
+            out.put("updateAvailable", latest != null && !"null".equals(latest)
+                    && compare(latest, String.valueOf(info.get("current"))) > 0);
+            return out;
+        }
+        return info;
+    }
+
     private Map<String, Object> newer(Map<String, Object> a, Map<String, Object> b) {
         if (a == null) return b;
         if (b == null) return a;
