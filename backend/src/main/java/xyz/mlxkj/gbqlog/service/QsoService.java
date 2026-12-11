@@ -191,6 +191,7 @@ public class QsoService {
         accessService.requireWrite(req.logbookId(), user);
         Logbook logbook = requireLogbook(req.logbookId());
         Station station = stationFor(logbook, req.stationId());
+        validateDevice(req.deviceId(), user);
         Qso qso = new Qso();
         applyRequest(qso, req);
         qso.setLogbookId(logbook.getId());
@@ -200,7 +201,7 @@ public class QsoService {
         }
         qso.setOperatorUserId(user.id());
         qso.setStationCallsign(station.getCallsign());
-        qso.setOperatorCallsign(primaryCallsign(user.id(), station.getCallsign()));
+        qso.setOperatorCallsign(station.getCallsign());
         qso.setMyGrid(station.getGrid());
         qso.setMyLat(station.getLatitude());
         qso.setMyLon(station.getLongitude());
@@ -215,6 +216,7 @@ public class QsoService {
     public QsoDtos.QsoView update(Long id, QsoDtos.QsoRequest req, AuthUser user) {
         Qso qso = getEntity(id, user);
         accessService.requireWrite(qso.getLogbookId(), user);
+        validateDevice(req.deviceId(), user);
         applyRequest(qso, req);
         // 换台站时，网格/坐标/操作呼号要跟着换；不传 stationId 则保持原台站
         if (req.stationId() != null && !req.stationId().equals(qso.getStationId())) {
@@ -222,6 +224,7 @@ public class QsoService {
             Station st = stationFor(lb, req.stationId());
             qso.setStationId(st.getId());
             qso.setStationCallsign(st.getCallsign());
+            qso.setOperatorCallsign(st.getCallsign());
             qso.setMyGrid(st.getGrid());
             qso.setMyLat(st.getLatitude());
             qso.setMyLon(st.getLongitude());
@@ -246,6 +249,21 @@ public class QsoService {
                 qso.getCallsign() + (cards > 0 ? "（同时清理 " + cards + " 张关联 QSL 卡片）" : ""));
     }
 
+    /** 设备必须是当前账号可用的、未折叠设备；管理员可操作任意设备。 */
+    private void validateDevice(Long deviceId, AuthUser user) {
+        if (deviceId == null) return;
+        xyz.mlxkj.gbqlog.domain.entity.Device device = deviceMapper.selectById(deviceId);
+        if (device == null) {
+            throw new BizException(400, "设备不存在");
+        }
+        if (Boolean.TRUE.equals(device.getArchived())) {
+            throw new BizException(400, "设备已折叠，请先取消折叠");
+        }
+        if (!user.isAdmin() && !user.id().equals(device.getOwnerUserId())) {
+            throw BizException.forbidden("无权使用该设备");
+        }
+    }
+
     /**
      * 取本次 QSO 使用的台站：必须在日志簿所属执照呼号名下。
      *
@@ -253,11 +271,15 @@ public class QsoService {
      * 不指定时取该呼号下最早建的台站，保证旧客户端不传 stationId 也能记。</p>
      */
     private Station stationFor(Logbook logbook, Long stationId) {
-        String base = logbook.getCallsign();
+        String base = logbook.getCallsign() == null ? null
+                : xyz.mlxkj.gbqlog.util.Texts.upper(xyz.mlxkj.gbqlog.util.Texts.baseCallsign(logbook.getCallsign()));
         if (stationId != null) {
             Station st = stationMapper.selectById(stationId);
             if (st == null) {
                 throw BizException.notFound("台站");
+            }
+            if (Boolean.TRUE.equals(st.getArchived())) {
+                throw new BizException(400, "台站 " + st.getCallsign() + " 已折叠，请先取消折叠或换一个台站");
             }
             if (base != null && !base.equalsIgnoreCase(LogbookService.baseCallsignOf(st))) {
                 throw new BizException(400, "台站 " + st.getCallsign()
@@ -265,11 +287,23 @@ public class QsoService {
             }
             return st;
         }
+        // 老客户端/手工 API 没传 stationId 时：优先日志簿代表台站，再按呼号取最早未折叠台站。
+        if (logbook.getStationId() != null) {
+            Station preferred = stationMapper.selectById(logbook.getStationId());
+            if (preferred != null && !Boolean.TRUE.equals(preferred.getArchived())
+                    && (base == null || base.equalsIgnoreCase(LogbookService.baseCallsignOf(preferred)))) {
+                return preferred;
+            }
+        }
+        if (base == null) {
+            throw new BizException(400, "日志簿缺少归属呼号，无法自动选择台站，请先修复日志簿或显式指定台站");
+        }
         Station st = stationMapper.selectOne(Wrappers.<Station>lambdaQuery()
                 .eq(Station::getBaseCallsign, base)
+                .and(w -> w.isNull(Station::getArchived).or().eq(Station::getArchived, false))
                 .orderByAsc(Station::getId).last("LIMIT 1"));
         if (st == null) {
-            throw new BizException(400, "日志簿 " + base + " 下还没有台站，请先在「台站与资源」里添加");
+            throw new BizException(400, "日志簿 " + base + " 下还没有可用台站，请先添加或取消折叠台站");
         }
         return st;
     }

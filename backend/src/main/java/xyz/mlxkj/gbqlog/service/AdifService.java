@@ -1,5 +1,6 @@
 package xyz.mlxkj.gbqlog.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.dao.DuplicateKeyException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -384,11 +385,16 @@ public class AdifService {
 
     public String exportAdif(Long logbookId, LocalDateTime start, LocalDateTime end, AuthUser user) {
         accessService.requireRead(logbookId, user);
-        List<Qso> list = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
+        LambdaQueryWrapper<Qso> query = Wrappers.<Qso>lambdaQuery()
                 .eq(Qso::getLogbookId, logbookId)
                 .ge(start != null, Qso::getQsoTimeUtc, start)
                 .le(end != null, Qso::getQsoTimeUtc, end)
-                .orderByAsc(Qso::getQsoTimeUtc));
+                .orderByAsc(Qso::getQsoTimeUtc);
+        // 与列表/CSV 导出保持同一口径：操作员只能导出自己的 QSO。
+        if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
+            query.eq(Qso::getOperatorUserId, user.id());
+        }
+        List<Qso> list = qsoMapper.selectList(query);
         StringBuilder sb = new StringBuilder(adifHeader());
         for (Qso q : list) {
             sb.append(adifRecord(q));

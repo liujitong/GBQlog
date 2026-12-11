@@ -57,6 +57,11 @@
         <el-table-column label="RST" width="118">
           <template #default="{ row }"><span class="mono">{{ row.rstSent || '—' }} / {{ row.rstRecv || '—' }}</span></template>
         </el-table-column>
+        <el-table-column label="台站" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ row.stationName || row.stationCallsign || '—' }}
+          </template>
+        </el-table-column>
         <el-table-column label="DXCC" width="132" show-overflow-tooltip>
           <template #default="{ row }">
             <CountryTag :item="row" />
@@ -477,6 +482,7 @@ const rules = {
   mode: [{ required: true, message: '请选择模式', trigger: 'change' }],
   freqMhz: [{ validator: numberRule('频率', 0, 100000), trigger: 'blur' }],
   band: [{ required: true, message: '请选择波段', trigger: 'change' }],
+  stationId: [{ required: true, message: '请选择台站', trigger: 'change' }],
   txPower: [{ validator: numberRule('功率', 0, 100000), trigger: 'blur' }],
   rstSent: [{ required: true, message: '请填写我方 RST', trigger: 'blur' }],
   rstRecv: [{ required: true, message: '请填写对方 RST', trigger: 'blur' }],
@@ -660,6 +666,7 @@ async function save() {
   try {
     const payload = {
       logbookId: logbook.value.id,
+      stationId: form.stationId,
       callsign: form.callsign.trim().toUpperCase(),
       mode: form.mode,
       qsoTimeUtc: localToUtc(form.qsoTime),
