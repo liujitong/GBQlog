@@ -132,7 +132,9 @@ public final class DomainDtos {
             String imageUrl,
             String note,
             /** ADIF QSL_SENT_VIA / QSL_RCVD_VIA：B 卡片局 / D 直邮 / E 电子 / M 管理员 */
-            String qslVia
+            String qslVia,
+            /** 来卡实际收到日期（仅 IN 使用）；不传则用当前 UTC 日期 */
+            java.time.LocalDate receivedDate
     ) {
     }
 

@@ -12,7 +12,6 @@
         <el-button :icon="Refresh" @click="load">刷新</el-button>
         <el-button :icon="Picture" @click="openImageManager">卡片图片</el-button>
         <el-button type="primary" :icon="Plus" :disabled="!canWrite" @click="openCreate">新建卡片</el-button>
-        <el-button type="success" plain :icon="Plus" :disabled="!canWrite" @click="openIncomingCard">新增收卡（不关联 QSO）</el-button>
       </div>
     </div>
 
@@ -161,6 +160,7 @@
                       style="width: 220px" @keyup.enter="searchReceived" />
             <el-button type="primary" :icon="Search" @click="searchReceived">查询</el-button>
             <el-button :icon="Refresh" @click="searchReceived">刷新</el-button>
+            <el-button type="success" plain :icon="Plus" :disabled="!canWrite" @click="openReceivedCard()">新增收卡（无 QSO）</el-button>
             <div class="spacer"></div>
 
           </div>
@@ -213,6 +213,30 @@
                            :total="receivedTotal" layout="total, sizes, prev, pager, next"
                            :page-sizes="[20, 50, 100]" @current-change="loadReceived" @size-change="searchReceived" />
           </div>
+
+          <div class="section-head" style="margin-top:18px">
+            <h3 class="chart-title" style="margin:0">无 QSO 来卡</h3>
+            <span class="muted small">eB 卡、直接收到的卡片，只记卡片收卡时间和备注</span>
+          </div>
+          <el-table :data="unboundCards" v-loading="loadingUnbound" size="small" style="width:100%">
+            <el-table-column label="呼号" width="140">
+              <template #default="{ row }"><span class="mono strong">{{ row.contactCallsign }}</span></template>
+            </el-table-column>
+            <el-table-column label="收卡时间" width="170">
+              <template #default="{ row }">{{ utcToLocal(row.receivedAt) }}</template>
+            </el-table-column>
+            <el-table-column label="收卡方式" width="110">
+              <template #default="{ row }">{{ viaText(row.qslVia) || '—' }}</template>
+            </el-table-column>
+            <el-table-column prop="note" label="备注" min-width="180" show-overflow-tooltip />
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{ row }">
+                <el-button text type="primary" size="small" @click="openReceivedCard(row)">编辑</el-button>
+                <el-button text type="danger" size="small" @click="removeUnboundCard(row)">删除</el-button>
+              </template>
+            </el-table-column>
+            <template #empty><span class="muted">还没有无 QSO 来卡</span></template>
+          </el-table>
         </div>
       </el-tab-pane>
 
@@ -279,7 +303,7 @@
             </el-select>
           </el-form-item>
         </div>
-        <el-form-item label="关联 QSO">
+        <el-form-item v-if="form.direction === 'OUT'" label="关联 QSO">
           <el-select v-model="form.qsoId" filterable clearable remote :remote-method="searchQso"
                      :loading="searchingQso" placeholder="搜索呼号关联通联记录（可选）" style="width: 100%">
             <el-option v-for="q in qsoOptions" :key="q.id"
@@ -297,25 +321,25 @@
               <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
             </el-select>
           </el-form-item>
-          <el-form-item v-if="isDirect" label="邮寄方式" required>
+          <el-form-item v-if="form.direction === 'OUT' && isDirect" label="邮寄方式" required>
             <el-select v-model="form.mailWay" filterable style="width: 100%">
               <el-option v-for="w in MAIL_WAYS" :key="w.value" :label="w.label" :value="w.value" />
             </el-select>
           </el-form-item>
         </div>
-        <p v-if="!isDirect && form.qslVia" class="muted small" style="margin: -6px 0 8px">
+        <p v-if="form.direction === 'OUT' && !isDirect && form.qslVia" class="muted small" style="margin: -6px 0 8px">
           只有「直邮」需要选择邮寄方式。
         </p>
 
-        <el-form-item v-if="isRegistered || isCourier" :label="isCourier ? '运单号' : '邮件号'" required>
+        <el-form-item v-if="form.direction === 'OUT' && (isRegistered || isCourier)" :label="isCourier ? '运单号' : '邮件号'" required>
           <el-input v-model="form.mailNo" class="mono"
                     :placeholder="isCourier ? '快递运单号' : '挂号信编号，如 XA123456789CN'" />
         </el-form-item>
-        <p v-if="!isRegistered && !isCourier" class="muted small" style="margin: -6px 0 8px">
+        <p v-if="form.direction === 'OUT' && !isRegistered && !isCourier" class="muted small" style="margin: -6px 0 8px">
           平信、卡片局、电子、面交不需要邮件号或运单号。
         </p>
 
-        <el-form-item label="卡片图片">
+        <el-form-item v-if="form.direction === 'OUT'" label="卡片图片">
           <div style="display: flex; gap: 8px; width: 100%">
             <el-select v-model="form.imageCode" filterable clearable style="flex: 1"
                        placeholder="按编号选择卡片图片（QSL 卡片管理）">
@@ -337,6 +361,31 @@
       <template #footer>
         <el-button @click="editorVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 无 QSO 来卡：只记录呼号/收卡日期/方式/备注，不含图片与邮寄信息 -->
+    <el-dialog v-model="receivedCardVisible" :title="receivedCardForm.id ? '编辑无 QSO 来卡' : '新增收卡（无 QSO）'" width="480px" destroy-on-close>
+      <el-form :model="receivedCardForm" label-width="96px">
+        <el-form-item label="对方呼号" required>
+          <el-input v-model="receivedCardForm.callsign" class="mono" placeholder="例如 JA1XXX" />
+        </el-form-item>
+        <el-form-item label="收卡日期">
+          <el-date-picker v-model="receivedCardForm.date" type="date" value-format="YYYY-MM-DD"
+                          placeholder="默认今天" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="收卡方式">
+          <el-select v-model="receivedCardForm.qslVia" clearable style="width: 100%">
+            <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="receivedCardForm.note" type="textarea" :rows="2" maxlength="255" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="receivedCardVisible = false">取消</el-button>
+        <el-button type="primary" :loading="receivedCardSaving" @click="saveReceivedCard">保存</el-button>
       </template>
     </el-dialog>
 
@@ -547,6 +596,11 @@ const receivedDialogVisible = ref(false)
 const receivedSaving = ref(false)
 const receivedForm = reactive({ id: null, callsign: '', received: false, date: '', via: '' })
 const receivedDialogTitle = ref('编辑收卡信息')
+const receivedCardVisible = ref(false)
+const receivedCardSaving = ref(false)
+const unboundCards = ref([])
+const loadingUnbound = ref(false)
+const receivedCardForm = reactive({ id: null, callsign: '', date: '', qslVia: 'E', note: '' })
 
 const editorVisible = ref(false)
 const saving = ref(false)
@@ -759,11 +813,78 @@ async function loadReceived() {
   } finally {
     loadingReceived.value = false
   }
+  loadUnboundCards()
 }
 
 function searchReceived() {
   receivedPage.value = 1
   loadReceived()
+  loadUnboundCards()
+}
+
+async function loadUnboundCards() {
+  if (!logbook.value?.id) return
+  loadingUnbound.value = true
+  try {
+    const data = await api.get(`/logbooks/${logbook.value.id}/qsl`, {
+      params: { direction: 'IN', unbound: true, size: 100 }
+    })
+    unboundCards.value = data?.records || []
+  } catch {
+    unboundCards.value = []
+  } finally {
+    loadingUnbound.value = false
+  }
+}
+
+function openReceivedCard(row) {
+  Object.assign(receivedCardForm, {
+    id: row?.id || null,
+    callsign: row?.contactCallsign || '',
+    date: row?.receivedAt ? String(row.receivedAt).slice(0, 10) : '',
+    qslVia: row?.qslVia || 'E',
+    note: row?.note || ''
+  })
+  receivedCardVisible.value = true
+}
+
+async function saveReceivedCard() {
+  if (!logbook.value?.id) return
+  const callsign = (receivedCardForm.callsign || '').trim().toUpperCase()
+  if (!callsign) { ElMessage.warning('请填写对方呼号'); return }
+  receivedCardSaving.value = true
+  try {
+    const body = {
+      logbookId: logbook.value.id,
+      direction: 'IN',
+      status: 'RECEIVED',
+      contactCallsign: callsign,
+      qslVia: receivedCardForm.qslVia || null,
+      receivedDate: receivedCardForm.date || null,
+      note: receivedCardForm.note || null
+    }
+    if (receivedCardForm.id) {
+      await api.post(`/qsl/${receivedCardForm.id}/action`, {
+        status: 'RECEIVED', qslVia: body.qslVia, note: body.note
+      })
+    } else {
+      await api.post('/qsl', body)
+    }
+    ElMessage.success('来卡已记录')
+    receivedCardVisible.value = false
+    await loadUnboundCards()
+  } finally {
+    receivedCardSaving.value = false
+  }
+}
+
+async function removeUnboundCard(row) {
+  try {
+    await ElMessageBox.confirm(`删除 ${row.contactCallsign} 的来卡记录？`, '删除确认', { type: 'warning' })
+  } catch { return }
+  await api.delete(`/qsl/${row.id}`)
+  ElMessage.success('已删除')
+  await loadUnboundCards()
 }
 
 async function undoReceived(row) {

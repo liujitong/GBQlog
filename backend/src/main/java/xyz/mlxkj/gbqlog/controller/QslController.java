@@ -28,9 +28,10 @@ public class QslController {
                                                  @RequestParam(required = false) String direction,
                                                  @RequestParam(required = false) String status,
                                                  @RequestParam(required = false) String keyword,
+                                                 @RequestParam(defaultValue = "false") boolean unbound,
                                                  @RequestParam(defaultValue = "1") int page,
                                                  @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(qslService.page(logbookId, direction, status, keyword, page, size,
+        return ApiResponse.ok(qslService.page(logbookId, direction, status, keyword, unbound, page, size,
                 SecurityUtils.requireUser()));
     }
 
