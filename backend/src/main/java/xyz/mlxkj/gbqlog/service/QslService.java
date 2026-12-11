@@ -46,6 +46,11 @@ public class QslService {
 
     public PageResult<QslCard> page(Long logbookId, String direction, String status, String keyword,
                                     int page, int size, AuthUser user) {
+        return page(logbookId, direction, status, keyword, false, page, size, user);
+    }
+
+    public PageResult<QslCard> page(Long logbookId, String direction, String status, String keyword,
+                                    boolean unboundOnly, int page, int size, AuthUser user) {
         accessService.requireRead(logbookId, user);
         LambdaQueryWrapper<QslCard> w = Wrappers.<QslCard>lambdaQuery().eq(QslCard::getLogbookId, logbookId);
         if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
@@ -57,6 +62,9 @@ public class QslService {
         }
         if (status != null && !status.isBlank()) {
             w.eq(QslCard::getStatus, status.toUpperCase(Locale.ROOT));
+        }
+        if (unboundOnly) {
+            w.isNull(QslCard::getQsoId);
         }
         if (keyword != null && !keyword.isBlank()) {
             w.and(q -> q.like(QslCard::getContactCallsign, keyword.trim().toUpperCase(Locale.ROOT))
@@ -97,7 +105,8 @@ public class QslService {
                 card.setSignedAt(Times.now());
             }
         } else if ("RECEIVED".equals(status)) {
-            card.setReceivedAt(Times.now());
+            card.setReceivedAt(req.receivedDate() == null ? Times.now()
+                    : req.receivedDate().atStartOfDay());
         }
         applyMail(card, req.mailWay(), req.mailNo(), req.trackingNo());
         applyImage(card, req.imageCode(), req.imageUrl());
