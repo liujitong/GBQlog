@@ -418,7 +418,7 @@ public class QslService {
             throw BizException.forbidden("只能操作自己录入的通联");
         }
         boolean received = Boolean.TRUE.equals(req.received());
-        LocalDate date = received ? (req.date() != null ? req.date() : LocalDate.now()) : null;
+        LocalDate date = received ? (req.date() != null ? req.date() : Times.today()) : null;
         // 收卡方式按实际填写；不根据发卡方式/寄出卡反推，收发卡互不关联。
         String via = normalizeViaOrNull(req.via());
         // 必须用 update wrapper 显式 set null：MyBatis-Plus updateById 默认忽略 null，
@@ -439,7 +439,7 @@ public class QslService {
             cardMapper.update(null, Wrappers.<QslCard>lambdaUpdate()
                     .eq(QslCard::getId, card.getId())
                     .set(QslCard::getStatus, received ? "RECEIVED" : "EXPECTED")
-                    .set(QslCard::getReceivedAt, received ? LocalDateTime.now() : null)
+                    .set(QslCard::getReceivedAt, received ? Times.now() : null)
                     .set(QslCard::getQslVia, received ? via : card.getQslVia()));
         }
         // 收卡状态变化后必须重算往来账；即使没有 IN 卡，也要把 QSO 的收卡结果记进去。
@@ -681,7 +681,7 @@ public class QslService {
                 case "RECEIVED" -> {
                     qso.setQslRcvd("Y");
                     if (qso.getQslRcvdDate() == null) {
-                        qso.setQslRcvdDate(LocalDate.now());
+                        qso.setQslRcvdDate(Times.today());
                     }
                     if (via != null) {
                         qso.setQslRcvdVia(via);
@@ -697,7 +697,7 @@ public class QslService {
                 case "SENT", "SIGNED" -> {
                     qso.setQslSent("Y");
                     if (qso.getQslSentDate() == null) {
-                        qso.setQslSentDate(LocalDate.now());
+                        qso.setQslSentDate(Times.today());
                     }
                     if (via != null) {
                         qso.setQslSentVia(via);

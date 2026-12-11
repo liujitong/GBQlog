@@ -72,3 +72,12 @@ test('电子 QSL 邮件发送模板背景原图，而不是 canvas 合成图', (
   assert.match(eqsl, /imageUrlToDataUrl\(tpl\.backgroundUrl\)/, '发送时未读取模板背景图')
   assert.doesNotMatch(eqsl, /const imageBase64 = sendCanvasEl\.value\.toDataURL/, '不应再发送 canvas 合成图')
 })
+
+
+test('编辑 QSO 时保留未暴露字段与台站显示', () => {
+  for (const key of ['lotwRcvd: detail.value.lotwRcvd', 'qslSentVia: detail.value.qslSentVia',
+    'email: detail.value.email', 'lat: form.lat === \'\' ? null', 'stationId: form.stationId']) {
+    assert.ok(qsoList.includes(key), `QSO payload 缺少 ${key}`)
+  }
+  assert.match(qsoList, /label="台站"/, 'QSO 列表缺少台站列')
+})

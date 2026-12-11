@@ -8,6 +8,7 @@ import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.domain.entity.Device;
 import xyz.mlxkj.gbqlog.dto.DomainDtos;
 import xyz.mlxkj.gbqlog.mapper.DeviceMapper;
+import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.List;
 public class DeviceService {
 
     private final DeviceMapper deviceMapper;
+    private final QsoMapper qsoMapper;
     private final AuditService auditService;
 
     public List<Device> list(AuthUser user) {
@@ -70,6 +72,11 @@ public class DeviceService {
     @Transactional
     public void delete(Long id, AuthUser user) {
         Device device = require(id, user);
+        long qsos = qsoMapper.selectCount(Wrappers.<xyz.mlxkj.gbqlog.domain.entity.Qso>lambdaQuery()
+                .eq(xyz.mlxkj.gbqlog.domain.entity.Qso::getDeviceId, id));
+        if (qsos > 0) {
+            throw new BizException(400, "该设备下仍有 " + qsos + " 条 QSO，请使用折叠而不是删除");
+        }
         deviceMapper.deleteById(device.getId());
         auditService.log("DEVICE_DELETE", "device", id, device.getDno() + " " + device.getName());
     }

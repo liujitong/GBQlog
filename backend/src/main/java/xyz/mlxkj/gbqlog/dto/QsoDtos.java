@@ -162,6 +162,18 @@ public final class QsoDtos {
             String deviceDno,
             String deviceAntenna,
             java.math.BigDecimal devicePowerWatts,
+            java.math.BigDecimal freqRxMhz,
+            java.math.BigDecimal rxPower,
+            java.math.BigDecimal lat,
+            java.math.BigDecimal lon,
+            String cnty,
+            String wwffRef,
+            String contestId,
+            String srx,
+            String stx,
+            String myGrid,
+            java.math.BigDecimal myLat,
+            java.math.BigDecimal myLon,
             String publicToken
     ) {
     }

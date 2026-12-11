@@ -201,7 +201,7 @@ public class QslEmailService {
 
         qso.setQslSent("Y");
         qso.setQslSentVia("E");
-        qso.setQslSentDate(LocalDate.now());
+        qso.setQslSentDate(Times.today());
         if (qso.getSignedAt() == null) {
             qso.setSignedAt(card.getSignedAt());
         }
