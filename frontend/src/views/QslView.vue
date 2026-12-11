@@ -168,24 +168,24 @@
             <div class="qsl-stat"><span class="muted">QSO 总数</span><b>{{ receivedStats.total }}</b></div>
             <div class="qsl-stat"><span class="muted">已收到来卡</span><b class="ok">{{ receivedStats.received }}</b></div>
             <div class="qsl-stat"><span class="muted">未收到</span><b>{{ receivedStats.pending }}</b></div>
-            <div class="qsl-stat"><span class="muted">无 QSO 来卡</span><b>{{ unboundCards.length }}</b></div>
+            <div class="qsl-stat"><span class="muted">无 QSO 来卡</span><b>{{ receivedStats.unbound ?? 0 }}</b></div>
           </div>
         </div>
 
         <div class="panel table-panel">
-          <el-table :data="receivedDisplayRows" v-loading="loadingReceived || loadingUnbound" size="small" style="width: 100%">
+          <el-table :data="receivedRows" v-loading="loadingReceived" size="small" style="width: 100%">
             <el-table-column label="呼号" width="140">
               <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
             </el-table-column>
             <el-table-column label="通联时间 / 收卡时间" width="185">
               <template #default="{ row }">
-                <span class="mono">{{ utcToLocal(row._kind === 'CARD' ? row.receivedAt : row.qsoTimeUtc) }}</span>
-                <el-tag v-if="row._kind === 'CARD'" size="small" type="info" effect="plain" style="margin-left:6px">未关联 QSO</el-tag>
+                <span class="mono">{{ utcToLocal(row.kind === 'CARD' ? row.qsoTimeUtc : row.qsoTimeUtc) }}</span>
+                <el-tag v-if="row.kind === 'CARD'" size="small" type="info" effect="plain" style="margin-left:6px">未关联 QSO</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="波段 / 模式" width="130">
               <template #default="{ row }">
-                <span class="mono">{{ row._kind === 'CARD' ? '— / —' : (row.band || '—') + ' / ' + (row.mode || '—') }}</span>
+                <span class="mono">{{ row.kind === 'CARD' ? '— / —' : (row.band || '—') + ' / ' + (row.mode || '—') }}</span>
               </template>
             </el-table-column>
             <el-table-column label="收卡状态" width="120">
@@ -204,7 +204,7 @@
             <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
             <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
-                <template v-if="row._kind === 'CARD'">
+                <template v-if="row.kind === 'CARD'">
                   <el-button text type="primary" size="small" @click="openReceivedCard(row)">编辑</el-button>
                   <el-button text type="danger" size="small" @click="removeUnboundCard(row)">删除</el-button>
                 </template>
@@ -587,26 +587,6 @@ const receivedForm = reactive({ id: null, callsign: '', received: false, date: '
 const receivedDialogTitle = ref('编辑收卡信息')
 const receivedCardVisible = ref(false)
 const receivedCardSaving = ref(false)
-const unboundCards = ref([])
-const loadingUnbound = ref(false)
-const receivedDisplayRows = computed(() => {
-  const qsos = (receivedRows.value || []).map((r) => ({ ...r, _kind: 'QSO' }))
-  const cards = (unboundCards.value || []).map((r) => ({
-    ...r,
-    _kind: 'CARD',
-    callsign: r.contactCallsign,
-    qsoTimeUtc: r.receivedAt,
-    band: null,
-    mode: null,
-    received: true,
-    qslRcvdDate: r.receivedAt ? String(r.receivedAt).slice(0, 10) : '',
-    qslRcvdVia: r.qslVia,
-    remark: r.note
-  }))
-  return [...qsos, ...cards].sort((a, b) =>
-    String(b._kind === 'CARD' ? b.receivedAt : b.qsoTimeUtc || '')
-      .localeCompare(String(a._kind === 'CARD' ? a.receivedAt : a.qsoTimeUtc || '')))
-})
 
 const receivedCardForm = reactive({ id: null, callsign: '', date: '', qslVia: 'E', note: '' })
 
@@ -821,29 +801,13 @@ async function loadReceived() {
   } finally {
     loadingReceived.value = false
   }
-  loadUnboundCards()
 }
 
 function searchReceived() {
   receivedPage.value = 1
   loadReceived()
-  loadUnboundCards()
 }
 
-async function loadUnboundCards() {
-  if (!logbook.value?.id) return
-  loadingUnbound.value = true
-  try {
-    const data = await api.get(`/logbooks/${logbook.value.id}/qsl`, {
-      params: { direction: 'IN', unbound: true, size: 100 }
-    })
-    unboundCards.value = data?.records || []
-  } catch {
-    unboundCards.value = []
-  } finally {
-    loadingUnbound.value = false
-  }
-}
 
 function openReceivedCard(row) {
   Object.assign(receivedCardForm, {
@@ -880,7 +844,7 @@ async function saveReceivedCard() {
     }
     ElMessage.success('来卡已记录')
     receivedCardVisible.value = false
-    await loadUnboundCards()
+    await loadReceived()
   } finally {
     receivedCardSaving.value = false
   }
@@ -892,7 +856,7 @@ async function removeUnboundCard(row) {
   } catch { return }
   await api.delete(`/qsl/${row.id}`)
   ElMessage.success('已删除')
-  await loadUnboundCards()
+  await loadReceived()
 }
 
 async function undoReceived(row) {

@@ -359,11 +359,13 @@ public class QslService {
     public Map<String, Object> receivedPage(Long logbookId, String status, String keyword,
                                             int page, int size, AuthUser user) {
         accessService.requireRead(logbookId, user);
+        Long operatorId = accessService.OPERATOR.equals(accessService.role(logbookId, user))
+                ? user.id() : null;
         var w = Wrappers.<Qso>lambdaQuery()
                 .eq(Qso::getLogbookId, logbookId)
                 .eq(Qso::getDeleted, false);
-        if (accessService.OPERATOR.equals(accessService.role(logbookId, user))) {
-            w.eq(Qso::getOperatorUserId, user.id());
+        if (operatorId != null) {
+            w.eq(Qso::getOperatorUserId, operatorId);
         }
         if (status != null && !status.isBlank()) {
             if ("RECEIVED".equalsIgnoreCase(status)) {
@@ -376,19 +378,33 @@ public class QslService {
             w.like(Qso::getCallsign, keyword.trim().toUpperCase(Locale.ROOT));
         }
         w.orderByDesc(Qso::getQsoTimeUtc).orderByDesc(Qso::getId);
-        Page<Qso> result = qsoMapper.selectPage(
-                new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)), w);
+        List<Qso> qsos = qsoMapper.selectList(w);
 
-        long total = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
-                .eq(Qso::getLogbookId, logbookId).eq(Qso::getDeleted, false));
-        long received = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
-                .eq(Qso::getLogbookId, logbookId).eq(Qso::getDeleted, false)
-                .eq(Qso::getQslRcvd, "Y"));
+        // 无 QSO 来卡与 QSO 收卡合并后统一分页，避免每页都重复显示全部来卡。
+        var cw = Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId)
+                .eq(QslCard::getDirection, "IN")
+                .isNull(QslCard::getQsoId);
+        if (operatorId != null) {
+            cw.eq(QslCard::getOperatorUserId, operatorId);
+        }
+        if (status != null && !status.isBlank()) {
+            if ("RECEIVED".equalsIgnoreCase(status)) {
+                cw.eq(QslCard::getStatus, "RECEIVED");
+            } else if ("PENDING".equalsIgnoreCase(status)) {
+                cw.ne(QslCard::getStatus, "RECEIVED");
+            }
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            cw.like(QslCard::getContactCallsign, keyword.trim().toUpperCase(Locale.ROOT));
+        }
+        List<QslCard> cards = cardMapper.selectList(cw);
 
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (Qso q : result.getRecords()) {
+        List<Map<String, Object>> merged = new ArrayList<>();
+        for (Qso q : qsos) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", q.getId());
+            m.put("kind", "QSO");
             m.put("callsign", q.getCallsign());
             m.put("band", q.getBand());
             m.put("mode", q.getMode());
@@ -402,15 +418,64 @@ public class QslService {
             m.put("state", q.getState());
             m.put("remark", q.getRemark());
             m.put("received", "Y".equalsIgnoreCase(q.getQslRcvd()));
-            rows.add(m);
+            m.put("_sort", q.getQsoTimeUtc());
+            merged.add(m);
         }
+        for (QslCard c : cards) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.getId());
+            m.put("cardId", c.getId());
+            m.put("kind", "CARD");
+            m.put("unbound", true);
+            m.put("callsign", c.getContactCallsign());
+            m.put("band", null);
+            m.put("mode", null);
+            LocalDateTime t = c.getReceivedAt() != null ? c.getReceivedAt()
+                    : c.getCreatedAt();
+            m.put("qsoTimeUtc", t);
+            m.put("qslRcvd", "Y");
+            m.put("qslRcvdDate", t == null ? null : t.toLocalDate());
+            m.put("qslRcvdVia", c.getQslVia());
+            m.put("qslSent", null);
+            m.put("country", null);
+            m.put("grid", null);
+            m.put("state", null);
+            m.put("remark", c.getNote());
+            m.put("received", true);
+            m.put("_sort", t);
+            merged.add(m);
+        }
+        merged.sort((a, b) -> {
+            LocalDateTime at = (LocalDateTime) a.get("_sort");
+            LocalDateTime bt = (LocalDateTime) b.get("_sort");
+            if (at == null && bt == null) return 0;
+            if (at == null) return 1;
+            if (bt == null) return -1;
+            return bt.compareTo(at);
+        });
+        int p = Math.max(page, 1);
+        int s = Math.min(Math.max(size, 1), 200);
+        int from = Math.min((p - 1) * s, merged.size());
+        int to = Math.min(from + s, merged.size());
+        List<Map<String, Object>> rows = new ArrayList<>(merged.subList(from, to));
+        rows.forEach(r -> r.remove("_sort"));
+
+        long total = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId).eq(Qso::getDeleted, false));
+        long received = qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId).eq(Qso::getDeleted, false)
+                .eq(Qso::getQslRcvd, "Y"));
+        long unbound = cardMapper.selectCount(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId).eq(QslCard::getDirection, "IN")
+                .isNull(QslCard::getQsoId));
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("records", rows);
-        out.put("total", result.getTotal());
-        out.put("page", result.getCurrent());
-        out.put("size", result.getSize());
+        out.put("total", merged.size());
+        out.put("page", p);
+        out.put("size", s);
         out.put("stats", Map.of("total", total, "received", received,
-                "pending", Math.max(0, total - received)));
+                "pending", Math.max(0, total - received), "unbound", unbound));
         return out;
     }
 
