@@ -174,6 +174,19 @@ public class QslEmailService {
         card.setQsoId(qsoId);
         card.setDirection("OUT");
         card.setStatus("SIGNED");
+        // 只记录模板背景 URL，不保存渲染后的图片，避免数据库膨胀。
+        String templateId = req.get("templateId");
+        if (templateId != null && !templateId.isBlank()) {
+            try {
+                EqslTemplate t = templateMapper.selectById(Long.valueOf(templateId));
+                if (t != null && (t.getOwnerUserId() == null || user.isAdmin()
+                        || t.getOwnerUserId().equals(user.id()))) {
+                    card.setImageUrl(t.getBackgroundUrl());
+                }
+            } catch (NumberFormatException ignore) {
+                // 非法模板 ID 不影响发信，只是不记录背景
+            }
+        }
         card.setContactCallsign(qso.getCallsign());
         card.setOperatorUserId(user.id());
         card.setQslVia("E");
@@ -209,7 +222,7 @@ public class QslEmailService {
 
     private byte[] decodeImage(String data) {
         if (data == null || data.isBlank()) {
-            throw new BizException(400, "缺少电子 QSL 图片");
+            throw new BizException(400, "缺少电子 QSL 背景图");
         }
         String raw = data;
         int comma = raw.indexOf(',');
@@ -219,11 +232,11 @@ public class QslEmailService {
         try {
             byte[] bytes = Base64.getDecoder().decode(raw);
             if (bytes.length > MAX_IMAGE_BYTES) {
-                throw new BizException(400, "电子 QSL 图片不能超过 5MB");
+                throw new BizException(400, "电子 QSL 背景图不能超过 5MB");
             }
             return bytes;
         } catch (IllegalArgumentException e) {
-            throw new BizException(400, "电子 QSL 图片格式不正确");
+            throw new BizException(400, "电子 QSL 背景图格式不正确");
         }
     }
 }

@@ -66,3 +66,9 @@ test('收卡支持不关联 QSO，公开日志簿卡片动态已脱敏', () => {
   assert.match(publicLog, /logbooks\/\$\{currentId\.value\}\/cards/, '公开日志簿未加载卡片动态')
   assert.match(publicLog, /呼号已脱敏/, '公开卡片缺少脱敏提示')
 })
+
+
+test('电子 QSL 邮件发送模板背景原图，而不是 canvas 合成图', () => {
+  assert.match(eqsl, /imageUrlToDataUrl\(tpl\.backgroundUrl\)/, '发送时未读取模板背景图')
+  assert.doesNotMatch(eqsl, /const imageBase64 = sendCanvasEl\.value\.toDataURL/, '不应再发送 canvas 合成图')
+})
