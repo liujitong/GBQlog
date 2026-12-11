@@ -112,5 +112,13 @@ export default {
   "SPOT 信息": "Información SPOT"
 ,
   "请确认收到卡片。": "Confirme que ha recibido la tarjeta.",
-  "请确认这次通联。": "Confirme este contacto."
+  "请确认这次通联。": "Confirme este contacto.",
+  "近期 QSL 卡片": "QSL recientes",
+  "呼号已脱敏": "Indicativos anonimizados",
+  "寄出": "Enviadas",
+  "收到": "Recibidas",
+  "暂无卡片记录": "Sin actividad de tarjetas",
+  "待寄出": "Pendiente",
+  "等待来卡": "Esperando tarjeta",
+  "排期中": "En cola"
 }

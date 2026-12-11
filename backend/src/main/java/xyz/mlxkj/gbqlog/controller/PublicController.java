@@ -79,6 +79,11 @@ public class PublicController {
         return ApiResponse.ok(publicLogService.listPublicLogbooks());
     }
 
+    @GetMapping("/logbooks/{id}/cards")
+    public ApiResponse<Map<String, Object>> logbookCards(@PathVariable Long id) {
+        return ApiResponse.ok(publicLogService.cards(id));
+    }
+
     @GetMapping("/logbooks/{id}/qso")
     public ApiResponse<Map<String, Object>> logbookQso(
             @PathVariable Long id,

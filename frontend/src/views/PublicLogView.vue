@@ -57,6 +57,30 @@
           <span class="book-name">{{ book?.name || '—' }}</span>
         </div>
 
+        <div v-if="cardData" class="card-activity">
+          <div class="card-activity-head">
+            <b>近期 QSL 卡片</b>
+            <span class="muted">呼号已脱敏</span>
+          </div>
+          <div class="card-stats">
+            <span>寄出 <b>{{ cardData.outbound || 0 }}</b></span>
+            <span>收到 <b>{{ cardData.inbound || 0 }}</b></span>
+            <span>已签收 <b>{{ cardData.signed || 0 }}</b></span>
+            <span>已收到 <b>{{ cardData.received || 0 }}</b></span>
+          </div>
+          <div v-if="cardData.recent?.length" class="card-recent">
+            <div v-for="(c, i) in cardData.recent" :key="i" class="card-row">
+              <span class="card-dir" :class="c.direction === 'OUT' ? 'out' : 'in'">
+                {{ c.direction === 'OUT' ? '寄出' : '收到' }}
+              </span>
+              <span class="mono card-call">{{ c.contactCallsign || '***' }}</span>
+              <span class="card-status">{{ cardStatusText(c.status) }}</span>
+              <span class="muted card-date">{{ c.date || '—' }}</span>
+            </div>
+          </div>
+          <p v-else class="muted card-empty">暂无卡片记录</p>
+        </div>
+
         <el-table :data="rows" v-loading="loadingRows" size="small" class="pub-table">
           <el-table-column label="时间（本地）" width="160">
             <template #default="{ row }">
@@ -135,6 +159,7 @@ const site = ref({ name: 'GBQlog', icon: '' })
 const loadingRows = ref(false)
 const books = ref([])
 const rows = ref([])
+const cardData = ref(null)
 const total = ref(0)
 const page = ref(1)
 const pageSize = 30
@@ -192,12 +217,30 @@ async function loadRows() {
     })
     rows.value = data.records || []
     total.value = data.total || 0
+    loadCards()
   } catch (e) {
     rows.value = []
     total.value = 0
   } finally {
     loadingRows.value = false
   }
+}
+
+async function loadCards() {
+  if (!currentId.value) { cardData.value = null; return }
+  try {
+    cardData.value = await api.get(`/public/logbooks/${currentId.value}/cards`)
+  } catch {
+    cardData.value = null
+  }
+}
+
+const CARD_STATUS = {
+  PENDING: '待寄出', QUEUED: '已排期', SENT: '已寄出', SIGNED: '已签收',
+  IGNORED: '无需寄出', EXPECTED: '等待来卡', REQUESTED: '已索卡', RECEIVED: '已收到'
+}
+function cardStatusText(s) {
+  return CARD_STATUS[s] || s || '—'
 }
 
 function applyFilter() {
@@ -335,6 +378,25 @@ onMounted(async () => {
   color: var(--primary);
 }
 
+.card-activity {
+  margin: 10px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+.card-activity-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.card-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.card-stats b { color: var(--text); margin-left: 4px; }
+.card-recent { display: flex; flex-direction: column; gap: 4px; }
+.card-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 12px; }
+.card-dir { width: 42px; color: var(--muted); }
+.card-dir.out { color: #b45309; }
+.card-dir.in { color: #0f766e; }
+.card-call { width: 90px; }
+.card-status { width: 80px; color: var(--muted); }
+.card-date { margin-left: auto; }
+.card-empty { margin: 4px 0 0; font-size: 12px; }
 .pager {
   display: flex;
   justify-content: center;

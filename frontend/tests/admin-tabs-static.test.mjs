@@ -9,6 +9,8 @@ const admin = fs.readFileSync(path.join(root, 'src/views/AdminView.vue'), 'utf8'
 const resources = fs.readFileSync(path.join(root, 'src/views/ResourcesView.vue'), 'utf8')
 const eqsl = fs.readFileSync(path.join(root, 'src/views/QslEmailView.vue'), 'utf8')
 const qsoList = fs.readFileSync(path.join(root, 'src/views/QsoListView.vue'), 'utf8')
+const qslView = fs.readFileSync(path.join(root, 'src/views/QslView.vue'), 'utf8')
+const publicLog = fs.readFileSync(path.join(root, 'src/views/PublicLogView.vue'), 'utf8')
 
 /**
  * 回归测试：1.52.0 的页面能正常渲染，但模板引用的处理器在 <script setup> 中不存在，
@@ -55,4 +57,12 @@ test('电子 QSL 图片模板提供完整字段并带频率/邮件语言', () =>
 test('手动 QSO 新增/编辑必须提交所选 stationId', () => {
   assert.match(qsoList, /stationId: form\.stationId/, 'QSO 保存 payload 缺少 stationId')
   assert.match(qsoList, /stationId: data\.stationId/, '编辑 QSO 时未回填 stationId')
+})
+
+
+test('收卡支持不关联 QSO，公开日志簿卡片动态已脱敏', () => {
+  assert.match(qslView, /openIncomingCard/, '缺少不关联 QSO 的收卡入口')
+  assert.match(qslView, /新增收卡/, '收卡按钮缺失')
+  assert.match(publicLog, /logbooks\/\$\{currentId\.value\}\/cards/, '公开日志簿未加载卡片动态')
+  assert.match(publicLog, /呼号已脱敏/, '公开卡片缺少脱敏提示')
 })
