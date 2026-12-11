@@ -74,12 +74,12 @@ public class UpdateApplyService {
     }
 
     /** 管理员“立即更新”。 */
-    public Map<String, Object> applyNow() {
+    public Map<String, Object> applyNow(String source) {
         if (running.get()) {
             return Map.of("started", false, "running", true, "message", "更新正在进行，请勿重复操作",
                     "percent", percent, "phase", phase);
         }
-        Map<String, Object> info = updateService.check(true);
+        Map<String, Object> info = updateService.selectSource(updateService.check(true), source);
         if (!Boolean.TRUE.equals(info.get("updateAvailable"))) {
             return Map.of("started", false, "message", "当前已是最新版本",
                     "current", info.get("current"), "latest", info.get("latest"));

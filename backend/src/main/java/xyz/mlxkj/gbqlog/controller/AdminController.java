@@ -186,8 +186,9 @@ public class AdminController {
 
     /** 软件内立即更新：下载 Release 资产、写前端目录、替换自身 jar 后重启。 */
     @PostMapping("/update/apply")
-    public ApiResponse<java.util.Map<String, Object>> applyUpdate() {
-        return ApiResponse.ok(updateApplyService.applyNow());
+    public ApiResponse<java.util.Map<String, Object>> applyUpdate(
+            @RequestParam(required = false) String source) {
+        return ApiResponse.ok(updateApplyService.applyNow(source));
     }
 
     // ------------------------------------------------------------------

@@ -222,7 +222,7 @@ public class QslEmailService {
 
     private byte[] decodeImage(String data) {
         if (data == null || data.isBlank()) {
-            throw new BizException(400, "缺少电子 QSL 背景图");
+            throw new BizException(400, "缺少电子 QSL 图片");
         }
         String raw = data;
         int comma = raw.indexOf(',');
@@ -232,11 +232,11 @@ public class QslEmailService {
         try {
             byte[] bytes = Base64.getDecoder().decode(raw);
             if (bytes.length > MAX_IMAGE_BYTES) {
-                throw new BizException(400, "电子 QSL 背景图不能超过 5MB");
+                throw new BizException(400, "电子 QSL 图片不能超过 5MB");
             }
             return bytes;
         } catch (IllegalArgumentException e) {
-            throw new BizException(400, "电子 QSL 背景图格式不正确");
+            throw new BizException(400, "电子 QSL 图片格式不正确");
         }
     }
 }
