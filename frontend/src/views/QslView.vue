@@ -168,19 +168,25 @@
             <div class="qsl-stat"><span class="muted">QSO 总数</span><b>{{ receivedStats.total }}</b></div>
             <div class="qsl-stat"><span class="muted">已收到来卡</span><b class="ok">{{ receivedStats.received }}</b></div>
             <div class="qsl-stat"><span class="muted">未收到</span><b>{{ receivedStats.pending }}</b></div>
+            <div class="qsl-stat"><span class="muted">无 QSO 来卡</span><b>{{ unboundCards.length }}</b></div>
           </div>
         </div>
 
         <div class="panel table-panel">
-          <el-table :data="receivedRows" v-loading="loadingReceived" size="small" style="width: 100%">
+          <el-table :data="receivedDisplayRows" v-loading="loadingReceived || loadingUnbound" size="small" style="width: 100%">
             <el-table-column label="呼号" width="140">
               <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
             </el-table-column>
-            <el-table-column label="通联时间" width="165">
-              <template #default="{ row }"><span class="muted">{{ utcToLocal(row.qsoTimeUtc) }}</span></template>
+            <el-table-column label="通联时间 / 收卡时间" width="185">
+              <template #default="{ row }">
+                <span class="mono">{{ utcToLocal(row._kind === 'CARD' ? row.receivedAt : row.qsoTimeUtc) }}</span>
+                <el-tag v-if="row._kind === 'CARD'" size="small" type="info" effect="plain" style="margin-left:6px">未关联 QSO</el-tag>
+              </template>
             </el-table-column>
             <el-table-column label="波段 / 模式" width="130">
-              <template #default="{ row }"><span class="mono">{{ row.band || '—' }} / {{ row.mode || '—' }}</span></template>
+              <template #default="{ row }">
+                <span class="mono">{{ row._kind === 'CARD' ? '— / —' : (row.band || '—') + ' / ' + (row.mode || '—') }}</span>
+              </template>
             </el-table-column>
             <el-table-column label="收卡状态" width="120">
               <template #default="{ row }">
@@ -198,13 +204,19 @@
             <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
             <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="!row.received" text type="success" size="small" @click="openReceived(row, true)">
-                  标记收到
-                </el-button>
-                <el-button v-else text type="warning" size="small" @click="undoReceived(row)">
-                  撤销收到
-                </el-button>
-                <el-button text type="primary" size="small" @click="openReceived(row)">编辑</el-button>
+                <template v-if="row._kind === 'CARD'">
+                  <el-button text type="primary" size="small" @click="openReceivedCard(row)">编辑</el-button>
+                  <el-button text type="danger" size="small" @click="removeUnboundCard(row)">删除</el-button>
+                </template>
+                <template v-else>
+                  <el-button v-if="!row.received" text type="success" size="small" @click="openReceived(row, true)">
+                    标记收到
+                  </el-button>
+                  <el-button v-else text type="warning" size="small" @click="undoReceived(row)">
+                    撤销收到
+                  </el-button>
+                  <el-button text type="primary" size="small" @click="openReceived(row)">编辑</el-button>
+                </template>
               </template>
             </el-table-column>
           </el-table>
@@ -214,29 +226,6 @@
                            :page-sizes="[20, 50, 100]" @current-change="loadReceived" @size-change="searchReceived" />
           </div>
 
-          <div class="section-head" style="margin-top:18px">
-            <h3 class="chart-title" style="margin:0">无 QSO 来卡</h3>
-            <span class="muted small">eB 卡、直接收到的卡片，只记卡片收卡时间和备注</span>
-          </div>
-          <el-table :data="unboundCards" v-loading="loadingUnbound" size="small" style="width:100%">
-            <el-table-column label="呼号" width="140">
-              <template #default="{ row }"><span class="mono strong">{{ row.contactCallsign }}</span></template>
-            </el-table-column>
-            <el-table-column label="收卡时间" width="170">
-              <template #default="{ row }">{{ utcToLocal(row.receivedAt) }}</template>
-            </el-table-column>
-            <el-table-column label="收卡方式" width="110">
-              <template #default="{ row }">{{ viaText(row.qslVia) || '—' }}</template>
-            </el-table-column>
-            <el-table-column prop="note" label="备注" min-width="180" show-overflow-tooltip />
-            <el-table-column label="操作" width="150" fixed="right">
-              <template #default="{ row }">
-                <el-button text type="primary" size="small" @click="openReceivedCard(row)">编辑</el-button>
-                <el-button text type="danger" size="small" @click="removeUnboundCard(row)">删除</el-button>
-              </template>
-            </el-table-column>
-            <template #empty><span class="muted">还没有无 QSO 来卡</span></template>
-          </el-table>
         </div>
       </el-tab-pane>
 
@@ -600,6 +589,25 @@ const receivedCardVisible = ref(false)
 const receivedCardSaving = ref(false)
 const unboundCards = ref([])
 const loadingUnbound = ref(false)
+const receivedDisplayRows = computed(() => {
+  const qsos = (receivedRows.value || []).map((r) => ({ ...r, _kind: 'QSO' }))
+  const cards = (unboundCards.value || []).map((r) => ({
+    ...r,
+    _kind: 'CARD',
+    callsign: r.contactCallsign,
+    qsoTimeUtc: r.receivedAt,
+    band: null,
+    mode: null,
+    received: true,
+    qslRcvdDate: r.receivedAt ? String(r.receivedAt).slice(0, 10) : '',
+    qslRcvdVia: r.qslVia,
+    remark: r.note
+  }))
+  return [...qsos, ...cards].sort((a, b) =>
+    String(b._kind === 'CARD' ? b.receivedAt : b.qsoTimeUtc || '')
+      .localeCompare(String(a._kind === 'CARD' ? a.receivedAt : a.qsoTimeUtc || '')))
+})
+
 const receivedCardForm = reactive({ id: null, callsign: '', date: '', qslVia: 'E', note: '' })
 
 const editorVisible = ref(false)
