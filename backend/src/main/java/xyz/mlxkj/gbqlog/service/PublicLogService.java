@@ -13,10 +13,12 @@ import xyz.mlxkj.gbqlog.domain.entity.Callsign;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
+import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.mapper.AppUserMapper;
 import xyz.mlxkj.gbqlog.mapper.CallsignMapper;
 import xyz.mlxkj.gbqlog.mapper.LogbookMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
+import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
 import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.util.DxccNames;
 
@@ -69,6 +71,7 @@ public class PublicLogService {
     private final CallsignMapper callsignMapper;
     private final StationMapper stationMapper;
     private final QsoMapper qsoMapper;
+    private final QslCardMapper cardMapper;
     private final DxccNames dxccNames;
     private final QsoTokenService tokenService;
     private final EmailService emailService;
@@ -250,6 +253,55 @@ public class PublicLogService {
         out.put("sent", true);
         out.put("to", maskEmail(to));
         return out;
+    }
+
+    /** 公开日志簿的近期收发卡片：只给方向/状态/日期/脱敏呼号，不含卡号、邮箱、地址、备注。 */
+    public Map<String, Object> cards(Long logbookId) {
+        Logbook lb = requirePublicLogbook(logbookId);
+        long outbound = cardMapper.selectCount(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId).eq(QslCard::getDirection, "OUT"));
+        long inbound = cardMapper.selectCount(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId).eq(QslCard::getDirection, "IN"));
+        long signed = cardMapper.selectCount(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId).eq(QslCard::getDirection, "OUT")
+                .eq(QslCard::getStatus, "SIGNED"));
+        long received = cardMapper.selectCount(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId).eq(QslCard::getDirection, "IN")
+                .eq(QslCard::getStatus, "RECEIVED"));
+        List<QslCard> recent = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery()
+                .eq(QslCard::getLogbookId, logbookId)
+                .orderByDesc(QslCard::getCreatedAt)
+                .last("LIMIT 12"));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (QslCard c : recent) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("direction", c.getDirection());
+            row.put("status", c.getStatus());
+            row.put("contactCallsign", maskCall(c.getContactCallsign()));
+            LocalDateTime date = c.getSignedAt() != null ? c.getSignedAt()
+                    : c.getReceivedAt() != null ? c.getReceivedAt()
+                    : c.getSentAt() != null ? c.getSentAt() : c.getCreatedAt();
+            row.put("date", date == null ? null : date.toLocalDate());
+            row.put("qslVia", c.getQslVia());
+            row.put("unbound", c.getQsoId() == null);
+            rows.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("outbound", outbound);
+        out.put("inbound", inbound);
+        out.put("signed", signed);
+        out.put("received", received);
+        out.put("recent", rows);
+        out.put("masked", true);
+        return out;
+    }
+
+    /** 公开页卡片呼号脱敏：只保留前两位，避免暴露未公开 QSO 的对方。 */
+    private static String maskCall(String call) {
+        if (call == null || call.isBlank()) return "***";
+        String c = call.trim().toUpperCase(Locale.ROOT);
+        if (c.length() <= 3) return c.substring(0, 1) + "***";
+        return c.substring(0, 2) + "***";
     }
 
     private Logbook requirePublicLogbook(Long id) {

@@ -112,5 +112,13 @@ export default {
   "SPOT 信息": "SPOT info"
 ,
   "请确认收到卡片。": "Please confirm that you received the card.",
-  "请确认这次通联。": "Please confirm this contact."
+  "请确认这次通联。": "Please confirm this contact.",
+  "近期 QSL 卡片": "Recent QSL cards",
+  "呼号已脱敏": "Callsigns masked",
+  "寄出": "Sent",
+  "收到": "Received",
+  "暂无卡片记录": "No card activity yet",
+  "待寄出": "Pending",
+  "等待来卡": "Awaiting card",
+  "排期中": "Queued"
 }

@@ -12,6 +12,7 @@
         <el-button :icon="Refresh" @click="load">刷新</el-button>
         <el-button :icon="Picture" @click="openImageManager">卡片图片</el-button>
         <el-button type="primary" :icon="Plus" :disabled="!canWrite" @click="openCreate">新建卡片</el-button>
+        <el-button type="success" plain :icon="Plus" :disabled="!canWrite" @click="openIncomingCard">新增收卡（不关联 QSO）</el-button>
       </div>
     </div>
 
@@ -938,6 +939,19 @@ async function submitBulk() {
   }
 }
 
+function openIncomingCard() {
+  Object.assign(form, blankForm(), {
+    direction: 'IN',
+    status: 'RECEIVED',
+    qslVia: 'E',
+    mailWay: null,
+    contactCallsign: '',
+    qsoId: null
+  })
+  qsoOptions.value = []
+  editorVisible.value = true
+}
+
 function openCreate() {
   Object.assign(form, blankForm())
   qsoOptions.value = []
@@ -986,8 +1000,8 @@ async function searchQso(keyword) {
 
 async function save() {
   if (!logbook.value) return
-  if (form.direction === 'OUT' && !form.qsoId && !form.contactCallsign) {
-    ElMessage.warning('请关联 QSO 或填写对方呼号')
+  if (!form.qsoId && !(form.contactCallsign || '').trim()) {
+    ElMessage.warning(form.direction === 'IN' ? '请填写来卡对方呼号' : '请关联 QSO 或填写对方呼号')
     return
   }
   saving.value = true
@@ -1020,6 +1034,10 @@ async function save() {
       ElMessage.success('卡片已创建')
     }
     editorVisible.value = false
+    if (form.direction === 'IN' && !form.id) {
+      filters.direction = 'IN'
+      filters.status = ''
+    }
     await load()
   } finally {
     saving.value = false

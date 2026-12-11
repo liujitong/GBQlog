@@ -116,6 +116,24 @@ class PublicLogApiTest {
                 "/api/public/logbooks/" + fx.logbookId() + "/qso?callsign=XX9", null, null);
         assertEquals(0, miss.get("data").get("total").asInt(), "不匹配应为 0 条");
 
+        // ---- 公开卡片动态：脱敏，不返回卡号/备注 ----
+        Map<String, Object> cardBody = new HashMap<>();
+        cardBody.put("logbookId", fx.logbookId());
+        cardBody.put("direction", "IN");
+        cardBody.put("status", "RECEIVED");
+        cardBody.put("contactCallsign", "BG5IOW");
+        cardBody.put("qslVia", "E");
+        cardBody.put("note", "内部备注不应公开");
+        JsonNode card = call(HttpMethod.POST, "/api/qsl", cardBody, token);
+        assertEquals(200, card.get("code").asInt(), card.toString());
+
+        JsonNode cards = call(HttpMethod.GET, "/api/public/logbooks/" + fx.logbookId() + "/cards", null, null);
+        assertEquals(200, cards.get("code").asInt(), cards.toString());
+        assertEquals(1, cards.get("data").get("inbound").asInt());
+        assertEquals("BG***", cards.get("data").get("recent").get(0).get("contactCallsign").asText());
+        assertFalse(cards.toString().contains("内部备注"), "公开卡片响应不应包含备注");
+        assertFalse(cards.toString().contains(card.get("data").get("qslNo").asText()), "公开卡片响应不应包含卡号");
+
         // ---- 分页上限：size 再大也只给 200 ----
         JsonNode big = call(HttpMethod.GET,
                 "/api/public/logbooks/" + fx.logbookId() + "/qso?size=9999", null, null);
