@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const admin = fs.readFileSync(path.join(root, 'src/views/AdminView.vue'), 'utf8')
 const resources = fs.readFileSync(path.join(root, 'src/views/ResourcesView.vue'), 'utf8')
 const eqsl = fs.readFileSync(path.join(root, 'src/views/QslEmailView.vue'), 'utf8')
+const qsoList = fs.readFileSync(path.join(root, 'src/views/QsoListView.vue'), 'utf8')
 
 /**
  * 回归测试：1.52.0 的页面能正常渲染，但模板引用的处理器在 <script setup> 中不存在，
@@ -48,4 +49,10 @@ test('电子 QSL 图片模板提供完整字段并带频率/邮件语言', () =>
   }
   assert.match(eqsl, /form\.lang/, '电子QSL发送表单缺少邮件语言选择')
   assert.match(eqsl, /邮件语言/, '电子QSL发送表单缺少邮件语言标签')
+})
+
+
+test('手动 QSO 新增/编辑必须提交所选 stationId', () => {
+  assert.match(qsoList, /stationId: form\.stationId/, 'QSO 保存 payload 缺少 stationId')
+  assert.match(qsoList, /stationId: data\.stationId/, '编辑 QSO 时未回填 stationId')
 })

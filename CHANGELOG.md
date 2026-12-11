@@ -2,6 +2,12 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.55.6] - 2026-12-11
+
+- 修复手动新增/编辑 QSO 不提交 stationId，导致永远落到 1 号台站。
+- 换台站时 stationCallsign/operatorCallsign/myGrid/myLat/myLon 跟随新台站；设备保持记录值。
+- 新增 QsoStationSelectionTest 与前端 payload 回归测试。
+
 ## [1.55.5] - 2026-12-10
 
 - 修复邮件模板英文版保存：保存请求携带 lang，保存后本地中英文缓存分别更新。
