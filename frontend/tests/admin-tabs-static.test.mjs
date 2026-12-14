@@ -88,3 +88,13 @@ test('系统更新允许选择 GitHub/Gitee 源', () => {
   assert.match(admin, /value="gitee"/, '缺少 Gitee 选项')
   assert.match(admin, /source: updateSource\.value/, '更新请求未携带源')
 })
+
+
+test('响应式外壳与移动端 QSO 卡片流', () => {
+  const layout = fs.readFileSync(path.join(root, 'src/layouts/AppLayout.vue'), 'utf8')
+  const mainCss = fs.readFileSync(path.join(root, 'src/styles/main.css'), 'utf8')
+  assert.match(layout, /mobile-nav/, '缺少移动端底部导航')
+  assert.match(layout, /sidebar-mask/, '缺少移动端抽屉遮罩')
+  assert.match(qsoList, /mobile-qso-list/, '缺少移动端 QSO 卡片流')
+  assert.match(mainCss, /@media \(max-width: 640px\)/, '缺少手机断点')
+})

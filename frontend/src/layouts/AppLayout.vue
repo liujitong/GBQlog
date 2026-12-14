@@ -1,18 +1,31 @@
 <template>
-  <div class="layout" :class="{ collapsed }">
+  <div class="layout" :class="{ collapsed, mobile: isMobile, 'mobile-open': mobileOpen }">
+    <div v-if="isMobile && mobileOpen" class="sidebar-mask" @click="mobileOpen = false"></div>
     <aside class="sidebar">
       <div class="brand" @click="$router.push('/dashboard')">
         <div class="brand-mark" :class="{ 'brand-has-icon': siteBrand.icon }">
           <img v-if="siteBrand.icon" :src="siteBrand.icon" alt="" />
           <template v-else>{{ (siteBrand.name || 'G').slice(0, 1) }}</template>
         </div>
-        <div v-show="!collapsed" class="brand-text">
+        <div v-show="!collapsed || isMobile" class="brand-text">
           <strong>{{ siteBrand.name || 'GBQlog' }}</strong>
           <span>{{ siteBrand.brandSubtitle || 'Amateur Radio Logbook' }}</span>
         </div>
+        <el-button v-if="isMobile" text class="mobile-close" @click="mobileOpen = false">
+          <el-icon><Close /></el-icon>
+        </el-button>
       </div>
 
-      <el-menu :default-active="activePath" :collapse="collapsed" router class="nav-menu">
+      <div v-if="isMobile" class="mobile-book">
+        <span class="muted small">当前日志簿</span>
+        <el-select :model-value="app.currentLogbook?.id" size="small" style="width: 100%"
+                   @change="changeLogbook">
+          <el-option v-for="lb in app.logbooks" :key="lb.id" :value="lb.id" :label="lb.name" />
+        </el-select>
+      </div>
+
+      <el-menu :default-active="activePath" :collapse="collapsed && !isMobile" router class="nav-menu"
+               @select="onNavSelect">
         <el-menu-item index="/dashboard">
           <el-icon><Odometer /></el-icon>
           <template #title>{{ t('nav.dashboard') }}</template>
@@ -65,7 +78,7 @@
         </el-menu-item>
       </el-menu>
 
-      <div class="sidebar-foot" v-show="!collapsed">
+      <div class="sidebar-foot" v-show="!collapsed || isMobile">
         <a class="author-link" href="https://github.com/liujitong" target="_blank" rel="noopener">
           作者刘纪彤（BG2GBQ）
         </a>
@@ -77,8 +90,12 @@
     <div class="body">
       <header class="topbar">
         <div class="left">
-          <el-button text class="collapse-btn" @click="collapsed = !collapsed">
-            <el-icon :size="18"><Fold v-if="!collapsed" /><Expand v-else /></el-icon>
+          <el-button text class="collapse-btn" @click="toggleSidebar">
+            <el-icon :size="18">
+              <Menu v-if="isMobile" />
+              <Fold v-else-if="!collapsed" />
+              <Expand v-else />
+            </el-icon>
           </el-button>
           <h1 class="top-title">{{ pageTitle }}</h1>
         </div>
@@ -143,11 +160,23 @@
         </router-view>
       </main>
     </div>
+
+    <nav v-if="isMobile" class="mobile-nav" aria-label="移动端导航">
+      <button v-for="item in mobileNav" :key="item.path" class="mobile-nav-item"
+              :class="{ active: activePath === item.path }" @click="goMobile(item.path)">
+        <el-icon :size="20"><component :is="item.icon" /></el-icon>
+        <span>{{ item.label }}</span>
+      </button>
+      <button class="mobile-nav-item" :class="{ active: mobileOpen }" @click="mobileOpen = true">
+        <el-icon :size="20"><Menu /></el-icon>
+        <span>更多</span>
+      </button>
+    </nav>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
@@ -161,8 +190,16 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
-const collapsed = ref(window.innerWidth < 1100)
+const isMobile = ref(window.innerWidth <= 900)
+const mobileOpen = ref(false)
+const collapsed = ref(window.innerWidth > 900 && window.innerWidth < 1101)
 const siteBrand = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', icon: '' })
+const mobileNav = [
+  { path: '/dashboard', label: '仪表盘', icon: 'Odometer' },
+  { path: '/qso', label: '通联', icon: 'List' },
+  { path: '/qsl', label: 'QSL', icon: 'Postcard' },
+  { path: '/stats', label: '统计', icon: 'DataAnalysis' }
+]
 
 const activePath = computed(() => route.path)
 const titleKeys = {
@@ -181,7 +218,31 @@ const initials = computed(() => {
   return name.slice(0, 1).toUpperCase()
 })
 
+function onResize() {
+  const mobile = window.innerWidth <= 900
+  isMobile.value = mobile
+  if (!mobile) mobileOpen.value = false
+  else collapsed.value = false
+}
+
+function toggleSidebar() {
+  if (isMobile.value) mobileOpen.value = !mobileOpen.value
+  else collapsed.value = !collapsed.value
+}
+
+function onNavSelect() {
+  if (isMobile.value) mobileOpen.value = false
+}
+
+function goMobile(path) {
+  mobileOpen.value = false
+  router.push(path)
+}
+
+watch(() => route.path, () => { mobileOpen.value = false })
+
 onMounted(async () => {
+  window.addEventListener('resize', onResize, { passive: true })
   try {
     await Promise.all([app.loadMeta(), app.loadLogbooks(), auth.fetchMe().catch(() => null)])
     siteBrand.value = { ...siteBrand.value, ...(await api.get('/meta/site').catch(() => ({}))) }
@@ -189,6 +250,10 @@ onMounted(async () => {
   } catch (e) {
     /* 错误已由拦截器提示 */
   }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
 })
 
 function changeLogbook(id) {
@@ -495,6 +560,113 @@ async function onUserCommand(cmd) {
   }
   .user-chip {
     padding: 4px;
+  }
+}
+
+/* 移动端：侧栏改为抽屉 + 底部主导航；桌面/平板保持原侧栏。 */
+.sidebar-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
+}
+
+.mobile-nav,
+.mobile-book,
+.mobile-close {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    min-height: 100dvh;
+  }
+
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(84vw, 304px);
+    height: 100dvh;
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    box-shadow: 18px 0 48px rgba(15, 23, 42, 0.16);
+    z-index: 60;
+  }
+
+  .layout.collapsed .sidebar {
+    width: min(84vw, 304px);
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+
+  .layout.mobile-open .sidebar {
+    transform: translateX(0);
+  }
+
+  .mobile-close {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  .mobile-book {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0 16px 10px;
+  }
+
+  .topbar {
+    height: 56px;
+    padding: 0 10px;
+  }
+
+  .content {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-nav {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    height: calc(62px + env(safe-area-inset-bottom));
+    padding: 5px 6px env(safe-area-inset-bottom);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line);
+    justify-content: space-around;
+  }
+
+  .mobile-nav-item {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 10.5px;
+    border-radius: 10px;
+    padding: 2px 0;
+  }
+
+  .mobile-nav-item.active {
+    color: var(--primary);
+    background: var(--primary-soft);
+    font-weight: 650;
+  }
+}
+
+@media (min-width: 901px) {
+  .mobile-nav {
+    display: none;
   }
 }
 </style>

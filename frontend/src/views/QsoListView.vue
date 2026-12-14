@@ -37,7 +37,8 @@
     </div>
 
     <div class="panel table-panel">
-      <el-table :data="rows" v-loading="loading" style="width: 100%" @row-dblclick="openEdit">
+      <el-table class="qso-desktop-table" :data="rows" v-loading="loading" style="width: 100%"
+                @row-dblclick="openEdit">
         <el-table-column label="时间 (本地)" width="160">
           <template #default="{ row }">{{ utcToLocal(row.qsoTimeUtc) }}</template>
         </el-table-column>
@@ -99,6 +100,40 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="mobile-qso-list" v-loading="loading">
+        <article v-for="row in rows" :key="row.id" class="mobile-qso-card">
+          <header>
+            <b class="mono">{{ row.callsign }}</b>
+            <span class="muted">{{ utcToLocal(row.qsoTimeUtc) }}</span>
+          </header>
+          <div class="mobile-qso-meta">
+            <el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag>
+            <span>{{ row.mode || '—' }}</span>
+            <span class="mono">{{ row.freqMhz ? row.freqMhz + ' MHz' : '—' }}</span>
+            <span v-if="row.stationName || row.stationCallsign" class="muted">
+              {{ row.stationName || row.stationCallsign }}
+            </span>
+          </div>
+          <div class="mobile-qso-tags">
+            <el-tag size="small" :type="row.qslSent === 'Y' ? 'success' : 'info'" effect="plain">
+              卡{{ row.qslSent === 'Y' ? '已发' : '未发' }}
+            </el-tag>
+            <el-tag size="small" :type="row.qslRcvd === 'Y' ? 'success' : 'info'" effect="plain">
+              卡{{ row.qslRcvd === 'Y' ? '已收' : '未收' }}
+            </el-tag>
+            <el-tag size="small" :type="row.lotwRcvd === 'Y' ? 'success' : 'info'" effect="plain">
+              LoTW {{ row.lotwRcvd === 'Y' ? '已确认' : '未确认' }}
+            </el-tag>
+          </div>
+          <footer>
+            <el-button size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button size="small" @click="showQr(row)">确认码</el-button>
+            <el-button size="small" type="danger" plain @click="remove(row)">删除</el-button>
+          </footer>
+        </article>
+        <el-empty v-if="!rows.length && !loading" description="暂无通联记录" />
+      </div>
 
       <div class="pager">
         <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
@@ -918,6 +953,58 @@ async function exportCsv() {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 0 12px;
+}
+.mobile-qso-list {
+  display: none;
+}
+.mobile-qso-card {
+  padding: 12px 13px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mobile-qso-card header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mobile-qso-card header b {
+  font-size: 17px;
+}
+.mobile-qso-card header span {
+  font-size: 12px;
+}
+.mobile-qso-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.mobile-qso-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mobile-qso-card footer {
+  display: flex;
+  gap: 8px;
+  padding-top: 2px;
+}
+.mobile-qso-card footer .el-button {
+  flex: 1;
+  margin-left: 0;
+}
+@media (max-width: 640px) {
+  .qso-desktop-table,
+  .qso-desktop-table + .el-table__empty-block {
+    display: none;
+  }
+  .mobile-qso-list {
+    display: block;
+  }
 }
 .drawer-foot {
   position: sticky;
