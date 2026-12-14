@@ -81,6 +81,7 @@
           <p v-else class="muted card-empty">暂无卡片记录</p>
         </div>
 
+        <div class="pub-table-wrap">
         <el-table :data="rows" v-loading="loadingRows" size="small" class="pub-table">
           <el-table-column label="时间（本地）" width="160">
             <template #default="{ row }">
@@ -119,6 +120,7 @@
             </template>
           </el-table-column>
         </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination
@@ -288,8 +290,10 @@ onMounted(async () => {
 .pub-wrap {
   min-height: 100vh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: start center;
   padding: 28px 16px;
+  overflow-x: hidden;
   background:
     radial-gradient(1200px 420px at 12% -10%, #e8f1ff 0%, transparent 60%),
     radial-gradient(900px 380px at 92% 4%, #e6f7f5 0%, transparent 55%),
@@ -299,7 +303,18 @@ onMounted(async () => {
 .pub-card {
   width: 100%;
   max-width: 1040px;
+  min-width: 0;
   padding: 26px 28px 20px;
+}
+
+.pub-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.pub-table {
+  min-width: 980px;
 }
 
 .pub-head {
@@ -439,6 +454,13 @@ onMounted(async () => {
   }
   .spacer {
     display: none;
+  }
+  .filters > .el-input,
+  .filters > .el-select {
+    width: 100% !important;
+  }
+  .filters > .el-button {
+    flex: 1;
   }
 }
 </style>
