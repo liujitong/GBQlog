@@ -75,14 +75,22 @@
                 <span v-else class="muted">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="图片" width="74" align="center">
+            <el-table-column label="卡面" width="128" align="center">
               <template #default="{ row }">
-                <el-image v-if="cardImageUrl(row)" :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
-                          style="width: 44px; height: 30px; border-radius: 4px"
-                          :preview-src-list="[cardImageUrl(row)]" preview-teleported>
-                  <template #error><span class="muted small">无图</span></template>
-                </el-image>
-                <span v-else class="muted">—</span>
+                <div class="card-face-cell">
+                  <el-image v-if="cardImageUrl(row)" :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
+                            style="width: 48px; height: 32px; border-radius: 4px"
+                            :preview-src-list="[cardImageUrl(row)]" preview-teleported>
+                    <template #error><span class="muted small">无图</span></template>
+                  </el-image>
+                  <span v-else class="muted small">—</span>
+                  <div class="card-face-meta">
+                    <span v-if="row.imageCode" class="mono small">{{ row.imageCode }}</span>
+                    <span v-else-if="row.imageUrl" class="muted small">电子卡</span>
+                    <a v-if="cardImageUrl(row)" :href="cardImageUrl(row)" target="_blank"
+                       rel="noopener" class="small">打开</a>
+                  </div>
+                </div>
               </template>
             </el-table-column>
             <el-table-column label="发出/收到" width="150">
@@ -316,17 +324,11 @@
             </el-select>
           </el-form-item>
         </div>
-        <p v-if="form.direction === 'OUT' && !isDirect && form.qslVia" class="muted small" style="margin: -6px 0 8px">
-          只有「直邮」需要选择邮寄方式。
-        </p>
 
         <el-form-item v-if="form.direction === 'OUT' && (isRegistered || isCourier)" :label="isCourier ? '运单号' : '邮件号'" required>
           <el-input v-model="form.mailNo" class="mono"
                     :placeholder="isCourier ? '快递运单号' : '挂号信编号，如 XA123456789CN'" />
         </el-form-item>
-        <p v-if="form.direction === 'OUT' && !isRegistered && !isCourier" class="muted small" style="margin: -6px 0 8px">
-          平信、卡片局、电子、面交不需要邮件号或运单号。
-        </p>
 
         <el-form-item v-if="form.direction === 'OUT'" label="卡片图片">
           <div style="display: flex; gap: 8px; width: 100%">
@@ -1229,6 +1231,28 @@ async function remove(row) {
 }
 .strong {
   font-weight: 650;
+}
+.card-face-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.card-face-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 116px;
+  line-height: 1.2;
+}
+.card-face-meta .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-face-meta a {
+  color: var(--primary);
+  text-decoration: none;
 }
 .exchange-add {
   display: flex;

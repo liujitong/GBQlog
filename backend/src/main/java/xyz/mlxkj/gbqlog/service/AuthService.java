@@ -22,10 +22,18 @@ import java.security.MessageDigest;
 
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final int LOGIN_MAX_FAILURES = 5;
+    private static final long LOGIN_WINDOW_MS = 15 * 60 * 1000L;
+    private final Map<String, Deque<Long>> loginFailures = new ConcurrentHashMap<>();
 
     private final AppUserMapper userMapper;
     private final UserSettingMapper settingMapper;
@@ -86,9 +94,14 @@ public class AuthService {
     }
 
     public AuthDtos.TokenResponse login(AuthDtos.LoginRequest req) {
+        String throttleKey = req.username().trim().toLowerCase(Locale.ROOT);
+        if (loginBlocked(throttleKey)) {
+            throw new BizException(429, "登录失败次数过多，请 15 分钟后再试");
+        }
         AppUser user = userMapper.selectOne(Wrappers.<AppUser>lambdaQuery()
                 .eq(AppUser::getUsername, req.username().trim()));
         if (user == null) {
+            recordLoginFailure(throttleKey);
             throw new BizException(401, "用户名或密码错误");
         }
         if (!"ACTIVE".equals(user.getStatus())) {
@@ -96,12 +109,33 @@ public class AuthService {
         }
         String rawPassword = rsaService.maybeDecrypt(req.password(), req.encrypted());
         if (!verifyPassword(user, rawPassword)) {
+            recordLoginFailure(throttleKey);
             throw new BizException(401, "用户名或密码错误");
         }
+        loginFailures.remove(throttleKey);
         user.setLastLoginAt(Times.now());
         userMapper.updateById(user);
         auditService.logAs(user.getId(), user.getUsername(), "LOGIN", "user", user.getId(), "登录成功");
         return issue(user);
+    }
+
+    private boolean loginBlocked(String key) {
+        Deque<Long> hits = loginFailures.get(key);
+        if (hits == null) return false;
+        long cutoff = System.currentTimeMillis() - LOGIN_WINDOW_MS;
+        synchronized (hits) {
+            while (!hits.isEmpty() && hits.peekFirst() < cutoff) hits.pollFirst();
+            return hits.size() >= LOGIN_MAX_FAILURES;
+        }
+    }
+
+    private void recordLoginFailure(String key) {
+        Deque<Long> hits = loginFailures.computeIfAbsent(key, k -> new ArrayDeque<>());
+        synchronized (hits) {
+            long cutoff = System.currentTimeMillis() - LOGIN_WINDOW_MS;
+            while (!hits.isEmpty() && hits.peekFirst() < cutoff) hits.pollFirst();
+            hits.addLast(System.currentTimeMillis());
+        }
     }
 
     public AuthDtos.TokenResponse refresh(String refreshToken) {
@@ -157,7 +191,8 @@ public class AuthService {
 
     public static AuthDtos.UserView toView(AppUser user) {
         return new AuthDtos.UserView(user.getId(), user.getUsername(), user.getNickname(), user.getEmail(),
-                user.getRole(), user.getStatus(), user.getEmailVerified(), user.getCreatedAt());
+                user.getRole(), user.getStatus(), user.getEmailVerified(), user.getCreatedAt(),
+                user.getLastLoginAt());
     }
 
     public static String normalizeEmail(String email) {

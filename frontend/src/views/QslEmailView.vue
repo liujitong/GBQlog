@@ -3,7 +3,6 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">邮件发送电子 QSL</h2>
-        <p class="page-sub">选择 QSO、图片模板并发送电子卡片；发送后自动生成 DIG 寄出卡</p>
       </div>
     </div>
 
@@ -44,7 +43,6 @@
                 <el-button type="primary" :loading="sending" @click="send">发送电子 QSL</el-button>
               </el-form-item>
             </el-form>
-            <p class="muted">发送成功后：QSL 卡片号 DIG 开头、方向寄出、寄卡方式电子、状态直接记为已签收。</p>
           </div>
           <div class="panel panel-pad preview-panel">
             <div class="chart-title">图片预览</div>
@@ -409,7 +407,7 @@ function imageValues(q) {
     myRig: q.rig || q.deviceName || '',
     myPower: q.devicePowerWatts != null ? `${q.devicePowerWatts} W` : (q.txPower != null ? `${q.txPower} W` : ''),
     myAntenna: q.antenna || q.deviceAntenna || '',
-    qslCardNo: 'DIG-自动生成'
+    qslCardNo: ''
   }
 }
 

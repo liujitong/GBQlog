@@ -472,6 +472,7 @@ async function ensureMap() {
         maxZoom: cfg.maxZoom || 18
       }).addTo(map)
     }
+    map.on('zoomend', () => { drawStations() })
     mapReady.value = true
     loadGeo()
   } catch (e) {
@@ -484,20 +485,41 @@ function drawStations() {
   if (!map) return
   stationLayer?.remove()
   stationLayer = L.layerGroup().addTo(map)
+  const groups = []
   ;(geo.value.stations || []).forEach((s) => {
     const [lat, lon] = projected(s.lat, s.lon)
+    const pt = map.latLngToContainerPoint([lat, lon])
+    let group = groups.find((g) => g.pt.distanceTo(pt) < 52)
+    if (!group) {
+      group = { pt, ll: [lat, lon], items: [] }
+      groups.push(group)
+    }
+    group.items.push(s)
+  })
+  groups.forEach((g) => {
+    const first = g.items[0]
+    const label = g.items.length > 1
+      ? `${first.callsign || ''} 等${g.items.length}个台站`
+      : `${first.callsign || ''}`
     const icon = L.divIcon({
       className: 'station-pin-wrap',
-      html: `<div class="station-pin">${flagHtml(s)}<b>${s.callsign || ''}</b>`
-        + `<i>${s.qth || s.name || ''}</i></div>`,
-      iconSize: [140, 22],
-      iconAnchor: [70, 11]
+      html: `<div class="station-pin">${flagHtml(first)}<b>${label}</b>`
+        + `<i>${g.items.length > 1 ? '点击放大查看' : (first.qth || first.name || '')}</i></div>`,
+      iconSize: [160, 22],
+      iconAnchor: [80, 11]
     })
-    const mk = L.marker([lat, lon], { icon, title: `${s.callsign || ''} ${s.qth || s.name || ''}` })
-    mk.on('click', () => {
-      stationFilter.value = Number(s.id)
-      loadGeo()
-    })
+    const mk = L.marker(g.ll, { icon, title: label })
+    if (g.items.length > 1) {
+      const list = g.items.slice(0, 10).map((s) =>
+        `<div><b>${s.callsign || ''}</b> ${s.qth || s.name || ''}</div>`).join('')
+      mk.bindPopup(list)
+      mk.on('click', () => map.setView(g.ll, Math.min(map.getZoom() + 2, 12)))
+    } else {
+      mk.on('click', () => {
+        stationFilter.value = Number(first.id)
+        loadGeo()
+      })
+    }
     mk.addTo(stationLayer)
   })
 }

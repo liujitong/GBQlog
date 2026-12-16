@@ -268,6 +268,15 @@
           <pre v-if="updateInfo?.notes" class="muted update-notes">{{ updateInfo.notes }}</pre>
         </div>
       </el-tab-pane>
+      <el-tab-pane label="运行状态" name="runtime">
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 10px">
+            <el-button :icon="Refresh" :loading="runtimeLoading" @click="loadRuntime">刷新运行状态</el-button>
+            <span class="muted">只展示文本，不做可视化</span>
+          </div>
+          <pre class="runtime-pre">{{ runtimeText || '加载中…' }}</pre>
+        </div>
+      </el-tab-pane>
       <el-tab-pane label="用户管理" name="users">
         <div class="panel panel-pad">
           <div class="toolbar" style="margin-bottom: 12px">
@@ -382,6 +391,8 @@
               <el-option v-for="a in actions" :key="a" :label="a" :value="a" />
             </el-select>
             <el-button :icon="Search" @click="searchAudit">查询</el-button>
+            <el-button @click="downloadAudit('txt')">导出 TXT</el-button>
+            <el-button @click="downloadAudit('json')">导出 JSON</el-button>
           </div>
           <el-table :data="audits" v-loading="loadingAudit" size="small" style="width: 100%">
             <el-table-column label="时间" width="160">
@@ -412,6 +423,22 @@
 
       <el-tab-pane label="数据迁移" name="migrate">
         <div class="panel panel-pad">
+          <h4 class="migrate-title">配置导出 / 导入</h4>
+          <p class="muted hint">
+            导出站点设置、SMTP、邮件模板、地图底图、QSL 图片库和用户偏好等全部配置。JSON 可重复导入，不包含账号与通联数据。
+          </p>
+          <div class="toolbar" style="margin-bottom: 10px">
+            <el-button type="primary" @click="exportConfig">导出配置 JSON</el-button>
+            <el-upload :auto-upload="false" :limit="1" accept=".json"
+                       :on-change="(f) => (configFile = f.raw)" :on-remove="() => (configFile = null)">
+              <el-button :loading="configImporting">选择配置文件</el-button>
+            </el-upload>
+            <el-button type="warning" :loading="configImporting" :disabled="!configFile"
+                       @click="importConfig">导入配置</el-button>
+            <span class="muted">{{ configFile ? configFile.name : '未选择文件' }}</span>
+          </div>
+          <el-alert v-if="configResult" :title="configResult" type="success" :closable="false" show-icon />
+
           <el-alert type="warning" :closable="false" show-icon
                     title="导入会清空现有业务数据（通联 / 台站 / 日志簿 / 卡片 / 设备），账号、呼号保留。请先备份数据库。" />
 
@@ -483,7 +510,9 @@
           </el-form>
         </div>
 
-        <div class="panel panel-pad" style="margin-top: 16px">
+        </el-tab-pane>
+      <el-tab-pane label="邮件模板" name="mailTemplates">
+<div class="panel panel-pad" style="margin-top: 16px">
           <h3 class="section-title">邮件模板</h3>
           <p class="muted hint">
             正文按 HTML 发送，可以写内联 CSS 或 <code>&lt;style&gt;</code>。占位符写成
@@ -537,7 +566,8 @@
           </div>
           </div>
         </div>
-      </el-tab-pane>
+            </el-tab-pane>
+
     </el-tabs>
   </div>
 </template>
@@ -549,7 +579,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import IntroFrame from '@/components/IntroFrame.vue'
 import { html_beautify } from 'js-beautify'
-import api from '@/api'
+import api, { downloadFile } from '@/api'
 import { utcToLocal } from '@/utils/format'
 
 const { t } = useI18n()
@@ -638,6 +668,33 @@ const updateRestarting = ref(false)
 let updateTimer = null
 const updateLoading = ref(false)
 const updateSource = ref('auto')
+const runtimeText = ref('')
+const runtimeLoading = ref(false)
+
+async function loadRuntime() {
+  runtimeLoading.value = true
+  try {
+    const r = await api.get('/admin/runtime')
+    const uptime = Number(r.uptimeSeconds || 0)
+    const days = Math.floor(uptime / 86400)
+    const hours = Math.floor((uptime % 86400) / 3600)
+    const minutes = Math.floor((uptime % 3600) / 60)
+    runtimeText.value = [
+      `版本：${r.version}`,
+      `运行时长：${days} 天 ${hours} 小时 ${minutes} 分`,
+      `启动时间：${r.startedAt}`,
+      `Java：${r.javaVersion}`,
+      `操作系统：${r.os}`,
+      `CPU：${r.processors} 核`,
+      `堆内存：${r.heapUsedMb} / ${r.heapMaxMb} MB`,
+      `线程数：${r.threads}`,
+      `时区：${r.timezone}`,
+      `服务器 UTC 时间：${r.serverTimeUtc}`
+    ].join('\n')
+  } finally {
+    runtimeLoading.value = false
+  }
+}
 
 async function checkUpdate() {
   updateLoading.value = true
@@ -789,6 +846,43 @@ const legacyCallsign = ref('')
 const legacySuffix = ref('')
 const migrating = ref(false)
 const migrateResult = ref('')
+const configFile = ref(null)
+const configImporting = ref(false)
+const configResult = ref('')
+
+async function downloadAudit(format) {
+  await downloadFile(`/admin/audit/export?format=${format}`,
+    `gbqlog-audit-${new Date().toISOString().slice(0, 10)}.${format}`)
+}
+
+async function exportConfig() {
+  await downloadFile('/admin/migration/config/export',
+    `gbqlog-config-${new Date().toISOString().slice(0, 10)}.json`)
+  ElMessage.success('配置已导出')
+}
+
+async function importConfig() {
+  if (!configFile.value) return
+  try {
+    await ElMessageBox.confirm(
+      '导入会覆盖当前站点、SMTP、邮件模板、地图、QSL 图片库和用户偏好配置，是否继续？',
+      '导入配置', { type: 'warning' })
+  } catch {
+    return
+  }
+  configImporting.value = true
+  configResult.value = ''
+  try {
+    const fd = new FormData()
+    fd.append('file', configFile.value)
+    const data = await api.post('/admin/migration/config/import', fd, { timeout: 120000 })
+    configResult.value = data?.message || '配置导入完成'
+    ElMessage.success(configResult.value)
+    await reloadAll()
+  } finally {
+    configImporting.value = false
+  }
+}
 
 async function importNewSql() {
   if (!newSqlFile.value) return
@@ -860,6 +954,8 @@ const actions = [
   'LOGIN', 'REGISTER', 'QSO_CREATE', 'QSO_UPDATE', 'QSO_DELETE', 'QSO_IMPORT', 'QSO_EXPORT',
   'ADIF_IMPORT', 'ADIF_EXPORT', 'QSO_LINK_SEND', 'QSL_CREATE', 'QSL_ACTION', 'QSL_DELETE', 'CARD_EXCHANGE_SAVE',
   'CALLSIGN_CREATE', 'CALLSIGN_DELETE', 'DEVICE_CREATE', 'DEVICE_UPDATE', 'DEVICE_DELETE',
+  'LOTW_UPLOAD', 'LOTW_DOWNLOAD', 'LOTW_ACCOUNT_SAVE', 'LOTW_ACCOUNT_DELETE',
+  'CONFIG_MIGRATION_EXPORT', 'CONFIG_MIGRATION_IMPORT', 'CONFIG_MIGRATION_EXPORT',
   'FREQUENCY_CREATE', 'FREQUENCY_UPDATE', 'FREQUENCY_DELETE',
   'LOGBOOK_CREATE', 'LOGBOOK_UPDATE', 'LOGBOOK_DELETE', 'MEMBER_ADD', 'MEMBER_REMOVE',
   'STATION_CREATE', 'STATION_UPDATE', 'STATION_DELETE', 'ADMIN_UPDATE_USER',
@@ -871,7 +967,8 @@ const actions = [
 onMounted(reloadAll)
 
 async function reloadAll() {
-  await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadMailTemplates(), loadRefdata(), loadSite()])
+    await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadMailTemplates(),
+      loadRefdata(), loadSite(), loadRuntime()])
 }
 
 const dxcc = ref({})
@@ -1293,6 +1390,16 @@ function searchAudit() {
 }
 
 .update-notes { white-space: pre-wrap; max-height: 260px; overflow: auto; margin-top: 12px; font-size: 12px; }
+.runtime-pre {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #dbeafe;
+  font: 13px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .addr-box {
   display: flex;

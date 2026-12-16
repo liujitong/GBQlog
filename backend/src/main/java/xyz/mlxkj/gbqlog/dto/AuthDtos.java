@@ -49,7 +49,8 @@ public final class AuthDtos {
             String role,
             String status,
             Boolean emailVerified,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            LocalDateTime lastLoginAt
     ) {
     }
 

@@ -24,6 +24,12 @@ import xyz.mlxkj.gbqlog.service.SpotService;
 import xyz.mlxkj.gbqlog.service.StatService;
 import xyz.mlxkj.gbqlog.service.SubdivisionService;
 import xyz.mlxkj.gbqlog.service.UpdateApplyService;
+import xyz.mlxkj.gbqlog.service.ConfigMigrationService;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -48,7 +54,32 @@ public class AdminController {
     private final SpotService spotService;
     private final AsyncJobService asyncJobService;
     private final UpdateApplyService updateApplyService;
+    private final ConfigMigrationService configMigrationService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
+
+    @GetMapping("/migration/config/export")
+    public ResponseEntity<byte[]> exportConfig() {
+        byte[] data = configMigrationService.exportConfig();
+        auditService.log("CONFIG_MIGRATION_EXPORT", "config", null,
+                "导出配置 " + data.length + "B");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("gbqlog-config-" + java.time.LocalDate.now() + ".json").build().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(data);
+    }
+
+    @PostMapping(value = "/migration/config/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<Map<String, Object>> importConfig(@RequestParam("file") MultipartFile file) {
+        Map<String, Object> out;
+        try {
+            out = configMigrationService.importConfig(file.getBytes());
+        } catch (java.io.IOException e) {
+            throw new xyz.mlxkj.gbqlog.common.BizException(400, "读取配置文件失败");
+        }
+        auditService.log("CONFIG_MIGRATION_IMPORT", "config", null, String.valueOf(out.get("counts")));
+        return ApiResponse.ok(out);
+    }
 
     @GetMapping("/users")
     public ApiResponse<PageResult<AppUser>> users(@RequestParam(required = false) String keyword,
@@ -76,14 +107,45 @@ public class AdminController {
 
     @GetMapping("/audit")
     public ApiResponse<PageResult<AuditLog>> audit(@RequestParam(required = false) String action,
-                                                   @RequestParam(defaultValue = "1") int page,
-                                                   @RequestParam(defaultValue = "20") int size) {
+                                                  @RequestParam(defaultValue = "1") int page,
+                                                  @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(adminService.auditLogs(action, page, size));
+    }
+
+    @GetMapping("/audit/export")
+    public ResponseEntity<byte[]> exportAudit(@RequestParam(defaultValue = "json") String format) {
+        String fmt = "txt".equalsIgnoreCase(format) ? "txt" : "json";
+        byte[] data = auditService.export(fmt);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("gbqlog-audit-" + java.time.LocalDate.now() + "." + fmt).build().toString())
+                .contentType("txt".equals(fmt) ? MediaType.TEXT_PLAIN : MediaType.APPLICATION_JSON)
+                .body(data);
     }
 
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> stats() {
         return ApiResponse.ok(statService.globalStats());
+    }
+
+    /** 纯文本运行状态：给管理员排障用，不做可视化。 */
+    @GetMapping("/runtime")
+    public ApiResponse<Map<String, Object>> runtime() {
+        Runtime rt = Runtime.getRuntime();
+        java.lang.management.RuntimeMXBean mx = java.lang.management.ManagementFactory.getRuntimeMXBean();
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("version", props.getVersion());
+        m.put("uptimeSeconds", mx.getUptime() / 1000);
+        m.put("startedAt", java.time.Instant.ofEpochMilli(mx.getStartTime()).toString());
+        m.put("javaVersion", System.getProperty("java.version"));
+        m.put("os", System.getProperty("os.name") + " " + System.getProperty("os.arch"));
+        m.put("processors", rt.availableProcessors());
+        m.put("heapUsedMb", (rt.totalMemory() - rt.freeMemory()) / 1024 / 1024);
+        m.put("heapMaxMb", rt.maxMemory() / 1024 / 1024);
+        m.put("threads", java.lang.management.ManagementFactory.getThreadMXBean().getThreadCount());
+        m.put("timezone", java.util.TimeZone.getDefault().getID());
+        m.put("serverTimeUtc", java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).toString());
+        return ApiResponse.ok(m);
     }
 
     // ------------------------------------------------------------------
