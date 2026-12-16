@@ -24,7 +24,7 @@ import xyz.mlxkj.gbqlog.service.SpotService;
 import xyz.mlxkj.gbqlog.service.StatService;
 import xyz.mlxkj.gbqlog.service.SubdivisionService;
 import xyz.mlxkj.gbqlog.service.UpdateApplyService;
-import xyz.mlxkj.gbqlog.service.ConfigMigrationService;
+import xyz.mlxkj.gbqlog.service.DataMigrationService;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -54,30 +54,29 @@ public class AdminController {
     private final SpotService spotService;
     private final AsyncJobService asyncJobService;
     private final UpdateApplyService updateApplyService;
-    private final ConfigMigrationService configMigrationService;
+    private final DataMigrationService dataMigrationService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
 
-    @GetMapping("/migration/config/export")
-    public ResponseEntity<byte[]> exportConfig() {
-        byte[] data = configMigrationService.exportConfig();
-        auditService.log("CONFIG_MIGRATION_EXPORT", "config", null,
-                "导出配置 " + data.length + "B");
+    @GetMapping("/migration/export")
+    public ResponseEntity<byte[]> exportMigration() {
+        byte[] data = dataMigrationService.exportAll();
+        auditService.log("DATA_MIGRATION_EXPORT", "database", null, "完整迁移包 " + data.length + "B");
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename("gbqlog-config-" + java.time.LocalDate.now() + ".json").build().toString())
+                        .filename("gbqlog-migration-" + java.time.LocalDate.now() + ".json").build().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(data);
     }
 
-    @PostMapping(value = "/migration/config/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ApiResponse<Map<String, Object>> importConfig(@RequestParam("file") MultipartFile file) {
+    @PostMapping(value = "/migration/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<Map<String, Object>> importMigration(@RequestParam("file") MultipartFile file) {
         Map<String, Object> out;
         try {
-            out = configMigrationService.importConfig(file.getBytes());
+            out = dataMigrationService.importAll(file.getBytes());
         } catch (java.io.IOException e) {
-            throw new xyz.mlxkj.gbqlog.common.BizException(400, "读取配置文件失败");
+            throw new xyz.mlxkj.gbqlog.common.BizException(400, "读取迁移包失败");
         }
-        auditService.log("CONFIG_MIGRATION_IMPORT", "config", null, String.valueOf(out.get("counts")));
+        auditService.log("DATA_MIGRATION_IMPORT", "database", null, String.valueOf(out.get("counts")));
         return ApiResponse.ok(out);
     }
 

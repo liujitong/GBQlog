@@ -423,45 +423,32 @@
 
       <el-tab-pane label="数据迁移" name="migrate">
         <div class="panel panel-pad">
-          <h4 class="migrate-title">配置导出 / 导入</h4>
+          <h4 class="migrate-title">完整迁移包（配置 + 数据）</h4>
           <p class="muted hint">
-            导出站点设置、SMTP、邮件模板、地图底图、QSL 图片库和用户偏好等全部配置。JSON 可重复导入，不包含账号与通联数据。
+            一个文件同时导出/导入全部配置和业务数据：站点设置、SMTP、邮件模板、地图、
+            QSL 图片库、用户偏好、账号、呼号、日志簿、台站、设备、QSO、卡片和审计记录。
+            适合同版本系统整体迁移或灾备。
           </p>
           <div class="toolbar" style="margin-bottom: 10px">
-            <el-button type="primary" @click="exportConfig">导出配置 JSON</el-button>
-            <el-upload :auto-upload="false" :limit="1" accept=".json"
-                       :on-change="(f) => (configFile = f.raw)" :on-remove="() => (configFile = null)">
-              <el-button :loading="configImporting">选择配置文件</el-button>
-            </el-upload>
-            <el-button type="warning" :loading="configImporting" :disabled="!configFile"
-                       @click="importConfig">导入配置</el-button>
-            <span class="muted">{{ configFile ? configFile.name : '未选择文件' }}</span>
-          </div>
-          <el-alert v-if="configResult" :title="configResult" type="success" :closable="false" show-icon />
-
-          <el-alert type="warning" :closable="false" show-icon
-                    title="导入会清空现有业务数据（通联 / 台站 / 日志簿 / 卡片 / 设备），账号、呼号保留。请先备份数据库。" />
-
-          <h4 class="migrate-title">新版本数据脚本 / 交付数据包</h4>
-          <p class="muted hint">
-            支持新 schema 的 <code class="mono">mysqldump</code>、交付包里的「仅数据」脚本
-            （含 <code class="mono">SET @admin</code> 的那种）。整段执行，中途失败整体回滚。
-          </p>
-          <el-upload :auto-upload="false" :limit="1" accept=".sql"
-                     :on-change="(f) => (newSqlFile = f.raw)" :on-remove="() => (newSqlFile = null)">
-            <el-button>选择 .sql 文件</el-button>
-            <template #tip><span class="muted">{{ newSqlFile ? newSqlFile.name : '未选择文件' }}</span></template>
-          </el-upload>
-          <div class="toolbar">
-            <el-button type="primary" :loading="migrating" :disabled="!newSqlFile" @click="importNewSql">
-              导入数据脚本
+            <el-button type="primary" :loading="migrationExporting" @click="exportMigration">
+              导出完整迁移包
             </el-button>
+            <el-upload :auto-upload="false" :limit="1" accept=".json"
+                       :on-change="(f) => (migrationFile = f.raw)" :on-remove="() => (migrationFile = null)">
+              <el-button :loading="migrationImporting">选择迁移包</el-button>
+            </el-upload>
+            <el-button type="warning" :loading="migrationImporting" :disabled="!migrationFile"
+                       @click="importMigration">导入完整迁移包</el-button>
+            <span class="muted">{{ migrationFile ? migrationFile.name : '未选择文件' }}</span>
           </div>
-
-          <el-alert v-if="migrateResult" :title="migrateResult" type="success" :closable="false" show-icon
-                    style="margin-top: 14px" />
+          <el-alert type="warning" :closable="false" show-icon
+                    title="导入会覆盖当前全部数据和配置。请先导出当前迁移包作为备份，再执行导入。" />
+          <el-alert v-if="migrationResult" :title="migrationResult" type="success" :closable="false" show-icon
+                    style="margin-top: 12px" />
+          <pre v-if="migrationCounts" class="migration-counts">{{ migrationCounts }}</pre>
         </div>
       </el-tab-pane>
+
 
       <el-tab-pane label="SMTP 邮件" name="mail">
         <div class="panel panel-pad">
@@ -849,6 +836,49 @@ const migrateResult = ref('')
 const configFile = ref(null)
 const configImporting = ref(false)
 const configResult = ref('')
+const migrationFile = ref(null)
+const migrationExporting = ref(false)
+const migrationImporting = ref(false)
+const migrationResult = ref('')
+const migrationCounts = ref('')
+
+async function exportMigration() {
+  migrationExporting.value = true
+  try {
+    await downloadFile('/admin/migration/export',
+      `gbqlog-migration-${new Date().toISOString().slice(0, 10)}.json`)
+    ElMessage.success('完整迁移包已导出')
+  } finally {
+    migrationExporting.value = false
+  }
+}
+
+async function importMigration() {
+  if (!migrationFile.value) return
+  try {
+    await ElMessageBox.confirm(
+      '导入将覆盖当前全部配置和业务数据，且不可撤销。确认已导出当前迁移包作为备份？',
+      '导入完整迁移包', { type: 'warning', confirmButtonText: '确认导入' })
+  } catch {
+    return
+  }
+  migrationImporting.value = true
+  migrationResult.value = ''
+  migrationCounts.value = ''
+  try {
+    const fd = new FormData()
+    fd.append('file', migrationFile.value)
+    const data = await api.post('/admin/migration/import', fd, { timeout: 600000 })
+    migrationResult.value = data?.message || '完整迁移包导入完成'
+    const counts = data?.counts || {}
+    migrationCounts.value = Object.entries(counts)
+      .map(([k, v]) => `${k}: ${v}`).join('\n')
+    ElMessage.success(migrationResult.value)
+    await reloadAll()
+  } finally {
+    migrationImporting.value = false
+  }
+}
 
 async function downloadAudit(format) {
   await downloadFile(`/admin/audit/export?format=${format}`,
@@ -1399,6 +1429,17 @@ function searchAudit() {
   font: 13px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.migration-counts {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--panel-soft);
+  color: var(--muted);
+  font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
 }
 
 .addr-box {
