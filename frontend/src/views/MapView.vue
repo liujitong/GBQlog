@@ -90,8 +90,6 @@
     </div>
 
     <footer class="map-law">
-      底图由高德 / 天地图提供；中国地图含台湾、港澳、南海诸岛及九段线。
-      正式对外发布前请按《地图管理条例》《地图审核管理规定》送审并标注审图号。
     </footer>
   </div>
 </template>
@@ -373,6 +371,7 @@ function ensureMap() {
     maxZoom: config.value.maxZoom || 18,
     attribution: config.value.attribution || ''
   }).addTo(map.value)
+  map.value.on('zoomend', () => { if (mode.value === 'grid') drawStations() })
 }
 
 function drawGrids() {
@@ -397,8 +396,10 @@ function drawGrids() {
   })
 }
 
-function stationIcon(s) {
-  const label = `${s.callsign || ''}${s.qth ? ' · ' + s.qth : ''}`
+function stationIcon(s, count = 1) {
+  const label = count > 1
+    ? `${s.callsign || ''} 等${count}个台站`
+    : `${s.callsign || ''}${s.qth ? ' · ' + s.qth : ''}`
   return L.divIcon({
     className: 'station-pin-wrap',
     html: `<div class="station-pin-red">`
@@ -413,11 +414,28 @@ function drawStations() {
   if (!map.value) return
   stationLayer?.remove()
   stationLayer = L.layerGroup().addTo(map.value)
+  const groups = []
   ;(data.value.stations || []).forEach((s) => {
     if (s.lat == null || s.lon == null) return
     const p = projected(s.lat, s.lon)
-    const mk = L.marker(p, { icon: stationIcon(s), title: s.name || s.callsign })
-    mk.bindPopup(`<b>${s.callsign || ''}</b><br/>${s.name || ''}${s.qth ? ' · ' + s.qth : ''}`)
+    const pt = map.value.latLngToContainerPoint(p)
+    let group = groups.find((g) => g.pt.distanceTo(pt) < 46)
+    if (!group) {
+      group = { pt, p, items: [] }
+      groups.push(group)
+    }
+    group.items.push(s)
+  })
+  groups.forEach((g) => {
+    const first = g.items[0]
+    const mk = L.marker(g.p, { icon: stationIcon(first, g.items.length),
+      title: g.items.length > 1 ? `${first.callsign} 等${g.items.length}个台站` : first.name || first.callsign })
+    const list = g.items.slice(0, 10).map((s) =>
+      `<div><b>${s.callsign || ''}</b> ${s.name || ''}${s.qth ? ' · ' + s.qth : ''}</div>`).join('')
+    mk.bindPopup(list + (g.items.length > 10 ? `<div class="muted">…等 ${g.items.length} 个台站</div>` : ''))
+    if (g.items.length > 1) {
+      mk.on('click', () => map.value.setView(g.p, Math.min(map.value.getZoom() + 2, 12)))
+    }
     mk.addTo(stationLayer)
   })
 }
@@ -593,5 +611,26 @@ onBeforeUnmount(() => {
   font-size: 11px;
   color: #94a3b8;
   line-height: 1.6;
+}
+@media (max-width: 900px) {
+  .map-page {
+    height: auto;
+    min-height: calc(100dvh - 150px);
+  }
+  .map-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .map-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-panel {
+    min-height: 360px;
+    height: 56vh;
+  }
+  .map-side {
+    max-height: none;
+  }
 }
 </style>

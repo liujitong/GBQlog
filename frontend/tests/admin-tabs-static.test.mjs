@@ -98,3 +98,14 @@ test('响应式外壳与移动端 QSO 卡片流', () => {
   assert.match(qsoList, /mobile-qso-list/, '缺少移动端 QSO 卡片流')
   assert.match(mainCss, /@media \(max-width: 640px\)/, '缺少手机断点')
 })
+
+
+test('1.71 配置迁移、审计导出与页面拆分', () => {
+  assert.match(admin, /migration\/config\/export/, '缺少配置导出接口')
+  assert.match(admin, /migration\/config\/import/, '缺少配置导入接口')
+  assert.match(admin, /audit\/export/, '缺少审计导出')
+  assert.match(admin, /邮件模板/, '缺少邮件模板独立页')
+  assert.match(admin, /运行状态/, '缺少运行状态页')
+  assert.match(qsoList, /accept="\.adi,\.adif,\.txt"/, '导入应只接受 ADIF')
+  assert.doesNotMatch(qsoList, /qlog\.db|QLog/, '不应再支持 QLog')
+})

@@ -6,7 +6,7 @@
         <p class="page-sub">{{ logbook ? logbook.name : '请先创建日志簿' }}</p>
       </div>
       <div class="toolbar">
-        <el-button :icon="Upload" @click="importVisible = true" :disabled="!canWrite">导入 ADIF / QLog</el-button>
+        <el-button :icon="Upload" @click="importVisible = true" :disabled="!canWrite">导入 ADIF</el-button>
         <el-button :icon="Download" @click="exportAdif">导出 ADIF</el-button>
         <el-button :icon="Document" @click="exportCsv">导出 CSV</el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate" :disabled="!canWrite">新增 QSO</el-button>
@@ -295,22 +295,21 @@
       </div>
     </el-drawer>
 
-    <!-- ADIF / QLog 导入 -->
-    <el-dialog v-model="importVisible" title="导入 ADIF / QLog" width="640px" destroy-on-close>
-      <el-upload drag :auto-upload="false" :limit="1" accept=".adi,.adif,.txt,.db,.sqlite,.sqlite3"
+    <!-- ADIF 导入 -->
+    <el-dialog v-model="importVisible" title="导入 ADIF" width="640px" destroy-on-close>
+      <el-upload drag :auto-upload="false" :limit="1" accept=".adi,.adif,.txt"
                  :on-change="onFileChange" :on-remove="() => (importFile = null)">
         <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-        <div class="el-upload__text">拖拽 ADIF 或 qlog.db 到此处，或 <em>点击选择</em></div>
+        <div class="el-upload__text">拖拽 ADIF 文件到此处，或 <em>点击选择</em></div>
         <template #tip>
           <div class="el-upload__tip">
-            ADIF：.adi / .adif / .txt（UTF-8）；QLog：qlog.db（SQLite，约
-            <code class="mono">%LOCALAPPDATA%\hamradio\QLog\qlog.db</code>，只读不改）
+            ADIF：.adi / .adif / .txt（UTF-8），仅支持 ADIF 导入
           </div>
         </template>
       </el-upload>
       <el-divider>或粘贴 ADIF 内容</el-divider>
       <el-input v-model="importText" type="textarea" :rows="6" placeholder="<call:5>BG5IOW <band:3>40m ..."
-                :disabled="isQlogDb(importFile)" />
+                />
       <el-divider>导入时统一套用（可选）</el-divider>
       <p class="muted import-tip">
         选择台站、设备、呼号等默认值；文件中的值优先。
@@ -814,20 +813,11 @@ function onFileChange(file) {
   importFile.value = file.raw
 }
 
-/** QLog 的库是 SQLite 二进制文件，走独立端点，不能当 ADIF 文本读。 */
-function isQlogDb(file) {
-  return !!file && /\.(db|sqlite|sqlite3)$/i.test(file.name || '')
-}
 
 async function doImport() {
   if (!logbook.value) return
   if (!importFile.value && !importText.value.trim()) {
     ElMessage.warning('请选择文件或粘贴 ADIF 内容')
-    return
-  }
-  const qlog = isQlogDb(importFile.value)
-  if (qlog && importText.value.trim()) {
-    ElMessage.warning('导入 QLog 数据库时不要再粘贴 ADIF 内容')
     return
   }
   importing.value = true
@@ -846,7 +836,7 @@ async function doImport() {
       data.append('txPower', String(importTxPower.value).trim())
     }
     importResult.value = await api.post(
-      `/logbooks/${logbook.value.id}/${qlog ? 'qlog' : 'adif'}/import`, data,
+      `/logbooks/${logbook.value.id}/adif/import`, data,
       { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300000 }
     )
     ElMessage.success(`导入完成，共 ${importResult.value.imported} 条`)
