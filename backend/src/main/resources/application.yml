@@ -50,6 +50,9 @@ springdoc:
     operations-sorter: alpha
 
 gbqlog:
+  geoip:
+    # 审计 IP 归属地：IPinfo 免费 HTTPS 优先，失败回退 ip-api；结果按 IP 缓存
+    enabled: ${GBQLOG_GEOIP_ENABLED:true}
   # 由 Maven 资源过滤注入 pom 中的 <version>，避免与构建产物版本漂移
   version: '@project.version@'
   public-base-url: ${GBQLOG_PUBLIC_URL:http://localhost:5173}

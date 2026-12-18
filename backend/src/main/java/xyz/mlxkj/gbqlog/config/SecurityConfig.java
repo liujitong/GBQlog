@@ -15,7 +15,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import xyz.mlxkj.gbqlog.security.JwtAuthFilter;
 
 import java.util.List;
@@ -90,9 +89,26 @@ public class SecurityConfig {
         config.setExposedHeaders(List.of("Content-Disposition"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
-        return source;
+        // Wavelog 兼容 API 是给第三方网页客户端（如 wrapped.ham.moe）直接调用的。
+        // 这些接口用 API Key 鉴权，不依赖 Cookie，因此允许任意 Origin，但不能带凭据。
+        CorsConfiguration wavelog = new CorsConfiguration();
+        wavelog.setAllowedOriginPatterns(List.of("*"));
+        wavelog.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        wavelog.setAllowedHeaders(List.of("*"));
+        wavelog.setExposedHeaders(List.of("Content-Disposition"));
+        wavelog.setAllowCredentials(false);
+        wavelog.setMaxAge(3600L);
+        // 不能用 UrlBasedCorsConfigurationSource：/** 和具体路径同时命中时，
+        // Map 的遍历顺序不保证具体路径优先，可能继续用严格名单拒绝第三方调用。
+        return request -> {
+            String path = request.getRequestURI();
+            String context = request.getContextPath();
+            if (context != null && !context.isEmpty() && path.startsWith(context)) {
+                path = path.substring(context.length());
+            }
+            return path.startsWith("/index.php/api/") || path.startsWith("/wavelog/api/")
+                    ? wavelog : config;
+        };
     }
 
     /*

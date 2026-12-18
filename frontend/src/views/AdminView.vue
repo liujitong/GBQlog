@@ -410,8 +410,11 @@
               </template>
             </el-table-column>
             <el-table-column prop="detail" label="详情" min-width="240" show-overflow-tooltip />
-            <el-table-column prop="ip" label="IP" width="130">
-              <template #default="{ row }"><span class="mono muted">{{ row.ip || '—' }}</span></template>
+            <el-table-column prop="ip" label="IP / 来源" width="210">
+              <template #default="{ row }">
+                <span class="mono muted">{{ row.ip || '—' }}</span>
+                <span v-if="row.ipLocation" class="ip-location">（{{ row.ipLocation }}）</span>
+              </template>
             </el-table-column>
           </el-table>
           <div class="pager">
@@ -1429,6 +1432,10 @@ function searchAudit() {
   font: 13px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.ip-location {
+  color: var(--muted);
+  font-size: 12px;
 }
 .migration-counts {
   margin: 12px 0 0;

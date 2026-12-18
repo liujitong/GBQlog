@@ -25,6 +25,7 @@ public class AuditService {
 
     private final AuditLogMapper auditLogMapper;
     private final ObjectMapper json;
+    private final GeoIpService geoIpService;
 
     public void log(String action, String entity, Object entityId, String detail) {
         AuditLog log = new AuditLog();
@@ -38,6 +39,7 @@ public class AuditService {
         log.setEntityId(entityId == null ? null : String.valueOf(entityId));
         log.setDetail(detail != null && detail.length() > 900 ? detail.substring(0, 900) : detail);
         log.setIp(clientIp());
+        log.setIpLocation(geoIpService.lookup(log.getIp()));
         log.setCreatedAt(Times.now());
         auditLogMapper.insert(log);
         trim();
@@ -52,6 +54,7 @@ public class AuditService {
         log.setEntityId(entityId == null ? null : String.valueOf(entityId));
         log.setDetail(detail);
         log.setIp(clientIp());
+        log.setIpLocation(geoIpService.lookup(log.getIp()));
         log.setCreatedAt(Times.now());
         auditLogMapper.insert(log);
         trim();
