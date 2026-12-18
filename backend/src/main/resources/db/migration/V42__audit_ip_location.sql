@@ -1,0 +1,1 @@
+ALTER TABLE audit_log ADD COLUMN ip_location VARCHAR(128) NULL;

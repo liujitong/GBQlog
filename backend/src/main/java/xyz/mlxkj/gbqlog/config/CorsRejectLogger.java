@@ -40,7 +40,11 @@ public class CorsRejectLogger extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         String origin = request.getHeader("Origin");
-        if (origin != null && !origin.isBlank() && !corsOrigins.isAllowed(origin) && warned.add(origin)) {
+        String path = request.getRequestURI();
+        boolean thirdPartyApi = path != null
+                && (path.startsWith("/index.php/api/") || path.startsWith("/wavelog/api/"));
+        if (!thirdPartyApi && origin != null && !origin.isBlank()
+                && !corsOrigins.isAllowed(origin) && warned.add(origin)) {
             log.warn("CORS 拒绝了来源 {}（{} {}）。浏览器随后会看到 \"Invalid CORS request\" / "
                             + "\"Request failed with status code 403\"。把该地址加入环境变量 "
                             + "GBQLOG_CORS_ORIGINS（逗号分隔），或把 GBQLOG_PUBLIC_URL 设成它，"

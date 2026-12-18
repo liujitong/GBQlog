@@ -20,6 +20,7 @@ public class AuditLog {
     private String entityId;
     private String detail;
     private String ip;
+    private String ipLocation;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
 }
