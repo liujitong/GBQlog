@@ -15,10 +15,12 @@ import xyz.mlxkj.gbqlog.domain.entity.CardExchange;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.domain.entity.QslImage;
+import xyz.mlxkj.gbqlog.domain.entity.QslCardQso;
 import xyz.mlxkj.gbqlog.dto.DomainDtos;
 import xyz.mlxkj.gbqlog.mapper.CardExchangeMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
+import xyz.mlxkj.gbqlog.mapper.QslCardQsoMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 
 import java.security.SecureRandom;
@@ -38,6 +40,7 @@ public class QslService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final QslCardMapper cardMapper;
+    private final QslCardQsoMapper cardQsoMapper;
     private final QsoMapper qsoMapper;
     private final CardExchangeMapper exchangeMapper;
     private final QslImageService imageService;
@@ -76,6 +79,7 @@ public class QslService {
         w.orderByDesc(QslCard::getId);
         Page<QslCard> result = cardMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)), w);
         enrichImages(result.getRecords());
+        enrichQsoLinks(result.getRecords());
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
@@ -113,21 +117,38 @@ public class QslService {
         card.setNote(req.note());
         card.setQslVia(normalizeViaOrNull(req.qslVia()));
         card.setOperatorUserId(user.id());
-        if (req.qsoId() != null) {
-            Qso qso = qsoMapper.selectById(req.qsoId());
-            if (qso == null || !qso.getLogbookId().equals(req.logbookId())) {
+        List<Long> qsoIds = resolveQsoIds(req);
+        if (!qsoIds.isEmpty()) {
+            List<Qso> qsos = qsoMapper.selectBatchIds(qsoIds);
+            if (qsos.size() != qsoIds.size()) {
                 throw new BizException(400, "关联的 QSO 不存在或不属于该日志簿");
             }
-            if (!accessService.canManage(req.logbookId(), user)
-                    && !user.id().equals(qso.getOperatorUserId())) {
-                throw BizException.forbidden("只能为自己录入的通联创建卡片");
+            String firstCall = null;
+            for (Qso qso : qsos) {
+                if (qso.getDeleted() != null && qso.getDeleted()) {
+                    throw new BizException(400, "关联的 QSO 已删除");
+                }
+                if (!req.logbookId().equals(qso.getLogbookId())) {
+                    throw new BizException(400, "关联的 QSO 不存在或不属于该日志簿");
+                }
+                if (!accessService.canManage(req.logbookId(), user)
+                        && !user.id().equals(qso.getOperatorUserId())) {
+                    throw BizException.forbidden("只能为自己录入的通联创建卡片");
+                }
+                String call = qso.getCallsign() == null ? "" : qso.getCallsign().toUpperCase(Locale.ROOT);
+                if (firstCall == null) firstCall = call;
+                else if (!firstCall.equals(call)) {
+                    throw new BizException(400, "一张卡片只能关联同一对方呼号的多条 QSO");
+                }
             }
-            card.setContactCallsign(qso.getCallsign());
+            card.setQsoId(qsoIds.get(0));
+            card.setContactCallsign(firstCall);
         } else {
             card.setContactCallsign(req.contactCallsign() == null ? null
                     : req.contactCallsign().trim().toUpperCase(Locale.ROOT));
         }
         cardMapper.insert(card);
+        linkCardQso(card.getId(), qsoIds);
         syncQso(card);
         syncExchange(card.getLogbookId(), card.getContactCallsign(), user);
         auditService.log("QSL_CREATE", "qsl_card", card.getId(), card.getQslNo());
@@ -144,6 +165,39 @@ public class QslService {
         if (!accessService.canManage(card.getLogbookId(), user)
                 && !user.id().equals(card.getOperatorUserId())) {
             throw BizException.forbidden("只能操作自己维护的卡片");
+        }
+        // 编辑时允许重新选择一张卡关联的多条 QSO。
+        if (req.qsoIds() != null) {
+            List<Long> ids = req.qsoIds().stream().filter(java.util.Objects::nonNull)
+                    .distinct().toList();
+            if (!ids.isEmpty()) {
+                List<Qso> qsos = qsoMapper.selectBatchIds(ids);
+                if (qsos.size() != ids.size()) {
+                    throw new BizException(400, "关联的 QSO 不存在或不属于该日志簿");
+                }
+                String call = null;
+                for (Qso qso : qsos) {
+                    if ((qso.getDeleted() != null && qso.getDeleted())
+                            || !card.getLogbookId().equals(qso.getLogbookId())) {
+                        throw new BizException(400, "关联的 QSO 不存在或不属于该日志簿");
+                    }
+                    if (!accessService.canManage(card.getLogbookId(), user)
+                            && !user.id().equals(qso.getOperatorUserId())) {
+                        throw BizException.forbidden("只能关联自己录入的通联");
+                    }
+                    String c = qso.getCallsign() == null ? "" : qso.getCallsign().toUpperCase(Locale.ROOT);
+                    if (call == null) call = c;
+                    else if (!call.equals(c)) {
+                        throw new BizException(400, "一张卡片只能关联同一对方呼号的多条 QSO");
+                    }
+                }
+                card.setQsoId(ids.get(0));
+                card.setContactCallsign(call);
+            } else {
+                card.setQsoId(null);
+            }
+            cardQsoMapper.delete(Wrappers.<QslCardQso>lambdaQuery().eq(QslCardQso::getCardId, id));
+            linkCardQso(id, ids);
         }
         LocalDateTime now = Times.now();
         String direction = "IN".equalsIgnoreCase(card.getDirection()) ? "IN" : "OUT";
@@ -287,7 +341,7 @@ public class QslService {
             try {
                 action(id, new DomainDtos.QslActionRequest(
                         req.status(), req.mailWay(), req.mailNo(), null,
-                        req.imageCode(), null, null, null, null), user);
+                        req.imageCode(), null, null, null, null, null), user);
                 updated++;
             } catch (BizException e) {
                 errors.add("卡片 " + id + "：" + e.getMessage());
@@ -311,6 +365,7 @@ public class QslService {
                 && !user.id().equals(card.getOperatorUserId())) {
             throw BizException.forbidden("只能删除自己维护的卡片");
         }
+        cardQsoMapper.delete(Wrappers.<QslCardQso>lambdaQuery().eq(QslCardQso::getCardId, id));
         cardMapper.deleteById(id);
         syncExchange(card.getLogbookId(), card.getContactCallsign(), user);
         auditService.log("QSL_DELETE", "qsl_card", id,
@@ -736,14 +791,17 @@ public class QslService {
      * 把卡片状态回写到 QSO 的 ADIF 字段，保证「卡片视图」和「QSO 视图」不打架。
      * ADIF QSL_SENT / QSL_RCVD 取值：Y 已发/已收, N 未, R 已请求, Q 已排队, I 忽略。
      */
+    /** 一张卡可关联多条 QSO：卡状态变化时同步所有关联 QSO。 */
     private void syncQso(QslCard card) {
-        if (card.getQsoId() == null) {
-            return;
+        for (Long qsoId : qsoIdsOf(card)) {
+            Qso qso = qsoMapper.selectById(qsoId);
+            if (qso != null) {
+                applyCardToQso(qso, card);
+            }
         }
-        Qso qso = qsoMapper.selectById(card.getQsoId());
-        if (qso == null) {
-            return;
-        }
+    }
+
+    private void applyCardToQso(Qso qso, QslCard card) {
         String status = card.getStatus() == null ? "" : card.getStatus().toUpperCase(Locale.ROOT);
         // 面交在 ADIF 没有独立值，QSO 侧按 Direct(D) 记录；QSL 卡本身仍保留 H
         String via = "H".equalsIgnoreCase(card.getQslVia()) ? "D" : card.getQslVia();
@@ -790,6 +848,46 @@ public class QslService {
             }
         }
         qsoMapper.updateById(qso);
+    }
+
+    /** 兼容旧单 qso_id 与新的多对多关联。 */
+    public List<Long> qsoIdsOf(QslCard card) {
+        if (card == null || card.getId() == null) {
+            return card != null && card.getQsoId() != null ? List.of(card.getQsoId()) : List.of();
+        }
+        List<QslCardQso> links = cardQsoMapper.selectList(Wrappers.<QslCardQso>lambdaQuery()
+                .eq(QslCardQso::getCardId, card.getId()).orderByAsc(QslCardQso::getQsoId));
+        if (!links.isEmpty()) {
+            return links.stream().map(QslCardQso::getQsoId).toList();
+        }
+        return card.getQsoId() == null ? List.of() : List.of(card.getQsoId());
+    }
+
+    private List<Long> resolveQsoIds(DomainDtos.QslRequest req) {
+        java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
+        if (req.qsoIds() != null) {
+            req.qsoIds().stream().filter(java.util.Objects::nonNull).forEach(ids::add);
+        }
+        if (ids.isEmpty() && req.qsoId() != null) ids.add(req.qsoId());
+        return new ArrayList<>(ids);
+    }
+
+    private void linkCardQso(Long cardId, List<Long> qsoIds) {
+        for (Long qsoId : qsoIds) {
+            QslCardQso link = new QslCardQso();
+            link.setCardId(cardId);
+            link.setQsoId(qsoId);
+            cardQsoMapper.insert(link);
+        }
+    }
+
+    private void enrichQsoLinks(List<QslCard> cards) {
+        if (cards == null || cards.isEmpty()) return;
+        for (QslCard card : cards) {
+            List<Long> ids = qsoIdsOf(card);
+            card.setQsoIds(ids);
+            card.setQsoCount(ids.size());
+        }
     }
 
     private String generateNo() {

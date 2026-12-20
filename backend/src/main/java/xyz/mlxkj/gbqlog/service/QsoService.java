@@ -92,35 +92,64 @@ public class QsoService {
         w.last("LIMIT 100000");
         List<Qso> list = qsoMapper.selectList(w);
         // CSV 库：https://commons.apache.org/proper/commons-csv/
-        // 统一处理逗号、引号、换行转义，替代手写 csvRow。
+        // 统一处理逗号、引号、换行转义；表头与每条记录必须使用同一顺序，否则 Excel 会错位。
         StringBuilder sb = new StringBuilder("\uFEFF");
         CSVFormat format = CSVFormat.DEFAULT.builder()
-                .setHeader("CALL", "QSO_DATE", "TIME_ON_UTC", "BAND", "FREQ_MHZ", "MODE", "SUBMODE",
-                        "RST_SENT", "RST_RCVD", "GRID", "COUNTRY", "COUNTRY_EN", "DXCC", "SUBDIVISION",
-                        "CQZ", "ITUZ", "IOTA", "SOTA", "POTA", "QSL_SENT", "QSL_RCVD", "LOTW", "EQSL",
-                        "STATION_CALLSIGN", "OPERATOR", "REMARK")
+                .setHeader(CSV_HEADER)
                 .build();
         try (CSVPrinter printer = new CSVPrinter(sb, format)) {
             for (Qso q : list) {
-                printer.printRecord(q.getCallsign(),
-                        q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalDate().toString(),
-                        q.getQsoTimeUtc() == null ? "" : q.getQsoTimeUtc().toLocalTime().toString(),
-                        q.getBand(), q.getFreqMhz() == null ? "" : q.getFreqMhz().toPlainString(),
-                        q.getMode(), q.getSubmode(), q.getRstSent(), q.getRstRecv(), q.getGrid(),
-                        q.getCountry(), dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
-                        q.getDxcc() == null ? "" : q.getDxcc().toString(),
-                        q.getSubdivision(),
-                        q.getCqz() == null ? "" : q.getCqz().toString(),
-                        q.getItuz() == null ? "" : q.getItuz().toString(),
-                        q.getIota(), q.getSotaRef(), q.getPotaRef(),
-                        q.getQslSent(), q.getQslRcvd(), q.getLotwSent(), q.getEqslSent(),
-                        q.getStationCallsign(), q.getOperatorCallsign(), q.getRemark());
+                printer.printRecord((Object[]) csvValues(q));
             }
         } catch (java.io.IOException e) {
             throw new IllegalStateException("CSV 导出失败", e);
         }
         auditService.log("QSO_EXPORT_CSV", "logbook", logbookId, "导出 " + list.size() + " 条");
         return sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** CSV 表头。字段名使用 ADIF/日志交换领域常见大写名，方便 Excel/脚本直接读取。 */
+    static final String[] CSV_HEADER = {
+            "CALL", "QSO_DATE", "TIME_ON_UTC", "BAND", "FREQ_MHZ", "MODE", "SUBMODE",
+            "RST_SENT", "RST_RCVD", "TX_POWER", "GRID", "MY_GRID", "MY_LAT", "MY_LON",
+            "COUNTRY", "COUNTRY_ZH", "COUNTRY_EN", "DXCC", "SUBDIVISION", "STATE", "CNTY",
+            "CQZ", "ITUZ", "IOTA", "SOTA", "POTA", "WWFF",
+            "QSL_SENT", "QSL_SENT_VIA", "QSL_SENT_DATE", "QSL_RCVD", "QSL_RCVD_VIA", "QSL_RCVD_DATE",
+            "LOTW_SENT", "LOTW_RCVD", "EQSL_SENT", "EQSL_RCVD",
+            "STATION_CALLSIGN", "OPERATOR", "QTH", "NAME", "EMAIL", "REMARK"
+    };
+
+    private String[] csvValues(Qso q) {
+        LocalDateTime t = q.getQsoTimeUtc();
+        return new String[]{
+                csvText(q.getCallsign()),
+                t == null ? "" : t.toLocalDate().toString(),
+                t == null ? "" : t.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")),
+                csvText(q.getBand()),
+                q.getFreqMhz() == null ? "" : q.getFreqMhz().stripTrailingZeros().toPlainString(),
+                csvText(q.getMode()), csvText(q.getSubmode()), csvText(q.getRstSent()), csvText(q.getRstRecv()),
+                q.getTxPower() == null ? "" : q.getTxPower().stripTrailingZeros().toPlainString(),
+                csvText(q.getGrid()), csvText(q.getMyGrid()),
+                q.getMyLat() == null ? "" : q.getMyLat().toPlainString(),
+                q.getMyLon() == null ? "" : q.getMyLon().toPlainString(),
+                csvText(q.getCountry()), csvText(dxccNames.zh(q.getCountry())), csvText(dxccNames.en(q.getCountry())),
+                q.getDxcc() == null ? "" : q.getDxcc().toString(),
+                csvText(q.getSubdivision()), csvText(q.getState()), csvText(q.getCnty()),
+                q.getCqz() == null ? "" : q.getCqz().toString(),
+                q.getItuz() == null ? "" : q.getItuz().toString(),
+                csvText(q.getIota()), csvText(q.getSotaRef()), csvText(q.getPotaRef()), csvText(q.getWwffRef()),
+                csvText(q.getQslSent()), csvText(q.getQslSentVia()),
+                q.getQslSentDate() == null ? "" : q.getQslSentDate().toString(),
+                csvText(q.getQslRcvd()), csvText(q.getQslRcvdVia()),
+                q.getQslRcvdDate() == null ? "" : q.getQslRcvdDate().toString(),
+                csvText(q.getLotwSent()), csvText(q.getLotwRcvd()), csvText(q.getEqslSent()), csvText(q.getEqslRcvd()),
+                csvText(q.getStationCallsign()), csvText(q.getOperatorCallsign()),
+                csvText(q.getQth()), csvText(q.getName()), csvText(q.getEmail()), csvText(q.getRemark())
+        };
+    }
+
+    private static String csvText(String s) {
+        return s == null ? "" : s;
     }
 
 
@@ -575,14 +604,16 @@ public class QsoService {
                     dxccNames.zh(q.getCountry()), dxccNames.en(q.getCountry()),
                     q.getCont(), q.getDxcc(), viewCqz, viewItuz,
                     stateInferred, zoneInferred,
-                    viewState, q.getSubdivision(), q.getSubdivisionEn(),
+                    viewState, q.getSubdivision(), q.getSubdivisionEn(), q.getPfx(),
                     Flags.ofEntity(q.getCountry()),
                     iso2Lower(Flags.iso2Of(q.getCountry())),
                     q.getQslSent(), q.getQslRcvd(), q.getQslSentVia(),
-                    q.getQslRcvdVia(), q.getLotwSent(), q.getLotwRcvd(), q.getEqslSent(),
+                    q.getQslRcvdVia(), q.getQslSentDate(), q.getQslRcvdDate(),
+                    q.getLotwSent(), q.getLotwRcvd(), q.getLotwSentAt(), q.getEqslSent(),
                     q.getEqslRcvd(), q.getRemark(), q.getNotes(),
                     q.getPeerAntenna(), q.getAntenna(), q.getRig(),
-                    q.getDeviceId(), q.getQth(), q.getName(), q.getEmail(), q.getIota(), q.getSotaRef(), q.getPotaRef(),
+                    q.getDeviceId(), q.getQth(), q.getName(), q.getEmail(), q.getQslVia(),
+                    q.getIota(), q.getSotaRef(), q.getPotaRef(),
                     q.getPropMode(), xyz.mlxkj.gbqlog.util.SatelliteNames.canonical(q.getSatName()), q.getSatMode(),
                     q.getConfirmedAt(), q.getConfirmSource(), q.getConfirmNote(), q.getCardNeed(),
                     q.getSignedAt(),

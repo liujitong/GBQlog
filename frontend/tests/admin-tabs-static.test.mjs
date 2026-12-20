@@ -75,8 +75,8 @@ test('电子 QSL 邮件发送渲染图，卡片记录使用模板背景 URL', ()
 
 
 test('编辑 QSO 时保留未暴露字段与台站显示', () => {
-  for (const key of ['lotwRcvd: detail.value.lotwRcvd', 'qslSentVia: detail.value.qslSentVia',
-    'email: detail.value.email', 'lat: form.lat === \'\' ? null', 'stationId: form.stationId']) {
+  for (const key of ['lotwRcvd: form.lotwRcvd', 'qslSentVia: form.qslSentVia',
+    'email: form.email', 'lat: form.lat === \'\' ? null', 'stationId: form.stationId']) {
     assert.ok(qsoList.includes(key), `QSO payload 缺少 ${key}`)
   }
   assert.match(qsoList, /label="台站"/, 'QSO 列表缺少台站列')

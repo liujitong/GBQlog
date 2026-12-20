@@ -69,7 +69,7 @@ class SubdivisionIntegrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("新增 QSO 时按呼号派生地区并落库：中国省级行政区 + 日本呼号区")
+    @DisplayName("新增 QSO 只落派生地区，不把呼号推测的省份写进 STATE")
     void createQsoFillsSubdivision() throws Exception {
         String token = login();
         long logbookId = fixture(token);
@@ -78,7 +78,7 @@ class SubdivisionIntegrationTest {
         Map<String, Object> china = row(chinaId);
         assertEquals("江西省", china.get("subdivision"), "5 区 I 段 = 江西");
         assertEquals("Jiangxi", china.get("subdivision_en"));
-        assertEquals("江西省", china.get("state"), "R2：state 继续双写同值");
+        assertNull(china.get("state"), "呼号推测的省份不落库，等 LoTW/ADIF 确认");
         assertEquals(318, ((Number) china.get("dxcc")).intValue());
 
         long portableId = createQso(token, logbookId, "BG2ABC/5");
@@ -86,7 +86,7 @@ class SubdivisionIntegrationTest {
         // 跨区操作只到「区」：5 区含浙江/江西/福建，凭本体字母硬指一个省是错的
         assertEquals("5 区", portable.get("subdivision"), "/5 只能定位到区");
         assertEquals("Zone 5", portable.get("subdivision_en"));
-        assertEquals("黑龙江省", portable.get("state"), "state 仍写执照所在省");
+        assertNull(portable.get("state"), "呼号推测的省份不落库");
 
         long japanId = createQso(token, logbookId, "JA9ABC");
         Map<String, Object> japan = row(japanId);
@@ -104,7 +104,7 @@ class SubdivisionIntegrationTest {
             assertEquals(Integer.parseInt(t[2]), ((Number) r.get("dxcc")).intValue(), t[0] + " 的 DXCC");
             assertNull(r.get("subdivision"), t[0] + " 的地区必须留空，否则列表会出现「" + t[1] + " · " + t[1] + "」");
             assertNull(r.get("subdivision_en"));
-            assertEquals(t[1], r.get("state"), "state 的双写行为不变");
+            assertNull(r.get("state"), "呼号推测的 state 不落库");
         }
 
         // 公开视图也要带这两个键（前端用空串判空）
@@ -191,7 +191,7 @@ class SubdivisionIntegrationTest {
         }
         assertTrue(dxccIdx >= 0 && subIdx >= 0, "表头应含 DXCC 与 SUBDIVISION：" + header);
         assertEquals(dxccIdx + 1, subIdx, "SUBDIVISION 必须紧跟 DXCC");
-        assertEquals(26, cols.length, "原 24 列 + 地区 + COUNTRY_EN = 26 列");
+        assertEquals(43, cols.length, "CSV header/data alignment");
 
         assertEquals("江西省", jdbc.queryForObject(
                 "SELECT subdivision FROM qso WHERE id = ?", String.class, id));

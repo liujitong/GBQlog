@@ -472,6 +472,8 @@ public class AdifService {
         append(r, "RST_RCVD", q.getRstRecv());
         append(r, "TX_PWR", q.getTxPower() == null ? null : q.getTxPower().stripTrailingZeros().toPlainString());
         append(r, "GRIDSQUARE", q.getGrid());
+        append(r, "LAT", adifLat(q.getLat()));
+        append(r, "LON", adifLon(q.getLon()));
         // DXCC 编号缺失时按实体名补：老数据的 dxcc 列是空的，直接导出会让第三方
         // 软件（LoTW、Wavelog）把这条记录当成"没有 DXCC"，奖状统计对不上。
         Integer dxcc = q.getDxcc() == null
@@ -542,7 +544,10 @@ public class AdifService {
         // ADIF：MY_ANTENNA = 本台天线；ANTENNA = 对方天线
         append(r, "MY_ANTENNA", q.getAntenna());
         append(r, "ANTENNA", q.getPeerAntenna());
-        append(r, "MY_GRIDSQUARE", q.getMyGrid());
+        append(r, "MY_GRIDSQUARE", q.getMyGrid() != null ? q.getMyGrid()
+                : (st == null ? null : st.getGrid()));
+        append(r, "MY_LAT", adifLat(q.getMyLat()));
+        append(r, "MY_LON", adifLon(q.getMyLon()));
         if (st != null) {
             append(r, "MY_DXCC", st.getDxcc() == null ? null : st.getDxcc().toString());
             append(r, "MY_COUNTRY", dxccNames.en(st.getCountry()));
@@ -664,6 +669,24 @@ public class AdifService {
      */
     private static String adifBand(String v) {
         return v == null || v.isBlank() ? null : v.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** ADIF LAT/LON：N 29 12.500 / E 116 45.000，保留到 3 位分。 */
+    private static String adifLat(java.math.BigDecimal v) {
+        return adifCoord(v, 'N', 'S');
+    }
+
+    private static String adifLon(java.math.BigDecimal v) {
+        return adifCoord(v, 'E', 'W');
+    }
+
+    private static String adifCoord(java.math.BigDecimal value, char positive, char negative) {
+        if (value == null) return null;
+        double abs = Math.abs(value.doubleValue());
+        int deg = (int) Math.floor(abs);
+        double minutes = (abs - deg) * 60.0;
+        String m = String.format(Locale.ROOT, "%.3f", minutes);
+        return (value.signum() < 0 ? negative : positive) + " " + deg + " " + m;
     }
 
     /**
