@@ -109,7 +109,7 @@ public class StatService {
         out.put("qsoTotal", base.getOrDefault("qsoTotal", 0));
         out.put("thisMonth", base.getOrDefault("thisMonth", 0));
         out.put("dxccCount", base.getOrDefault("dxccCount", 0));
-        out.put("vucc", base.getOrDefault("grids4", 0));
+        out.put("vucc", base.getOrDefault("vucc", 0));
         out.put("grids4", base.getOrDefault("grids4", 0));
         out.put("grids6", base.getOrDefault("grids6", 0));
         out.put("qslPending", base.getOrDefault("qslPending", 0));
@@ -385,6 +385,12 @@ public class StatService {
         }
         m.put("grids4", g4.size());
         m.put("grids6", g6.size());
+        // VUCC 不是“所有波段的网格数”，而是 6m 及以上 VHF/UHF 波段的 4 位网格去重。
+        List<Map<String, Object>> vuccRows = qsoMapper.selectMaps(scoped(scope)
+                .select("COUNT(DISTINCT LEFT(grid,4)) AS v")
+                .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 4")
+                .in("band", List.of("6m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "1.25m", "33cm")));
+        m.put("vucc", vuccRows.isEmpty() ? 0 : number(vuccRows.get(0).get("v")).longValue());
     }
 
     /**

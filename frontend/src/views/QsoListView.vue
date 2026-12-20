@@ -265,6 +265,92 @@
           </el-form-item>
         </div>
 
+        <div class="section-title">扩展信息</div>
+        <div class="grid-3">
+          <el-form-item label="副模式">
+            <el-input v-model="form.submode" placeholder="如 FT8 / SSTV" />
+          </el-form-item>
+          <el-form-item label="接收频率 (MHz)">
+            <el-input v-model="form.freqRxMhz" placeholder="跨频段 / 卫星下行" />
+          </el-form-item>
+          <el-form-item label="接收功率 (W)">
+            <el-input v-model="form.rxPower" placeholder="可选" />
+          </el-form-item>
+          <el-form-item label="州 / 省">
+            <el-input v-model="form.state" placeholder="ADIF STATE" />
+          </el-form-item>
+          <el-form-item label="县 / 区">
+            <el-input v-model="form.cnty" placeholder="ADIF CNTY" />
+          </el-form-item>
+          <el-form-item label="WWFF">
+            <el-input v-model="form.wwffRef" placeholder="WWFF_REF" />
+          </el-form-item>
+          <el-form-item label="竞赛 ID">
+            <el-input v-model="form.contestId" placeholder="CONTEST_ID" />
+          </el-form-item>
+          <el-form-item label="SRX / STX">
+            <div style="display:flex; gap:8px; width:100%">
+              <el-input v-model="form.srx" placeholder="SRX" />
+              <el-input v-model="form.stx" placeholder="STX" />
+            </div>
+          </el-form-item>
+          <el-form-item label="对方邮箱">
+            <el-input v-model="form.email" placeholder="可选" />
+          </el-form-item>
+          <el-form-item label="卫星模式">
+            <el-input v-model="form.satMode" placeholder="SAT_MODE" />
+          </el-form-item>
+          <el-form-item label="QSL Via">
+            <el-select v-model="form.qslVia" clearable style="width:100%">
+              <el-option label="卡片局 (B)" value="B" />
+              <el-option label="直邮 (D)" value="D" />
+              <el-option label="电子 (E)" value="E" />
+              <el-option label="管理员 (M)" value="M" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="grid-4">
+          <el-form-item label="发卡方式">
+            <el-select v-model="form.qslSentVia" clearable style="width:100%">
+              <el-option label="卡片局" value="B" /><el-option label="直邮" value="D" />
+              <el-option label="电子" value="E" /><el-option label="管理员" value="M" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="收卡方式">
+            <el-select v-model="form.qslRcvdVia" clearable style="width:100%">
+              <el-option label="卡片局" value="B" /><el-option label="直邮" value="D" />
+              <el-option label="电子" value="E" /><el-option label="管理员" value="M" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="LoTW 确认">
+            <el-select v-model="form.lotwRcvd" style="width:100%">
+              <el-option label="未确认" value="N" /><el-option label="已确认" value="Y" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="eQSL 确认">
+            <el-select v-model="form.eqslRcvd" style="width:100%">
+              <el-option label="未确认" value="N" /><el-option label="已确认" value="Y" />
+            </el-select>
+          </el-form-item>
+        </div>
+
+        <template v-if="form.id">
+          <div class="section-title">系统记录（只读）</div>
+          <div class="readonly-grid">
+            <div><span>我的网格</span><b>{{ detail.myGrid || '—' }}</b></div>
+            <div><span>我的坐标</span><b>{{ myCoordText }}</b></div>
+            <div><span>确认来源</span><b>{{ detail.confirmSource || '—' }}</b></div>
+            <div><span>确认时间</span><b>{{ detail.confirmedAt ? utcToLocal(detail.confirmedAt) : '—' }}</b></div>
+            <div><span>确认备注</span><b>{{ detail.confirmNote || '—' }}</b></div>
+            <div><span>卡片签收时间</span><b>{{ detail.signedAt ? utcToLocal(detail.signedAt) : '—' }}</b></div>
+            <div><span>发卡日期</span><b>{{ detail.qslSentDate || '—' }}</b></div>
+            <div><span>收卡日期</span><b>{{ detail.qslRcvdDate || '—' }}</b></div>
+            <div><span>卡片需求</span><b>{{ detail.cardNeed || '—' }}</b></div>
+            <div><span>最近 LoTW 上传</span><b>{{ detail.lotwSentAt ? utcToLocal(detail.lotwSentAt) : '—' }}</b></div>
+            <div><span>呼号前缀</span><b>{{ detail.pfx || '—' }}</b></div>
+          </div>
+        </template>
+
         <div class="section-title">备注</div>
         <div class="grid-2">
           <el-form-item label="本台天馈">
@@ -426,6 +512,12 @@ const filters = reactive({ callsign: '', band: '', mode: '', dateRange: [], qslS
 const editorVisible = ref(false)
 /** 当前编辑 QSO 的只读展示字段（目前只有派生的「地区」），不参与提交 */
 const detail = ref({})
+const myCoordText = computed(() => {
+  const lat = detail.value?.myLat
+  const lon = detail.value?.myLon
+  if (lat === null || lat === undefined || lon === null || lon === undefined) return '—'
+  return `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`
+})
 const saving = ref(false)
 const formRef = ref(null)
 const formStations = computed(() => stations.value.filter((s) => !logbook.value
@@ -477,6 +569,9 @@ function onSatChange(v) {
 function blankForm() {
   return {
     id: null, stationId: null, callsign: '', qsoTime: nowLocalInput(), mode: 'SSB', band: '', freqMhz: '',
+    submode: '', freqRxMhz: '', rxPower: '', state: '', cnty: '', wwffRef: '',
+    contestId: '', srx: '', stx: '', email: '', qslVia: '', qslSentVia: '', qslRcvdVia: '',
+    lotwRcvd: 'N', eqslRcvd: 'N',
     rstSent: '59', rstRecv: '59', txPower: '', grid: '', qth: '', name: '', iota: '', sotaRef: '',
     potaRef: '', lat: '', lon: '', propMode: '', satName: '', satMode: '',
     qslSent: 'N', qslRcvd: 'N', lotwSent: 'N', eqslSent: 'N', deviceId: null,
@@ -637,6 +732,21 @@ async function openEdit(row) {
     mode: data.mode,
     band: data.band || '',
     freqMhz: data.freqMhz ?? '',
+    submode: data.submode || '',
+    freqRxMhz: data.freqRxMhz ?? '',
+    rxPower: data.rxPower ?? '',
+    state: data.state || '',
+    cnty: data.cnty || '',
+    wwffRef: data.wwffRef || '',
+    contestId: data.contestId || '',
+    srx: data.srx || '',
+    stx: data.stx || '',
+    email: data.email || '',
+    qslVia: data.qslVia || '',
+    qslSentVia: data.qslSentVia || '',
+    qslRcvdVia: data.qslRcvdVia || '',
+    lotwRcvd: data.lotwRcvd || 'N',
+    eqslRcvd: data.eqslRcvd || 'N',
     rstSent: data.rstSent || '',
     rstRecv: data.rstRecv || '',
     txPower: data.txPower ?? '',
@@ -701,24 +811,24 @@ async function save() {
       rstSent: form.rstSent || null,
       rstRecv: form.rstRecv || null,
       txPower: form.txPower ? Number(form.txPower) : null,
-      rxPower: detail.value.rxPower ?? null,
-      freqRxMhz: detail.value.freqRxMhz ?? null,
-      submode: detail.value.submode || null,
+      rxPower: form.rxPower === '' ? null : Number(form.rxPower),
+      freqRxMhz: form.freqRxMhz === '' ? null : Number(form.freqRxMhz),
+      submode: form.submode || null,
       lat: form.lat === '' ? null : Number(form.lat),
       lon: form.lon === '' ? null : Number(form.lon),
-      state: detail.value.state || null,
-      cnty: detail.value.cnty || null,
-      wwffRef: detail.value.wwffRef || null,
-      qslSentVia: detail.value.qslSentVia || null,
-      qslRcvdVia: detail.value.qslRcvdVia || null,
-      lotwRcvd: detail.value.lotwRcvd || 'N',
-      eqslRcvd: detail.value.eqslRcvd || 'N',
-      contestId: detail.value.contestId || null,
-      srx: detail.value.srx || null,
-      stx: detail.value.stx || null,
+      state: form.state || null,
+      cnty: form.cnty || null,
+      wwffRef: form.wwffRef || null,
+      qslSentVia: form.qslSentVia || null,
+      qslRcvdVia: form.qslRcvdVia || null,
+      lotwRcvd: form.lotwRcvd || 'N',
+      eqslRcvd: form.eqslRcvd || 'N',
+      contestId: form.contestId || null,
+      srx: form.srx || null,
+      stx: form.stx || null,
       satMode: form.satMode || null,
-      email: detail.value.email || null,
-      qslVia: detail.value.qslVia || null,
+      email: form.email || null,
+      qslVia: form.qslVia || null,
       grid: form.grid || null,
       qth: form.qth || null,
       name: form.name || null,
@@ -928,6 +1038,40 @@ async function exportCsv() {
   margin: 6px 0 12px;
   padding-left: 9px;
   border-left: 3px solid var(--primary);
+}
+.readonly-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--panel-soft);
+}
+.readonly-grid > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 4px;
+}
+.readonly-grid span {
+  color: var(--muted);
+  font-size: 12px;
+  flex: none;
+}
+.readonly-grid b {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .readonly-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .grid-2 {
   display: grid;

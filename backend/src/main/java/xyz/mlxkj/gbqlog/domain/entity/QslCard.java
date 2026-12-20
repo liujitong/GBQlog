@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @TableName("qsl_card")
@@ -38,6 +39,11 @@ public class QslCard {
     private String emailTo;
     private LocalDateTime emailSentAt;
     private Boolean emailBounced;
+    /** 关联的 QSO 列表（不落库，由 qsl_card_qso 带出）。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private List<Long> qsoIds;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer qsoCount;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT_UPDATE)

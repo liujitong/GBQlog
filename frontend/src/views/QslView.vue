@@ -51,7 +51,12 @@
               </template>
             </el-table-column>
             <el-table-column label="呼号" width="130">
-              <template #default="{ row }"><span class="mono strong">{{ row.contactCallsign || '—' }}</span></template>
+              <template #default="{ row }">
+                <span class="mono strong">{{ row.contactCallsign || '—' }}</span>
+                <el-tag v-if="row.qsoCount > 1" size="small" type="info" effect="plain" style="margin-left:4px">
+                  {{ row.qsoCount }} 条 QSO
+                </el-tag>
+              </template>
             </el-table-column>
             <el-table-column label="状态" width="110">
               <template #default="{ row }">
@@ -300,9 +305,9 @@
             </el-select>
           </el-form-item>
         </div>
-        <el-form-item v-if="form.direction === 'OUT'" label="关联 QSO">
-          <el-select v-model="form.qsoId" filterable clearable remote :remote-method="searchQso"
-                     :loading="searchingQso" placeholder="搜索呼号关联通联记录（可选）" style="width: 100%">
+        <el-form-item label="关联 QSO（可多选）">
+          <el-select v-model="form.qsoIds" filterable clearable multiple remote :remote-method="searchQso"
+                     :loading="searchingQso" placeholder="可关联同一呼号的多条通联（可选）" style="width: 100%">
             <el-option v-for="q in qsoOptions" :key="q.id"
                        :label="`${q.callsign} · ${q.band || ''} ${q.mode || ''} · ${utcToLocal(q.qsoTimeUtc)}`"
                        :value="q.id" />
@@ -713,7 +718,7 @@ const VIA_TEXT = { B: '卡片局', D: '直邮', H: '面交', E: '电子', M: '�
 
 function blankForm() {
   return {
-    id: null, qsoId: null, direction: 'OUT', status: 'PENDING', contactCallsign: '',
+    id: null, qsoId: null, qsoIds: [], direction: 'OUT', status: 'PENDING', contactCallsign: '',
     mailWay: 'CN_POST_ORDINARY', mailNo: '', trackingNo: '', imageCode: '', imageUrl: '', note: '',
     qslVia: 'D'
   }
@@ -1057,6 +1062,7 @@ async function openEdit(row) {
   Object.assign(form, {
     ...blankForm(),
     ...row,
+    qsoIds: row.qsoIds?.length ? [...row.qsoIds] : (row.qsoId ? [row.qsoId] : []),
     imageUrl: row.imageUrl || '',
     note: row.note || ''
   })
@@ -1072,10 +1078,11 @@ async function openEdit(row) {
     form.mailWay = 'CN_POST_ORDINARY'
   }
   qsoOptions.value = []
-  if (row.qsoId) {
+  const ids = form.qsoIds.length ? form.qsoIds : (row.qsoId ? [row.qsoId] : [])
+  for (const id of ids) {
     try {
-      const q = await api.get(`/qso/${row.qsoId}`)
-      if (q?.id) qsoOptions.value = [q]
+      const q = await api.get(`/qso/${id}`)
+      if (q?.id) qsoOptions.value.push(q)
     } catch { /* 关联的 QSO 可能已删除，保留空列表 */ }
   }
   editorVisible.value = true
@@ -1095,7 +1102,7 @@ async function searchQso(keyword) {
 
 async function save() {
   if (!logbook.value) return
-  if (!form.qsoId && !(form.contactCallsign || '').trim()) {
+  if (!form.qsoIds?.length && !(form.contactCallsign || '').trim()) {
     ElMessage.warning(form.direction === 'IN' ? '请填写来卡对方呼号' : '请关联 QSO 或填写对方呼号')
     return
   }
@@ -1109,13 +1116,15 @@ async function save() {
         trackingNo: form.trackingNo,
         imageUrl: form.imageUrl,
         qslVia: form.qslVia || null,
-          note: form.note || null
+        qsoIds: form.qsoIds || [],
+        note: form.note || null
       })
       ElMessage.success('已更新')
     } else {
       await api.post('/qsl', {
         logbookId: logbook.value.id,
-        qsoId: form.qsoId,
+        qsoId: form.qsoIds?.[0] || null,
+        qsoIds: form.qsoIds || [],
         direction: form.direction,
         status: form.status,
         contactCallsign: form.contactCallsign || null,

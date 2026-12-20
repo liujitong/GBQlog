@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -113,6 +114,7 @@ public final class QsoDtos {
             String subdivision,
             /** 地区的英文值（江西 → Jiangxi、关东 → Kanto） */
             String subdivisionEn,
+            String pfx,
             /** 国旗 emoji，由 country 换算；台湾地区与南海诸岛用五星红旗，港澳用区旗 */
             String flag,
             /**
@@ -126,8 +128,11 @@ public final class QsoDtos {
             String qslRcvd,
             String qslSentVia,
             String qslRcvdVia,
+            LocalDate qslSentDate,
+            LocalDate qslRcvdDate,
             String lotwSent,
             String lotwRcvd,
+            LocalDateTime lotwSentAt,
             String eqslSent,
             String eqslRcvd,
             String remark,
@@ -141,6 +146,7 @@ public final class QsoDtos {
             String qth,
             String name,
             String email,
+            String qslVia,
             String iota,
             String sotaRef,
             String potaRef,

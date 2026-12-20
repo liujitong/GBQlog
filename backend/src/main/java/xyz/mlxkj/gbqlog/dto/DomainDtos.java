@@ -134,7 +134,9 @@ public final class DomainDtos {
             /** ADIF QSL_SENT_VIA / QSL_RCVD_VIA：B 卡片局 / D 直邮 / E 电子 / M 管理员 */
             String qslVia,
             /** 来卡实际收到日期（仅 IN 使用）；不传则用当前 UTC 日期 */
-            java.time.LocalDate receivedDate
+            java.time.LocalDate receivedDate,
+            /** 一张卡可关联多条同呼号 QSO；兼容旧 qsoId 单值。 */
+            java.util.List<Long> qsoIds
     ) {
     }
 
@@ -146,7 +148,8 @@ public final class DomainDtos {
      */
     public record QslActionRequest(String status, String mailWay, String mailNo,
                                    String trackingNo, String imageCode, String imageUrl,
-                                   String qslVia, String note, String signedBy) {
+                                   String qslVia, String note, String signedBy,
+                                   java.util.List<Long> qsoIds) {
     }
 
     /** 收卡管理：直接写 QSO 的 QSL_RCVD 字段（来卡不以 qsl_card 为唯一来源）。 */

@@ -191,7 +191,7 @@ class SubdivisionIntegrationTest {
         }
         assertTrue(dxccIdx >= 0 && subIdx >= 0, "表头应含 DXCC 与 SUBDIVISION：" + header);
         assertEquals(dxccIdx + 1, subIdx, "SUBDIVISION 必须紧跟 DXCC");
-        assertEquals(26, cols.length, "原 24 列 + 地区 + COUNTRY_EN = 26 列");
+        assertEquals(43, cols.length, "CSV header/data alignment");
 
         assertEquals("江西省", jdbc.queryForObject(
                 "SELECT subdivision FROM qso WHERE id = ?", String.class, id));
