@@ -180,6 +180,7 @@ public final class QsoDtos {
             String myGrid,
             java.math.BigDecimal myLat,
             java.math.BigDecimal myLon,
+            Double distanceKm,
             String publicToken
     ) {
     }

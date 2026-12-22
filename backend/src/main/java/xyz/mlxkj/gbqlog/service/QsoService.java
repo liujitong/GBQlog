@@ -634,6 +634,7 @@ public class QsoService {
                     q.getFreqRxMhz(), q.getRxPower(), q.getLat(), q.getLon(),
                     q.getCnty(), q.getWwffRef(), q.getContestId(), q.getSrx(), q.getStx(),
                     q.getMyGrid(), q.getMyLat(), q.getMyLon(),
+                    distanceOf(q),
                     tokenService.create(q.getId())));
         }
         return out;
@@ -642,6 +643,17 @@ public class QsoService {
     /** 二字码转小写给 CSS 类用；查不到时返回 null，前端退化为地球占位符。 */
     private static String iso2Lower(String iso2) {
         return iso2 == null ? null : iso2.toLowerCase(Locale.ROOT);
+    }
+
+    private static Double distanceOf(Qso q) {
+        Double d = xyz.mlxkj.gbqlog.util.GeoMath.distanceFromGrid(
+                q.getMyGrid(),
+                q.getMyLat() == null ? null : q.getMyLat().doubleValue(),
+                q.getMyLon() == null ? null : q.getMyLon().doubleValue(),
+                q.getGrid(),
+                q.getLat() == null ? null : q.getLat().doubleValue(),
+                q.getLon() == null ? null : q.getLon().doubleValue());
+        return d == null ? null : xyz.mlxkj.gbqlog.util.GeoMath.round(d, 1);
     }
 
     private Logbook requireLogbook(Long id) {
