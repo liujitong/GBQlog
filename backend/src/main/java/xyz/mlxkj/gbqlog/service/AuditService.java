@@ -33,13 +33,16 @@ public class AuditService {
         if (user != null) {
             log.setUserId(user.id());
             log.setUsername(user.username());
+        } else {
+            // 定时任务/后台线程/API 令牌没有 JWT 上下文：操作人统一标为 System，
+            // 来源写 local，避免审计表出现空白操作人和 “—”。
+            log.setUsername("System");
         }
         log.setAction(action);
         log.setEntity(entity);
         log.setEntityId(entityId == null ? null : String.valueOf(entityId));
         log.setDetail(detail != null && detail.length() > 900 ? detail.substring(0, 900) : detail);
-        log.setIp(clientIp());
-        log.setIpLocation(geoIpService.lookup(log.getIp()));
+        setSource(log);
         log.setCreatedAt(Times.now());
         auditLogMapper.insert(log);
         trim();
@@ -48,13 +51,12 @@ public class AuditService {
     public void logAs(Long userId, String username, String action, String entity, Object entityId, String detail) {
         AuditLog log = new AuditLog();
         log.setUserId(userId);
-        log.setUsername(username);
+        log.setUsername(username == null || username.isBlank() ? "System" : username);
         log.setAction(action);
         log.setEntity(entity);
         log.setEntityId(entityId == null ? null : String.valueOf(entityId));
         log.setDetail(detail);
-        log.setIp(clientIp());
-        log.setIpLocation(geoIpService.lookup(log.getIp()));
+        setSource(log);
         log.setCreatedAt(Times.now());
         auditLogMapper.insert(log);
         trim();
@@ -77,10 +79,30 @@ public class AuditService {
         }
     }
 
+    private void setSource(AuditLog log) {
+        String ip = clientIp();
+        if (ip == null || ip.isBlank()) {
+            log.setIp("local");
+            log.setIpLocation("本机");
+        } else {
+            log.setIp(ip);
+            log.setIpLocation(geoIpService.lookup(ip));
+        }
+    }
+
     public byte[] export(String format) {
-        List<AuditLog> logs = auditLogMapper.selectList(Wrappers.<AuditLog>lambdaQuery()
-                .orderByDesc(AuditLog::getCreatedAt).orderByDesc(AuditLog::getId)
-                .last("LIMIT 5000"));
+        return export(format, 5000, null);
+    }
+
+    public byte[] export(String format, Integer limit, Integer days) {
+        int max = limit == null || limit <= 0 ? 5000 : Math.min(limit, 5000);
+        var query = Wrappers.<AuditLog>lambdaQuery()
+                .orderByDesc(AuditLog::getCreatedAt).orderByDesc(AuditLog::getId);
+        if (days != null && days > 0) {
+            query.ge(AuditLog::getCreatedAt, Times.now().minusDays(Math.min(days, 3650)));
+        }
+        query.last("LIMIT " + max);
+        List<AuditLog> logs = auditLogMapper.selectList(query);
         if ("txt".equalsIgnoreCase(format)) {
             StringBuilder sb = new StringBuilder();
             for (AuditLog l : logs) {
@@ -90,7 +112,9 @@ public class AuditService {
                         .append(l.getEntity() == null ? "-" : l.getEntity())
                         .append(l.getEntityId() == null ? "" : "#" + l.getEntityId()).append('\t')
                         .append(l.getDetail() == null ? "" : l.getDetail()).append('\t')
-                        .append(l.getIp() == null ? "-" : l.getIp()).append('\n');
+                        .append(l.getIp() == null ? "-" : l.getIp())
+                        .append(l.getIpLocation() == null ? "" : "（" + l.getIpLocation() + "）")
+                        .append('\n');
             }
             return sb.toString().getBytes(StandardCharsets.UTF_8);
         }
