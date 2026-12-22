@@ -49,15 +49,9 @@
           <template #default="{ row }"><el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag></template>
         </el-table-column>
           <el-table-column prop="mode" label="模式" width="92" />
-          <el-table-column label="距离" width="96">
-            <template #default="{ row }">
-              <span class="mono">{{ row.distanceKm != null ? Math.round(row.distanceKm).toLocaleString() + ' km' : '—' }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="频率" width="188">
+          <el-table-column label="频率" width="150">
           <template #default="{ row }">
             <span class="mono">{{ row.freqMhz ? row.freqMhz + ' MHz' : '—' }}</span>
-            <span v-if="row.distanceKm != null" class="muted"> · {{ Math.round(row.distanceKm).toLocaleString() }} km</span>
             <span v-if="row.satName" class="muted sat-via"> via {{ row.satName }}</span>
           </template>
         </el-table-column>
@@ -76,7 +70,11 @@
             <span v-if="subdivisionText(row)" class="muted"> · {{ subdivisionText(row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="grid" label="网格" width="94" />
+        <el-table-column label="QTH" min-width="160">
+          <template #default="{ row }">
+            <span class="mono qth-text">{{ qthText(row) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="QSL" width="92">
           <template #default="{ row }">
             <el-tag size="small" :type="row.qslSent === 'Y' ? 'success' : 'info'" effect="plain">发</el-tag>
@@ -121,6 +119,7 @@
               {{ row.stationName || row.stationCallsign }}
             </span>
           </div>
+          <div class="mobile-qso-qth mono">{{ qthText(row) }}</div>
           <div class="mobile-qso-tags">
             <el-tag size="small" :type="row.qslSent === 'Y' ? 'success' : 'info'" effect="plain">
               卡{{ row.qslSent === 'Y' ? '已发' : '未发' }}
@@ -547,6 +546,12 @@ function stationLabel(s) {
 }
 function deviceLabel(d) {
   return d ? `${d.dno || ''} ${d.name || ''}`.trim() : '—'
+}
+function qthText(row) {
+  const grid = row?.grid || null
+  const dist = row?.distanceKm != null ? `${Math.round(row.distanceKm).toLocaleString('zh-CN')} km` : null
+  if (!grid && !dist) return '—'
+  return `${grid || '—'} · ${dist || '—'}`
 }
 function warnArchived(kind) {
   ElMessage.warning(`该${kind}已被折叠，请前往台站与资源页面解除折叠再试`)
@@ -1156,6 +1161,15 @@ async function exportCsv() {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.mobile-qso-qth {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.qth-text {
+  font-size: 12px;
+  white-space: nowrap;
 }
 .mobile-qso-card footer {
   display: flex;
