@@ -88,8 +88,72 @@
       </div>
       <div class="stat-card">
         <div class="stat-label">VUCC 网格</div>
-        <div class="stat-value">{{ stats.grids4 ?? 0 }}</div>
-        <div class="stat-hint">4 位网格；6 位网格 {{ stats.grids6 ?? 0 }} 个</div>
+        <div class="stat-value">{{ stats.vucc ?? 0 }}</div>
+        <div class="stat-hint">6m 及以上 VHF/UHF 4 位网格；全部 4 位网格 {{ stats.grids4 ?? 0 }} 个</div>
+      </div>
+    </div>
+
+    <div v-if="!isEmpty" class="panel panel-pad distance-panel">
+      <div class="distance-head">
+        <div>
+          <div class="chart-title" style="margin: 0">通联距离</div>
+          <p class="muted small" style="margin: 4px 0 0">
+            按 my_grid（本台操作网格）与对方 grid 计算大圆距离；缺少网格时用经纬度，二者都缺则该条不计入。
+          </p>
+        </div>
+        <el-select v-model="distanceFields" multiple collapse-tags collapse-tags-tooltip
+                   placeholder="选择要显示的字段" style="width: 320px">
+          <el-option label="总距离" value="total" />
+          <el-option label="≈ 赤道圈数" value="equator" />
+          <el-option label="≈ 地月距离" value="moon" />
+          <el-option label="平均距离" value="avg" />
+          <el-option label="最远通联" value="max" />
+          <el-option label="最近通联" value="min" />
+          <el-option label="总光行时" value="light" />
+          <el-option label="有效计算条数" value="coverage" />
+        </el-select>
+      </div>
+      <div class="distance-grid">
+        <div v-if="showDist('total')" class="distance-card">
+          <span>总距离</span>
+          <b>{{ fmtKm(dist.totalKm) }} <small>km</small></b>
+          <em>累计 {{ dist.qsoCount || 0 }} 条有效距离</em>
+        </div>
+        <div v-if="showDist('equator')" class="distance-card">
+          <span>约等于赤道</span>
+          <b>{{ fmtNum(dist.equatorMultiple, 2) }} <small>圈</small></b>
+          <em>赤道周长按 40,075 km</em>
+        </div>
+        <div v-if="showDist('moon')" class="distance-card">
+          <span>约等于地月距离</span>
+          <b>{{ fmtNum(dist.moonMultiple, 3) }} <small>倍</small></b>
+          <em>地月平均距离按 384,400 km</em>
+        </div>
+        <div v-if="showDist('avg')" class="distance-card">
+          <span>平均每条通联</span>
+          <b>{{ fmtKm(dist.avgKm) }} <small>km</small></b>
+          <em>仅统计可计算距离的 QSO</em>
+        </div>
+        <div v-if="showDist('max')" class="distance-card">
+          <span>最远通联</span>
+          <b>{{ fmtKm(dist.maxKm) }} <small>km</small></b>
+          <em>{{ dist.maxCallsign || '—' }}<template v-if="dist.maxQsoId"> · QSO #{{ dist.maxQsoId }}</template></em>
+        </div>
+        <div v-if="showDist('min')" class="distance-card">
+          <span>最近通联</span>
+          <b>{{ fmtKm(dist.minKm) }} <small>km</small></b>
+          <em>{{ dist.minCallsign || '—' }}<template v-if="dist.minQsoId"> · QSO #{{ dist.minQsoId }}</template></em>
+        </div>
+        <div v-if="showDist('light')" class="distance-card">
+          <span>总光行时</span>
+          <b>{{ fmtNum(dist.lightSeconds, 2) }} <small>秒</small></b>
+          <em>按真空中光速折算</em>
+        </div>
+        <div v-if="showDist('coverage')" class="distance-card">
+          <span>有效计算条数</span>
+          <b>{{ dist.qsoCount || 0 }} <small>条</small></b>
+          <em>总 QSO {{ stats.qsoTotal ?? 0 }} 条</em>
+        </div>
       </div>
     </div>
 
@@ -199,6 +263,14 @@ const { t, locale } = useI18n()
 const app = useAppStore()
 const loading = ref(false)
 const stats = ref({})
+const distanceFields = ref(['total', 'equator', 'moon', 'avg', 'max', 'min', 'light', 'coverage'])
+const dist = computed(() => stats.value.distance || {})
+function showDist(key) { return distanceFields.value.includes(key) }
+function fmtNum(v, n = 0) {
+  if (v === null || v === undefined || v === '') return '—'
+  return Number(v).toLocaleString('zh-CN', { minimumFractionDigits: n, maximumFractionDigits: n })
+}
+function fmtKm(v) { return fmtNum(v, 0) }
 const geo = ref({})
 const mapConfig = ref({ configured: false })
 const palette = ['#1f6feb', '#0f9d94', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#84cc16', '#ec4899', '#64748b', '#a855f7']
@@ -575,6 +647,33 @@ function destroyMap() {
 </script>
 
 <style scoped>
+.distance-panel { margin-bottom: 14px; }
+.distance-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.distance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 10px;
+}
+.distance-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.distance-card span { font-size: 12px; color: var(--muted); }
+.distance-card b { font-size: 22px; line-height: 1.15; font-weight: 700; }
+.distance-card b small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.distance-card em { font-size: 11px; font-style: normal; color: var(--muted); }
 .stat-value .unit { font-size: 14px; color: #94a3b8; font-weight: 500; }
 
 .scope-tag {

@@ -129,3 +129,13 @@ test('1.75 LoTW 逐条台站、一致性检查与折叠台站/设备编辑', () 
   assert.match(qsoList, /archivedDevice/, '缺少折叠设备显示')
   assert.match(qsoList, /该\$\{kind\}已被折叠/, '缺少折叠提示文案')
 })
+
+
+test('1.76 通联距离统计与字段选择', () => {
+  const statsView = fs.readFileSync(path.join(root, 'src/views/StatsView.vue'), 'utf8')
+  assert.match(statsView, /通联距离/, '缺少距离统计面板')
+  assert.match(statsView, /distanceFields/, '缺少可选字段')
+  assert.match(statsView, /约等于赤道/, '缺少赤道圈数')
+  assert.match(statsView, /最远通联/, '缺少最远距离')
+  assert.match(qsoList, /row\.distanceKm/, 'QSO 列表缺少距离')
+})

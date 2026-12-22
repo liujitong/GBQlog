@@ -48,10 +48,16 @@
         <el-table-column label="波段" width="86">
           <template #default="{ row }"><el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="mode" label="模式" width="92" />
-        <el-table-column label="频率" width="188">
+          <el-table-column prop="mode" label="模式" width="92" />
+          <el-table-column label="距离" width="96">
+            <template #default="{ row }">
+              <span class="mono">{{ row.distanceKm != null ? Math.round(row.distanceKm).toLocaleString() + ' km' : '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="频率" width="188">
           <template #default="{ row }">
             <span class="mono">{{ row.freqMhz ? row.freqMhz + ' MHz' : '—' }}</span>
+            <span v-if="row.distanceKm != null" class="muted"> · {{ Math.round(row.distanceKm).toLocaleString() }} km</span>
             <span v-if="row.satName" class="muted sat-via"> via {{ row.satName }}</span>
           </template>
         </el-table-column>
@@ -353,6 +359,7 @@
             <div><span>卡片需求</span><b>{{ detail.cardNeed || '—' }}</b></div>
             <div><span>最近 LoTW 上传</span><b>{{ detail.lotwSentAt ? utcToLocal(detail.lotwSentAt) : '—' }}</b></div>
             <div><span>呼号前缀</span><b>{{ detail.pfx || '—' }}</b></div>
+            <div><span>通联距离</span><b>{{ detail.distanceKm != null ? Math.round(detail.distanceKm).toLocaleString() + ' km' : '—' }}</b></div>
           </div>
         </template>
 

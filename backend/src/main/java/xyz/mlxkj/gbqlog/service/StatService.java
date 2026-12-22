@@ -110,6 +110,7 @@ public class StatService {
         out.put("thisMonth", base.getOrDefault("thisMonth", 0));
         out.put("dxccCount", base.getOrDefault("dxccCount", 0));
         out.put("vucc", base.getOrDefault("vucc", 0));
+        out.put("distance", base.getOrDefault("distance", Map.of()));
         out.put("grids4", base.getOrDefault("grids4", 0));
         out.put("grids6", base.getOrDefault("grids6", 0));
         out.put("qslPending", base.getOrDefault("qslPending", 0));
@@ -391,6 +392,73 @@ public class StatService {
                 .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 4")
                 .in("band", List.of("6m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "1.25m", "33cm")));
         m.put("vucc", vuccRows.isEmpty() ? 0 : number(vuccRows.get(0).get("v")).longValue());
+        putDistanceStats(m, scope);
+    }
+
+    /** 按 my_grid / 对方 grid 计算大圆距离，给出总距离、赤道/地月倍数、最远/最近等。 */
+    private void putDistanceStats(Map<String, Object> m, StatScope scope) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (scope.noLogbooks()) {
+            out.put("qsoCount", 0);
+            out.put("totalKm", 0);
+            m.put("distance", out);
+            return;
+        }
+        List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope)
+                .select("id", "callsign", "my_grid", "my_lat", "my_lon", "grid", "lat", "lon"));
+        int n = 0;
+        double total = 0, max = -1, min = Double.MAX_VALUE;
+        String maxCall = null, minCall = null;
+        Long maxId = null, minId = null;
+        for (Map<String, Object> r : rows) {
+            Double d = xyz.mlxkj.gbqlog.util.GeoMath.distanceFromGrid(
+                    str(r.get("my_grid")), dbl(r.get("my_lat")), dbl(r.get("my_lon")),
+                    str(r.get("grid")), dbl(r.get("lat")), dbl(r.get("lon")));
+            if (d == null) continue;
+            n++;
+            total += d;
+            if (d > max) {
+                max = d;
+                maxCall = str(r.get("callsign"));
+                maxId = r.get("id") instanceof Number x ? x.longValue() : null;
+            }
+            if (d < min) {
+                min = d;
+                minCall = str(r.get("callsign"));
+                minId = r.get("id") instanceof Number x ? x.longValue() : null;
+            }
+        }
+        out.put("qsoCount", n);
+        out.put("totalKm", round(total, 0));
+        out.put("equatorMultiple", round(total / xyz.mlxkj.gbqlog.util.GeoMath.EQUATOR_KM, 2));
+        out.put("moonMultiple", round(total / xyz.mlxkj.gbqlog.util.GeoMath.MOON_KM, 3));
+        out.put("lightSeconds", round(total / xyz.mlxkj.gbqlog.util.GeoMath.LIGHT_KM_PER_SECOND, 2));
+        out.put("avgKm", n == 0 ? 0 : round(total / n, 0));
+        out.put("maxKm", n == 0 ? 0 : round(max, 0));
+        out.put("maxCallsign", maxCall);
+        out.put("maxQsoId", maxId);
+        out.put("minKm", n == 0 ? 0 : round(min, 0));
+        out.put("minCallsign", minCall);
+        out.put("minQsoId", minId);
+        m.put("distance", out);
+    }
+
+    private static String str(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
+
+    private static Double dbl(Object v) {
+        if (v instanceof Number n) return n.doubleValue();
+        if (v == null) return null;
+        try {
+            return Double.valueOf(String.valueOf(v));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static double round(double v, int scale) {
+        return java.math.BigDecimal.valueOf(v).setScale(scale, java.math.RoundingMode.HALF_UP).doubleValue();
     }
 
     /**
