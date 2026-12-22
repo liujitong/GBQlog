@@ -87,9 +87,9 @@
         <div class="stat-hint">已通联/激活的公园编号数</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">VUCC 网格</div>
-        <div class="stat-value">{{ stats.vucc ?? 0 }}</div>
-        <div class="stat-hint">6m 及以上 VHF/UHF 4 位网格；全部 4 位网格 {{ stats.grids4 ?? 0 }} 个</div>
+        <div class="stat-label">网格统计</div>
+        <div class="stat-value">{{ stats.grids4 ?? 0 }}</div>
+        <div class="stat-hint">4 位网格；6 位网格 {{ stats.grids6 ?? 0 }} 个</div>
       </div>
     </div>
 
