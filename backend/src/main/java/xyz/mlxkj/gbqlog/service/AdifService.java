@@ -305,6 +305,16 @@ public class AdifService {
         }
         List<QsoDtos.QsoView> preview = inserted.isEmpty() ? List.of()
                 : qsoService.toViews(inserted.subList(0, Math.min(10, inserted.size())));
+        // 网格一致性只提示，不阻断导入：my_grid 与所选台站 grid 前缀不一致时提醒核对。
+        int gridWarnings = 0;
+        for (Qso q : inserted) {
+            if (q.getStationId() == null || q.getMyGrid() == null || q.getMyGrid().isBlank()) continue;
+            Station st = stationMapper.selectById(q.getStationId());
+            if (st != null && !gridCompatible(q.getMyGrid(), st.getGrid())) gridWarnings++;
+        }
+        if (gridWarnings > 0) {
+            messages.add("网格一致性提示：" + gridWarnings + " 条 QSO 的 MY_GRID 与所选台站网格不一致，请到「LoTW → 台站一致性检查」核对");
+        }
         messages.add(0, "解析 " + records.size() + " 条，成功 " + imported + " 条，重复 " + duplicated + " 条，失败 " + failed + " 条");
         // 导入属于批量写操作：留一条审计，事后能对上「谁在什么时候导了多少条」
         auditService.log("QSO_IMPORT", "logbook", logbookId,
@@ -377,6 +387,13 @@ public class AdifService {
         if (txPower != null && q.getTxPower() == null) {
             q.setTxPower(txPower);
         }
+    }
+
+    private static boolean gridCompatible(String a, String b) {
+        if (a == null || a.isBlank() || b == null || b.isBlank()) return false;
+        String x = a.trim().toUpperCase(java.util.Locale.ROOT);
+        String y = b.trim().toUpperCase(java.util.Locale.ROOT);
+        return x.startsWith(y) || y.startsWith(x);
     }
 
     private static boolean hasText(String s) {

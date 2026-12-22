@@ -9,6 +9,10 @@ import xyz.mlxkj.gbqlog.security.SecurityUtils;
 import xyz.mlxkj.gbqlog.service.AccessService;
 import xyz.mlxkj.gbqlog.service.AsyncJobService;
 import xyz.mlxkj.gbqlog.service.LotwService;
+import xyz.mlxkj.gbqlog.dto.LotwFixDtos;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 import java.util.Map;
@@ -54,9 +58,6 @@ public class LotwController {
     // ---------------------------------------------------------------- 账号
 
     public record AccountRequest(String login, String password) {
-    }
-
-    public record MismatchFixRequest(java.util.List<Long> ids, Long stationId) {
     }
 
     public record AutoUploadRequest(Boolean enabled, Integer intervalHours,
@@ -148,9 +149,32 @@ public class LotwController {
 
     /** 批量/单条更换台站并回写 LoTW 确认。 */
     @PostMapping("/mismatches/fix")
-    public ApiResponse<java.util.Map<String, Object>> fixMismatches(@RequestBody MismatchFixRequest req) {
-        return ApiResponse.ok(lotwService.fixMismatches(req.ids(), req.stationId(),
-                SecurityUtils.requireUser()));
+    public ApiResponse<java.util.Map<String, Object>> fixMismatches(
+            @RequestBody LotwFixDtos.MismatchFixRequest req) {
+        return ApiResponse.ok(lotwService.fixMismatches(req, SecurityUtils.requireUser()));
+    }
+
+    /** 管理员台站一致性检查：my_grid 与当前台站 grid 不一致的 QSO。 */
+    @GetMapping("/station-grid-consistency")
+    public ApiResponse<List<Map<String, Object>>> stationConsistency() {
+        return ApiResponse.ok(lotwService.stationConsistency(SecurityUtils.requireUser()));
+    }
+
+    @GetMapping("/station-grid-consistency/export")
+    public ResponseEntity<byte[]> exportStationConsistency() {
+        byte[] data = lotwService.exportStationConsistency(SecurityUtils.requireUser());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("gbqlog-station-consistency-" + java.time.LocalDate.now() + ".csv")
+                        .build().toString())
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
+    }
+
+    @PostMapping("/station-grid-consistency/fix")
+    public ApiResponse<Map<String, Object>> fixStationConsistency(
+            @RequestBody LotwFixDtos.ConsistencyFixRequest req) {
+        return ApiResponse.ok(lotwService.fixStationConsistency(req, SecurityUtils.requireUser()));
     }
 
     @GetMapping("/status")

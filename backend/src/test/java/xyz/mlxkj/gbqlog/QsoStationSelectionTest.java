@@ -98,6 +98,19 @@ class QsoStationSelectionTest {
         blocked.put("stationId", station2);
         JsonNode rejected = call(HttpMethod.POST, "/api/logbooks/" + logbookId + "/qso", blocked, token);
         assertEquals(400, rejected.path("code").asInt(), "折叠台站必须拒绝");
+
+        // 编辑历史 QSO：当前台站/设备已被折叠时，允许保留原值保存（只是不能再换选它们）。
+        assertEquals(200, call(HttpMethod.PUT, "/api/stations/" + station1 + "/archive?archived=true", null, token)
+                .path("code").asInt());
+        assertEquals(200, call(HttpMethod.PUT, "/api/devices/" + deviceId + "/archive?archived=true", null, token)
+                .path("code").asInt());
+        Map<String, Object> keepArchived = new HashMap<>(qso);
+        keepArchived.put("stationId", station1);
+        keepArchived.put("deviceId", deviceId);
+        JsonNode kept = call(HttpMethod.PUT, "/api/qso/" + qsoId, keepArchived, token);
+        assertEquals(200, kept.path("code").asInt(), kept.toString());
+        assertEquals(station1, kept.path("data").path("stationId").asLong());
+        assertEquals(deviceId, kept.path("data").path("deviceId").asLong());
     }
 
     private long station(String token, String name, String base, String prefix,
