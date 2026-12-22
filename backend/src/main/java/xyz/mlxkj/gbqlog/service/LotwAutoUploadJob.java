@@ -69,9 +69,13 @@ public class LotwAutoUploadJob {
                 status = "失败：" + e.getMessage();
                 log.warn("LoTW 自动上传失败：user={}", user.getId(), e);
             }
-            acc.setLastAutoUploadAt(now);
-            acc.setLastAutoUploadStatus(status.length() > 250 ? status.substring(0, 250) : status);
-            accountMapper.updateById(acc);
+            // 只更新自动上传字段：upload() 可能已更新证书/账号；整对象 updateById 会把
+            // 刚写入的 last_download 等字段覆盖回旧值。
+            accountMapper.update(null, Wrappers.<LotwAccount>lambdaUpdate()
+                    .eq(LotwAccount::getId, acc.getId())
+                    .set(LotwAccount::getLastAutoUploadAt, now)
+                    .set(LotwAccount::getLastAutoUploadStatus,
+                            status.length() > 250 ? status.substring(0, 250) : status));
 
             // 自动下载确认结果：与上传同一轮检查，间隔独立
             if (Boolean.TRUE.equals(acc.getAutoDownloadEnabled())
@@ -93,8 +97,16 @@ public class LotwAutoUploadJob {
                         acc.setLastAutoDownloadStatus("失败：" + e.getMessage());
                         log.warn("LoTW 自动下载失败：user={}", user.getId(), e);
                     }
-                    acc.setLastAutoDownloadAt(now);
-                    accountMapper.updateById(acc);
+                    // download() 内部会写 last_download；这里绝不能用旧的 acc 整对象回写，
+                    // 否则 last_download 会被覆盖回上一次值，下次又从老日期开始扫。
+                    accountMapper.update(null, Wrappers.<LotwAccount>lambdaUpdate()
+                            .eq(LotwAccount::getId, acc.getId())
+                            .set(LotwAccount::getLastAutoDownloadAt, now)
+                            .set(LotwAccount::getLastAutoDownloadStatus,
+                                    acc.getLastAutoDownloadStatus() == null ? null
+                                            : acc.getLastAutoDownloadStatus().length() > 250
+                                            ? acc.getLastAutoDownloadStatus().substring(0, 250)
+                                            : acc.getLastAutoDownloadStatus()));
                 }
             }
         }

@@ -391,6 +391,12 @@
               <el-option v-for="a in actions" :key="a" :label="a" :value="a" />
             </el-select>
             <el-button :icon="Search" @click="searchAudit">查询</el-button>
+            <el-input-number v-model="auditExportLimit" :min="1" :max="5000" size="small"
+                             controls-position="right" style="width: 110px" />
+            <span class="muted">条</span>
+            <el-input-number v-model="auditExportDays" :min="0" :max="3650" size="small"
+                             controls-position="right" style="width: 100px" />
+            <span class="muted">天内（0=不限）</span>
             <el-button @click="downloadAudit('txt')">导出 TXT</el-button>
             <el-button @click="downloadAudit('json')">导出 JSON</el-button>
           </div>
@@ -410,10 +416,14 @@
               </template>
             </el-table-column>
             <el-table-column prop="detail" label="详情" min-width="240" show-overflow-tooltip />
-            <el-table-column prop="ip" label="IP / 来源" width="210">
+            <el-table-column prop="ip" label="IP / 来源" width="240">
               <template #default="{ row }">
-                <span class="mono muted">{{ row.ip || '—' }}</span>
-                <span v-if="row.ipLocation" class="ip-location">（{{ row.ipLocation }}）</span>
+                <el-tooltip :content="auditIpFull(row)" placement="top" :show-after="150">
+                  <span class="ip-cell" :title="auditIpFull(row)">
+                    <span class="mono muted">{{ row.ip || '—' }}</span>
+                    <span v-if="row.ipLocation" class="ip-location">（{{ row.ipLocation }}）</span>
+                  </span>
+                </el-tooltip>
               </template>
             </el-table-column>
           </el-table>
@@ -884,8 +894,19 @@ async function importMigration() {
 }
 
 async function downloadAudit(format) {
-  await downloadFile(`/admin/audit/export?format=${format}`,
+  const params = new URLSearchParams({ format })
+  if (auditExportLimit.value) params.set('limit', String(auditExportLimit.value))
+  if (auditExportDays.value) params.set('days', String(auditExportDays.value))
+  await downloadFile(`/admin/audit/export?${params.toString()}`,
     `gbqlog-audit-${new Date().toISOString().slice(0, 10)}.${format}`)
+}
+
+const auditExportLimit = ref(500)
+const auditExportDays = ref(0)
+
+function auditIpFull(row) {
+  if (!row) return '—'
+  return row.ipLocation ? `${row.ip || '—'}（${row.ipLocation}）` : (row.ip || '—')
 }
 
 async function exportConfig() {
@@ -1436,6 +1457,14 @@ function searchAudit() {
 .ip-location {
   color: var(--muted);
   font-size: 12px;
+}
+.ip-cell {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 .migration-counts {
   margin: 12px 0 0;

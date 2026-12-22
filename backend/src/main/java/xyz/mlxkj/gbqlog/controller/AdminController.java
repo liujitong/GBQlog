@@ -112,9 +112,11 @@ public class AdminController {
     }
 
     @GetMapping("/audit/export")
-    public ResponseEntity<byte[]> exportAudit(@RequestParam(defaultValue = "json") String format) {
+    public ResponseEntity<byte[]> exportAudit(@RequestParam(defaultValue = "json") String format,
+                                              @RequestParam(required = false) Integer limit,
+                                              @RequestParam(required = false) Integer days) {
         String fmt = "txt".equalsIgnoreCase(format) ? "txt" : "json";
-        byte[] data = auditService.export(fmt);
+        byte[] data = auditService.export(fmt, limit, days);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename("gbqlog-audit-" + java.time.LocalDate.now() + "." + fmt).build().toString())

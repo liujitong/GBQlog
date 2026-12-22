@@ -109,3 +109,11 @@ test('1.71 配置迁移、审计导出与页面拆分', () => {
   assert.match(qsoList, /accept="\.adi,\.adif,\.txt"/, '导入应只接受 ADIF')
   assert.doesNotMatch(qsoList, /qlog\.db|QLog/, '不应再支持 QLog')
 })
+
+
+test('1.74 审计 IP 悬停、System/local 与导出范围', () => {
+  assert.match(admin, /auditIpFull/, '缺少 IP 悬停完整内容')
+  assert.match(admin, /auditExportDays/, '缺少最近天数导出')
+  assert.match(admin, /auditExportLimit/, '缺少最近条数导出')
+  assert.match(admin, /ip-cell/, '缺少 IP 省略样式')
+})

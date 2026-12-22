@@ -715,7 +715,7 @@ public class LotwService {
             throw e;
         } catch (Exception e) {
             log.warn("LoTW 下载失败", e);
-            acc.setLastDownload(Times.now());
+            // 失败不能推进增量游标，否则失败期间的新确认会被永久跳过。
             acc.setLastDownloadStatus("失败：" + e.getMessage());
             accountMapper.updateById(acc);
             throw new BizException(400, "下载失败：" + e.getMessage());

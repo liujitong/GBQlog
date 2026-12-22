@@ -5,6 +5,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import xyz.mlxkj.gbqlog.security.AuthUser;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import jakarta.annotation.PreDestroy;
 import java.time.LocalDateTime;
@@ -38,6 +41,7 @@ public class AsyncJobService {
         private Map<String, Object> result;
         private Long userId;
         private String username;
+        private String role;
         private LocalDateTime createdAt;
         private LocalDateTime startedAt;
         private LocalDateTime finishedAt;
@@ -59,6 +63,7 @@ public class AsyncJobService {
         job.setStatus("PENDING");
         job.setUserId(user == null ? null : user.id());
         job.setUsername(user == null ? null : user.username());
+        job.setRole(user == null ? null : user.role());
         job.setCreatedAt(LocalDateTime.now());
         jobs.put(job.getId(), job);
         cleanup();
@@ -70,6 +75,14 @@ public class AsyncJobService {
         job.setStatus("RUNNING");
         job.setStartedAt(LocalDateTime.now());
         audit(job, "JOB_START", "开始执行 " + job.getType());
+        var previous = SecurityContextHolder.getContext().getAuthentication();
+        if (job.getUserId() != null && job.getUsername() != null) {
+            AuthUser principal = new AuthUser(job.getUserId(), job.getUsername(),
+                    job.getRole() == null ? "OPERATOR" : job.getRole());
+            var auth = new UsernamePasswordAuthenticationToken(principal, null,
+                    List.of(new SimpleGrantedAuthority("ROLE_" + principal.role())));
+            SecurityContextHolder.getContext().setAuthentication(auth);
+        }
         try {
             Map<String, Object> result = task.get();
             job.setResult(result);
@@ -83,6 +96,8 @@ public class AsyncJobService {
             audit(job, "JOB_FAILED", "失败：" + job.getMessage());
         } finally {
             job.setFinishedAt(LocalDateTime.now());
+            if (previous == null) SecurityContextHolder.clearContext();
+            else SecurityContextHolder.getContext().setAuthentication(previous);
         }
     }
 

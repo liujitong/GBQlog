@@ -207,6 +207,10 @@
             <el-form-item>
               <span class="muted hint" style="margin: 0">上传/下载可能需要 1-3 分钟，请勿关闭页面。</span>
             </el-form-item>
+            <p class="muted hint" style="margin: -8px 0 12px">
+              自动下载采用增量：从上一次成功下载日期往前 1 天开始；首次没有历史时默认最近 30 天。
+              手工填写天数只影响本次下载，不会把后续自动下载固定在某个旧日期。
+            </p>
           </el-form>
 
           <div v-if="account.configured" class="muted" style="margin-top: 6px">
