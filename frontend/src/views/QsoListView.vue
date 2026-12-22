@@ -70,7 +70,7 @@
             <span v-if="subdivisionText(row)" class="muted"> · {{ subdivisionText(row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="QTH" min-width="235">
+        <el-table-column label="QTH" min-width="160">
           <template #default="{ row }">
             <span class="mono qth-text">{{ qthText(row) }}</span>
           </template>
@@ -548,12 +548,10 @@ function deviceLabel(d) {
   return d ? `${d.dno || ''} ${d.name || ''}`.trim() : '—'
 }
 function qthText(row) {
-  const grid = row?.grid || '—'
-  const lat = row?.lat != null ? Number(row.lat).toFixed(4) : null
-  const lon = row?.lon != null ? Number(row.lon).toFixed(4) : null
-  const coords = lat != null && lon != null ? `${lat}, ${lon}` : '—'
-  const dist = row?.distanceKm != null ? `${Math.round(row.distanceKm).toLocaleString('zh-CN')} km` : '—'
-  return `${grid} · ${coords} · ${dist}`
+  const grid = row?.grid || null
+  const dist = row?.distanceKm != null ? `${Math.round(row.distanceKm).toLocaleString('zh-CN')} km` : null
+  if (!grid && !dist) return '—'
+  return `${grid || '—'} · ${dist || '—'}`
 }
 function warnArchived(kind) {
   ElMessage.warning(`该${kind}已被折叠，请前往台站与资源页面解除折叠再试`)
