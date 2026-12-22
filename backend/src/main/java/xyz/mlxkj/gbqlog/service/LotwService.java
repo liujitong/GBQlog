@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.mlxkj.gbqlog.common.BizException;
+import xyz.mlxkj.gbqlog.dto.LotwFixDtos;
 import xyz.mlxkj.gbqlog.common.PageResult;
 import xyz.mlxkj.gbqlog.config.AppProperties;
 import xyz.mlxkj.gbqlog.domain.entity.Logbook;
@@ -867,58 +868,297 @@ public class LotwService {
                         .orderByDesc(LotwStationMismatch::getId));
         List<Map<String, Object>> out = new ArrayList<>();
         for (LotwStationMismatch m : rows) {
+            Qso q = m.getQsoId() == null ? null : qsoMapper.selectById(m.getQsoId());
+            if (q == null) continue;
+            Logbook lb = logbookMapper.selectById(q.getLogbookId());
+            Station cur = q.getStationId() == null ? null : stationMapper.selectById(q.getStationId());
+            String myGrid = upper(q.getMyGrid());
+            List<Map<String, Object>> candidates = candidates(lb, myGrid);
+            List<Long> recommended = candidates.stream()
+                    .filter(c -> Boolean.TRUE.equals(c.get("gridMatch")))
+                    .map(c -> ((Number) c.get("id")).longValue()).toList();
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", m.getId());
             row.put("qsoId", m.getQsoId());
+            row.put("myGrid", myGrid);
+            row.put("currentStationId", q.getStationId());
+            row.put("currentStationName", cur == null ? null : cur.getName());
+            row.put("currentStationCall", q.getStationCallsign() == null ? m.getCurrentStationCall() : q.getStationCallsign());
             row.put("reportStationCall", m.getReportStationCall());
-            row.put("currentStationCall", m.getCurrentStationCall());
             row.put("reportCall", m.getReportCall());
             row.put("band", m.getBand());
             row.put("mode", m.getMode());
             row.put("qsoTimeUtc", m.getQsoTimeUtc());
             row.put("grid", m.getGrid());
+            row.put("gridCheck", gridCheck(myGrid, cur == null ? null : cur.getGrid()));
+            row.put("candidates", candidates);
+            row.put("recommendedStationId", recommended.size() == 1 ? recommended.get(0) : null);
+            row.put("recommendedStationIds", recommended);
             out.add(row);
         }
         return out;
     }
 
-    /** 批量把 QSO 换到指定台站，并回写 LoTW 确认。 */
+    /** 逐条修正台站；旧 ids+stationId 请求必须显式 confirmLegacy=true。 */
     @Transactional
-    public Map<String, Object> fixMismatches(List<Long> ids, Long stationId, AuthUser user) {
-        Station st = stationMapper.selectById(stationId);
-        if (st == null) {
-            throw BizException.notFound("台站");
+    public Map<String, Object> fixMismatches(LotwFixDtos.MismatchFixRequest req, AuthUser user) {
+        List<LotwFixDtos.FixItem> items = new ArrayList<>();
+        if (req != null && req.items() != null && !req.items().isEmpty()) {
+            items.addAll(req.items());
+        } else if (req != null && req.ids() != null && req.stationId() != null) {
+            if (!Boolean.TRUE.equals(req.confirmLegacy())) {
+                throw new BizException(400,
+                        "旧批量请求会把所选 " + req.ids().size()
+                                + " 条 QSO 全部设为同一台站，存在串台风险；请改用 items 逐条指定，或确认后传 confirmLegacy=true");
+            }
+            for (Long id : req.ids()) {
+                items.add(new LotwFixDtos.FixItem(id, null, req.stationId(), "LEGACY_BATCH", true));
+            }
         }
-        int fixed = 0;
-        for (Long id : ids) {
-            LotwStationMismatch m = mismatchMapper.selectById(id);
+        if (items.isEmpty()) throw new BizException(400, "没有要处理的台站不符记录");
+
+        List<Map<String, Object>> done = new ArrayList<>();
+        int gridMismatches = 0;
+        for (LotwFixDtos.FixItem item : items) {
+            if (item.id() == null) throw new BizException(400, "每条修正必须带台站不符记录 id");
+            if (item.stationId() == null) throw new BizException(400, "每条修正必须选择目标台站");
+            LotwStationMismatch m = mismatchMapper.selectById(item.id());
             if (m == null) continue;
-            if (!user.isAdmin() && !user.id().equals(m.getUserId())) continue;
+            if (!user.isAdmin() && !user.id().equals(m.getUserId())) {
+                throw BizException.forbidden("只能处理自己的台站不符记录");
+            }
             Qso q = qsoMapper.selectById(m.getQsoId());
             if (q == null) {
-                mismatchMapper.deleteById(id);
+                mismatchMapper.deleteById(item.id());
                 continue;
             }
-            Logbook lb = logbookMapper.selectById(q.getLogbookId());
-            if (lb != null && st.getBaseCallsign() != null && !st.getBaseCallsign().equalsIgnoreCase(lb.getCallsign())) {
-                throw new BizException(400, "台站 " + st.getName() + " 不属于呼号 " + lb.getCallsign());
-            }
-            q.setStationId(st.getId());
-            q.setStationCallsign(st.getCallsign());
-            q.setLotwRcvd("Y");
-            q.setConfirmSource("LOTW");
-            if (q.getConfirmedAt() == null) {
-                q.setConfirmedAt(m.getQslDate() == null ? Times.now() : m.getQslDate().atStartOfDay());
-            }
-            if ((q.getGrid() == null || q.getGrid().isBlank()) && m.getGrid() != null) {
-                q.setGrid(m.getGrid());
-            }
-            qsoMapper.updateById(q);
-            mismatchMapper.deleteById(id);
-            fixed++;
+            GridFix fix = applyStationFix(q, item.stationId(), user, m.getReportStationCall(),
+                    m.getReportCall(), m.getQslDate(), m.getGrid(), item.basis(), "LOTW_REPORT",
+                    item.gridMismatchAck());
+            if (fix.gridMismatch()) gridMismatches++;
+            mismatchMapper.deleteById(item.id());
+            done.add(fix.row());
         }
-        auditService.log("LOTW_STATION_FIX", "lotw", null, "更换台站 " + fixed + " 条");
-        return Map.of("fixed", fixed);
+        auditService.log("LOTW_STATION_FIX", "lotw", null,
+                "逐条处理台站不符 " + done.size() + " 条，网格不一致 " + gridMismatches + " 条");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("fixed", done.size());
+        out.put("gridMismatch", gridMismatches);
+        out.put("items", done);
+        return out;
+    }
+
+    /** 管理员台站一致性检查：my_grid 与当前台站 grid 前缀不一致的 QSO。 */
+    public List<Map<String, Object>> stationConsistency(AuthUser user) {
+        requireAdmin(user);
+        List<Qso> qsos = qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getDeleted, false)
+                .isNotNull(Qso::getMyGrid).ne(Qso::getMyGrid, "")
+                .orderByDesc(Qso::getQsoTimeUtc));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Qso q : qsos) {
+            Station st = q.getStationId() == null ? null : stationMapper.selectById(q.getStationId());
+            String myGrid = upper(q.getMyGrid());
+            String stationGrid = st == null ? null : upper(st.getGrid());
+            if (st != null && gridCompatible(myGrid, stationGrid)) continue;
+            Logbook lb = logbookMapper.selectById(q.getLogbookId());
+            List<Map<String, Object>> candidates = candidates(lb, myGrid);
+            List<Long> recommended = candidates.stream()
+                    .filter(c -> Boolean.TRUE.equals(c.get("gridMatch")))
+                    .map(c -> ((Number) c.get("id")).longValue()).toList();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("qsoId", q.getId());
+            row.put("logbookId", q.getLogbookId());
+            row.put("logbookName", lb == null ? null : lb.getName());
+            row.put("callsign", q.getCallsign());
+            row.put("myGrid", myGrid);
+            row.put("stationId", q.getStationId());
+            row.put("stationName", st == null ? null : st.getName());
+            row.put("stationCallsign", q.getStationCallsign());
+            row.put("stationGrid", stationGrid);
+            row.put("band", q.getBand());
+            row.put("mode", q.getMode());
+            row.put("qsoTimeUtc", q.getQsoTimeUtc());
+            row.put("gridCheck", st == null ? "NO_STATION" : gridCheck(myGrid, stationGrid));
+            row.put("candidates", candidates);
+            row.put("recommendedStationId", recommended.size() == 1 ? recommended.get(0) : null);
+            row.put("recommendedStationIds", recommended);
+            out.add(row);
+        }
+        return out;
+    }
+
+    public byte[] exportStationConsistency(AuthUser user) {
+        List<Map<String, Object>> rows = stationConsistency(user);
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        try (org.apache.commons.csv.CSVPrinter printer = new org.apache.commons.csv.CSVPrinter(sb,
+                org.apache.commons.csv.CSVFormat.DEFAULT.builder()
+                        .setHeader("QSO_ID", "LOG_BOOK", "CALL", "MY_GRID", "STATION_ID",
+                                "STATION_NAME", "STATION_CALL", "STATION_GRID", "BAND", "MODE",
+                                "QSO_TIME_UTC", "CHECK").build())) {
+            for (Map<String, Object> r : rows) {
+                printer.printRecord(r.get("qsoId"), r.get("logbookName"), r.get("callsign"),
+                        r.get("myGrid"), r.get("stationId"), r.get("stationName"),
+                        r.get("stationCallsign"), r.get("stationGrid"), r.get("band"),
+                        r.get("mode"), r.get("qsoTimeUtc"), r.get("gridCheck"));
+            }
+        } catch (Exception e) {
+            throw new BizException(500, "一致性检查导出失败");
+        }
+        return sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** 一致性检查页逐条改台站：同样校验呼号/网格并逐条审计。 */
+    @Transactional
+    public Map<String, Object> fixStationConsistency(LotwFixDtos.ConsistencyFixRequest req, AuthUser user) {
+        requireAdmin(user);
+        if (req == null || req.items() == null || req.items().isEmpty()) {
+            throw new BizException(400, "没有要处理的一致性记录");
+        }
+        List<Map<String, Object>> done = new ArrayList<>();
+        int gridMismatches = 0;
+        for (LotwFixDtos.FixItem item : req.items()) {
+            if (item.qsoId() == null || item.stationId() == null) {
+                throw new BizException(400, "每条修正必须包含 qsoId 和 stationId");
+            }
+            Qso q = qsoMapper.selectById(item.qsoId());
+            if (q == null || Boolean.TRUE.equals(q.getDeleted())) {
+                throw new BizException(404, "QSO 不存在");
+            }
+            GridFix fix = applyStationFix(q, item.stationId(), user, null, q.getCallsign(),
+                    null, null, item.basis(), "CONSISTENCY_CHECK", item.gridMismatchAck());
+            if (fix.gridMismatch()) gridMismatches++;
+            done.add(fix.row());
+        }
+        auditService.log("LOTW_STATION_FIX", "lotw", null,
+                "台站一致性检查修正 " + done.size() + " 条，网格仍不一致 " + gridMismatches + " 条");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("fixed", done.size());
+        out.put("gridMismatch", gridMismatches);
+        out.put("items", done);
+        return out;
+    }
+
+    private record GridFix(boolean gridMismatch, Map<String, Object> row) {
+    }
+
+    private GridFix applyStationFix(Qso q, Long stationId, AuthUser user, String reportStationCall,
+                                    String reportCall, LocalDate qslDate, String reportGrid,
+                                    String basis, String source, Boolean ack) {
+        Station st = stationMapper.selectById(stationId);
+        if (st == null) throw new BizException(404, "目标台站不存在");
+        if (Boolean.TRUE.equals(st.getArchived())) {
+            throw new BizException(400, "目标台站 " + st.getName() + " 已折叠，请先解除折叠");
+        }
+        Logbook lb = logbookMapper.selectById(q.getLogbookId());
+        if (lb == null || lb.getCallsign() == null || st.getBaseCallsign() == null
+                || !lb.getCallsign().equalsIgnoreCase(st.getBaseCallsign())) {
+            throw new BizException(400, "台站 " + st.getName() + " 不属于呼号 "
+                    + (lb == null ? "?" : lb.getCallsign()) + " 的日志簿");
+        }
+        String myGrid = upper(q.getMyGrid());
+        String stationGrid = upper(st.getGrid());
+        String check = gridCheck(myGrid, stationGrid);
+        boolean mismatch = "MISMATCH".equals(check);
+        if (mismatch && !Boolean.TRUE.equals(ack)) {
+            // 前端必须二次确认；API 直接调用时也强制要求确认，避免再出现整批错配。
+            throw new BizException(400, "网格不一致确认缺失：my_grid=" + myGrid
+                    + "，台站 " + st.getName() + " 的 grid=" + stationGrid
+                    + "；请确认后传 gridMismatchAck=true");
+        }
+        Long oldStationId = q.getStationId();
+        String oldCall = q.getStationCallsign();
+        String oldName = null;
+        if (oldStationId != null) {
+            Station old = stationMapper.selectById(oldStationId);
+            oldName = old == null ? null : old.getName();
+        }
+        q.setStationId(st.getId());
+        q.setStationCallsign(st.getCallsign());
+        q.setOperatorCallsign(st.getCallsign());
+        q.setMyGrid(stationGrid);
+        q.setMyLat(st.getLatitude());
+        q.setMyLon(st.getLongitude());
+        q.setLotwRcvd("Y");
+        q.setConfirmSource("LOTW");
+        if (q.getConfirmedAt() == null) {
+            q.setConfirmedAt(qslDate == null ? Times.now() : qslDate.atStartOfDay());
+        }
+        if ((q.getGrid() == null || q.getGrid().isBlank()) && reportGrid != null) {
+            q.setGrid(reportGrid);
+        }
+        qsoMapper.updateById(q);
+
+        String detail = "来源=" + source
+                + "；qsoId=" + q.getId()
+                + "；报告台站呼号=" + (reportStationCall == null ? "-" : reportStationCall)
+                + "；对方呼号=" + (reportCall == null ? q.getCallsign() : reportCall)
+                + "；原台站=" + oldStationId + "/" + oldCall + (oldName == null ? "" : "（" + oldName + "）")
+                + "；新台站=" + st.getId() + "/" + st.getCallsign() + "（" + st.getName() + "）"
+                + "；myGrid=" + (myGrid == null ? "-" : myGrid)
+                + "；stationGrid=" + (stationGrid == null ? "-" : stationGrid)
+                + "；gridCheck=" + check
+                + "；网格不一致=" + mismatch
+                + "；已确认=" + Boolean.TRUE.equals(ack)
+                + "；依据=" + (basis == null || basis.isBlank() ? "MANUAL" : basis.toUpperCase(Locale.ROOT))
+                + "；QSO时间=" + q.getQsoTimeUtc();
+        auditService.log("LOTW_STATION_FIX", "qso", q.getId(), detail);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("qsoId", q.getId());
+        row.put("oldStationId", oldStationId);
+        row.put("oldStationCall", oldCall);
+        row.put("oldStationName", oldName);
+        row.put("newStationId", st.getId());
+        row.put("newStationCall", st.getCallsign());
+        row.put("newStationName", st.getName());
+        row.put("myGrid", myGrid);
+        row.put("stationGrid", stationGrid);
+        row.put("gridCheck", check);
+        row.put("gridMismatch", mismatch);
+        row.put("basis", basis == null || basis.isBlank() ? "MANUAL" : basis.toUpperCase(Locale.ROOT));
+        return new GridFix(mismatch, row);
+    }
+
+    private void requireAdmin(AuthUser user) {
+        if (user == null || !user.isAdmin()) {
+            throw BizException.forbidden("仅系统管理员可执行台站一致性检查");
+        }
+    }
+
+    private List<Map<String, Object>> candidates(Logbook lb, String myGrid) {
+        if (lb == null || lb.getCallsign() == null) return List.of();
+        List<Station> list = stationMapper.selectList(Wrappers.<Station>lambdaQuery()
+                .eq(Station::getBaseCallsign, lb.getCallsign())
+                .and(w -> w.isNull(Station::getArchived).or().eq(Station::getArchived, false))
+                .orderByAsc(Station::getId));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Station st : list) {
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("id", st.getId());
+            c.put("name", st.getName());
+            c.put("callsign", st.getCallsign());
+            c.put("grid", upper(st.getGrid()));
+            c.put("gridMatch", gridCompatible(myGrid, st.getGrid()));
+            out.add(c);
+        }
+        return out;
+    }
+
+    private static String gridCheck(String myGrid, String stationGrid) {
+        if (myGrid == null || myGrid.isBlank()) return "NO_MY_GRID";
+        if (stationGrid == null || stationGrid.isBlank()) return "NO_STATION_GRID";
+        return gridCompatible(myGrid, stationGrid) ? "MATCH" : "MISMATCH";
+    }
+
+    private static boolean gridCompatible(String a, String b) {
+        String x = upper(a);
+        String y = upper(b);
+        if (x == null || y == null) return false;
+        return x.startsWith(y) || y.startsWith(x);
+    }
+
+    private static String upper(String v) {
+        return v == null || v.isBlank() ? null : v.trim().toUpperCase(Locale.ROOT);
     }
 
     private void saveRun(AuthUser user, String type, int count, String message) {

@@ -250,42 +250,134 @@
           </div>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane v-if="auth.isAdmin" label="台站一致性检查" name="consistency">
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 10px">
+            <el-button :icon="Refresh" :loading="consistencyLoading" @click="loadConsistency">刷新检查</el-button>
+            <el-button :icon="Download" @click="exportConsistency">导出 CSV</el-button>
+            <span class="muted">列出 my_grid 与当前台站 grid 前缀不一致的 QSO；不会自动修改，逐条确认后修复。</span>
+          </div>
+          <el-table :data="consistencyRows" v-loading="consistencyLoading" size="small" style="width: 100%" max-height="520">
+            <el-table-column label="时间" width="145">
+              <template #default="{ row }">{{ utcToLocal(row.qsoTimeUtc) || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="QSO / 对方" min-width="130">
+              <template #default="{ row }">
+                <div class="mono strong">#{{ row.qsoId }} · {{ row.callsign || '—' }}</div>
+                <div class="muted small">{{ row.band || '—' }} / {{ row.mode || '—' }} · {{ row.logbookName || '—' }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="my_grid" width="90">
+              <template #default="{ row }"><span class="mono">{{ row.myGrid || '—' }}</span></template>
+            </el-table-column>
+            <el-table-column label="当前台站" min-width="170">
+              <template #default="{ row }">
+                <div>{{ row.stationName || '—' }} <span class="mono muted">#{{ row.stationId }}</span></div>
+                <div class="mono muted small">{{ row.stationCallsign || '—' }} · grid={{ row.stationGrid || '空' }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="目标台站（逐条）" min-width="260">
+              <template #default="{ row }">
+                <el-select v-model="row.targetStationId" filterable clearable placeholder="请选择台站" style="width: 100%">
+                  <el-option v-for="st in (row.candidates || [])" :key="st.id"
+                             :label="`${st.id === row.recommendedStationId ? '推荐 · ' : ''}${st.name} · ${st.callsign} · ${st.grid || '无网格'}`"
+                             :value="st.id" />
+                </el-select>
+                <div v-if="row.recommendedStationIds?.length > 1" class="muted small">
+                  有 {{ row.recommendedStationIds.length }} 个台站网格匹配，请人工选择
+                </div>
+                <div v-else-if="consistencyStation(row) && !consistencyStation(row).gridMatch" class="row-warn">
+                  所选台站网格仍不一致
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="86" fixed="right">
+              <template #default="{ row }">
+                <el-button type="primary" size="small" :loading="consistencyFixing"
+                           :disabled="!row.targetStationId" @click="fixConsistencyRow(row)">修复</el-button>
+              </template>
+            </el-table-column>
+            <template #empty><span class="muted">当前没有 my_grid 与台站网格不一致的 QSO</span></template>
+          </el-table>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="mismatchVisible" title="LoTW 报告与本地台站不符" width="820px">
+    <el-dialog v-model="mismatchVisible" title="LoTW 报告与本地台站不符" width="1120px" top="5vh">
       <el-alert type="info" :closable="false" show-icon style="margin-bottom: 10px"
-                title="这些确认记录里的本台呼号与本地 QSO 的台站呼号不一致（例如报告是 /5、本地无后缀）。选择目标台站后会把 QSO 换到该台站并回写确认。" />
+                title="LoTW 报告的本台呼号与本地 QSO 台站不一致。请逐条选择目标台站；系统会按 my_grid 推荐，但不会替你把多条套成同一个台站。" />
       <p class="muted" style="margin: -4px 0 10px">
         需要新的 /5 台站？可先到
         <el-link type="primary" href="/resources" target="_blank">台站与资源</el-link>
         新建或修改台站呼号，再回来处理。
       </p>
-      <el-table :data="mismatches" size="small" @selection-change="onMismatchSelect" style="width: 100%">
-        <el-table-column type="selection" width="46" />
-        <el-table-column label="时间" width="150">
+      <el-table :data="mismatches" size="small" @selection-change="onMismatchSelect" style="width: 100%" max-height="430">
+        <el-table-column type="selection" width="44" />
+        <el-table-column label="时间" width="140">
           <template #default="{ row }">{{ utcToLocal(row.qsoTimeUtc) || '—' }}</template>
         </el-table-column>
-        <el-table-column prop="reportCall" label="对方呼号" width="110" />
-        <el-table-column prop="currentStationCall" label="当前台站呼号" width="140" />
-        <el-table-column prop="reportStationCall" label="LoTW 报告呼号" width="150">
-          <template #default="{ row }"><span class="mono">{{ row.reportStationCall }}</span></template>
+        <el-table-column label="通联 / 报告" min-width="150">
+          <template #default="{ row }">
+            <div class="mono strong">{{ row.reportCall || '—' }}</div>
+            <div class="muted small">{{ row.band || '—' }} / {{ row.mode || '—' }}</div>
+          </template>
         </el-table-column>
-        <el-table-column prop="band" label="波段" width="80" />
-        <el-table-column prop="mode" label="模式" width="80" />
+        <el-table-column label="my_grid" width="96">
+          <template #default="{ row }">
+            <span class="mono">{{ row.myGrid || '—' }}</span>
+            <el-tag v-if="row.gridCheck === 'NO_MY_GRID'" size="small" type="info" effect="plain">无法校验</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="当前台站" min-width="145">
+          <template #default="{ row }">
+            <div>{{ row.currentStationName || '—' }}</div>
+            <div class="mono muted small">{{ row.currentStationCall || '—' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="LoTW 报告呼号" width="120">
+          <template #default="{ row }"><span class="mono">{{ row.reportStationCall || '—' }}</span></template>
+        </el-table-column>
+        <el-table-column label="目标台站（逐条）" min-width="250">
+          <template #default="{ row }">
+            <el-select v-model="row.targetStationId" filterable clearable
+                       placeholder="请选择台站" style="width: 100%" @change="onRowStationChange(row)">
+              <el-option v-for="st in (row.candidates || [])" :key="st.id"
+                         :label="`${st.id === row.recommendedStationId ? '推荐 · ' : ''}${st.name} · ${st.callsign} · ${st.grid || '无网格'}`"
+                         :value="st.id" />
+            </el-select>
+            <div v-if="row.gridCheck === 'NO_MY_GRID'" class="row-warn">该 QSO 没有 my_grid，无法校验网格</div>
+            <div v-else-if="rowStation(row) && !rowStation(row).gridMatch" class="row-warn">
+              网格不一致：my_grid={{ row.myGrid }}，台站 grid={{ rowStation(row).grid || '空' }}
+            </div>
+            <div v-else-if="row.recommendedStationIds?.length > 1" class="muted small">
+              有 {{ row.recommendedStationIds.length }} 个台站网格匹配，请人工选择
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="86" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" size="small" :loading="fixingMismatch"
+                       :disabled="!row.targetStationId" @click="fixMismatchRow(row)">保存</el-button>
+          </template>
+        </el-table-column>
       </el-table>
       <template #footer>
-        <div class="toolbar" style="justify-content: space-between; width: 100%">
-          <el-select v-model="targetStationId" filterable placeholder="选择目标台站" style="width: 300px">
-            <el-option v-for="st in mismatchStations" :key="st.id"
-                       :label="`${st.name} · ${st.callsign}`" :value="st.id" />
-          </el-select>
+        <div class="mismatch-footer">
+          <div class="bulk-box">
+            <span class="muted">批量：</span>
+            <el-select v-model="batchTargetStationId" filterable clearable placeholder="选一个台站" style="width: 240px">
+              <el-option v-for="st in bulkStationOptions" :key="st.id"
+                         :label="`${st.name} · ${st.callsign} · ${st.grid || '无网格'}`" :value="st.id" />
+            </el-select>
+            <el-button type="warning" plain :disabled="!selectedMismatches.length || !batchTargetStationId"
+                       @click="bulkFixSelected">把所选 {{ selectedMismatches.length }} 条全部设为该台站</el-button>
+          </div>
           <div>
             <el-button @click="mismatchVisible = false">稍后处理</el-button>
-            <el-button type="primary" :loading="fixingMismatch"
-                       :disabled="!selectedMismatches.length || !targetStationId"
-                       @click="fixSelectedMismatches">
-              处理选中（{{ selectedMismatches.length }}）
-            </el-button>
+            <el-button type="primary" plain
+                       :disabled="!selectedMismatches.length || selectedMismatches.some(r => !r.targetStationId)"
+                       @click="fixSelectedMismatches">保存所选（逐条）</el-button>
           </div>
         </div>
       </template>
@@ -299,11 +391,14 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Upload, Download, Delete, FolderOpened } from '@element-plus/icons-vue'
 import api from '@/api'
+import { downloadFile } from '@/api'
 import { useAppStore } from '@/store/app'
+import { useAuthStore } from '@/store/auth'
 import { utcToLocal } from '@/utils/format'
 
 const { t } = useI18n()
 const app = useAppStore()
+const auth = useAuthStore()
 
 const tab = ref('upload')
 /** 上传是账号级操作：只要对任一日志簿有写权限（OWNER/OPERATOR）就允许 */
@@ -334,7 +429,11 @@ const mismatches = ref([])
 const selectedMismatches = ref([])
 const mismatchStations = ref([])
 const targetStationId = ref(null)
+const batchTargetStationId = ref(null)
 const fixingMismatch = ref(false)
+const consistencyRows = ref([])
+const consistencyLoading = ref(false)
+const consistencyFixing = ref(false)
 
 /** 后端按呼号分组返回 groups；老版本后端没有该字段时按空数组处理 */
 const uploadGroups = computed(() => (Array.isArray(uploadResult.value?.groups) ? uploadResult.value.groups : []))
@@ -481,32 +580,171 @@ async function exportTq8() {
 }
 
 async function loadMismatches() {
-  mismatches.value = await api.get('/lotw/mismatches').catch(() => [])
+  mismatches.value = (await api.get('/lotw/mismatches').catch(() => [])) || []
+  for (const row of mismatches.value) {
+    // 只有在“唯一推荐”时预选；多候选或无法匹配时保持空，绝不取列表第一个/上次选择。
+    row.targetStationId = row.recommendedStationId ?? null
+  }
+  selectedMismatches.value = []
+  batchTargetStationId.value = null
   if (mismatches.value.length) {
-    mismatchStations.value = await api.get('/stations').catch(() => [])
+    mismatchStations.value = await api.get('/stations', { params: { includeArchived: true } }).catch(() => [])
     mismatchVisible.value = true
   }
+}
+
+const bulkStationOptions = computed(() => {
+  const map = new Map()
+  for (const row of mismatches.value) {
+    for (const st of row.candidates || []) map.set(st.id, st)
+  }
+  if (!map.size) for (const st of mismatchStations.value) map.set(st.id, st)
+  return [...map.values()]
+})
+
+function rowStation(row) {
+  if (!row?.targetStationId) return null
+  return (row.candidates || []).find((s) => s.id === row.targetStationId)
+    || mismatchStations.value.find((s) => s.id === row.targetStationId) || null
+}
+
+function rowsWithGridMismatch(rows) {
+  return rows.filter((row) => row.myGrid && rowStation(row) && !rowStation(row).gridMatch)
 }
 
 function onMismatchSelect(rows) {
   selectedMismatches.value = rows
 }
 
-async function fixSelectedMismatches() {
-  if (!selectedMismatches.value.length || !targetStationId.value) return
+function onRowStationChange(row) {
+  if (row.myGrid && rowStation(row) && !rowStation(row).gridMatch) {
+    ElMessage.warning(`网格不一致：my_grid=${row.myGrid}，台站 ${rowStation(row).name} grid=${rowStation(row).grid || '空'}，保存前需二次确认`)
+  }
+}
+
+async function confirmGridMismatch(rows) {
+  const bad = rowsWithGridMismatch(rows)
+  if (!bad.length) return true
+  const detail = bad.slice(0, 5).map((r) => `QSO#${r.qsoId} my_grid=${r.myGrid} → ${rowStation(r).name}(${rowStation(r).grid || '空'})`).join('；')
+  try {
+    await ElMessageBox.confirm(
+      `有 ${bad.length} 条所选台站与 my_grid 网格不一致：${detail}${bad.length > 5 ? ' 等' : ''}。确认仍要按所选台站修正？`,
+      '网格不一致警告', { type: 'warning', confirmButtonText: '已核对，继续' })
+    return true
+  } catch { return false }
+}
+
+async function submitMismatchItems(rows) {
+  const items = rows.map((row) => ({
+    id: row.id,
+    stationId: row.targetStationId,
+    basis: row.recommendedStationId === row.targetStationId ? 'RECOMMENDED' : 'MANUAL',
+    gridMismatchAck: true
+  }))
+  const r = await api.post('/lotw/mismatches/fix', { items })
+  return r
+}
+
+async function fixMismatchRow(row) {
+  if (!row.targetStationId) { ElMessage.warning('请先选择目标台站'); return }
+  if (!(await confirmGridMismatch([row]))) return
   fixingMismatch.value = true
   try {
-    const r = await api.post('/lotw/mismatches/fix', {
-      ids: selectedMismatches.value.map((x) => x.id),
-      stationId: targetStationId.value
-    })
-    ElMessage.success(`已处理 ${r.fixed || 0} 条`)
+    const r = await submitMismatchItems([row])
+    ElMessage.success(`已处理 ${r.fixed || 0} 条${r.gridMismatch ? '（含网格不一致标记，已写入审计）' : ''}`)
     await loadMismatches()
     await loadStatus()
-    if (!mismatches.value.length) mismatchVisible.value = false
   } finally {
     fixingMismatch.value = false
   }
+}
+
+async function fixSelectedMismatches() {
+  if (!selectedMismatches.value.length) return
+  if (selectedMismatches.value.some((r) => !r.targetStationId)) {
+    ElMessage.warning('所选记录中有未选择目标台站的，请逐条选择')
+    return
+  }
+  if (!(await confirmGridMismatch(selectedMismatches.value))) return
+  fixingMismatch.value = true
+  try {
+    const r = await submitMismatchItems(selectedMismatches.value)
+    ElMessage.success(`已处理 ${r.fixed || 0} 条${r.gridMismatch ? '（含网格不一致，已写入审计）' : ''}`)
+    await loadMismatches()
+    await loadStatus()
+  } finally {
+    fixingMismatch.value = false
+  }
+}
+
+async function bulkFixSelected() {
+  if (!selectedMismatches.value.length || !batchTargetStationId.value) return
+  const st = bulkStationOptions.value.find((s) => s.id === batchTargetStationId.value)
+  const n = selectedMismatches.value.length
+  try {
+    await ElMessageBox.confirm(
+      `把所选 ${n} 条记录全部设为同一台站：${st?.name || batchTargetStationId.value} · ${st?.callsign || ''}（grid=${st?.grid || '空'}）。这会批量改变 ${n} 条 QSO 的台站，确认继续？`,
+      '批量设为同一台站', { type: 'warning', confirmButtonText: `确认把 ${n} 条全部设为该台站` })
+  } catch { return }
+  for (const row of selectedMismatches.value) row.targetStationId = batchTargetStationId.value
+  if (!(await confirmGridMismatch(selectedMismatches.value))) return
+  fixingMismatch.value = true
+  try {
+    const items = selectedMismatches.value.map((row) => ({
+      id: row.id, stationId: batchTargetStationId.value, basis: 'MANUAL', gridMismatchAck: true
+    }))
+    const r = await api.post('/lotw/mismatches/fix', { items })
+    ElMessage.success(`已处理 ${r.fixed || 0} 条${r.gridMismatch ? '（含网格不一致，已写入审计）' : ''}`)
+    await loadMismatches()
+    await loadStatus()
+  } finally {
+    fixingMismatch.value = false
+  }
+}
+
+async function loadConsistency() {
+  if (!auth.isAdmin) return
+  consistencyLoading.value = true
+  try {
+    consistencyRows.value = (await api.get('/lotw/station-grid-consistency').catch(() => [])) || []
+    for (const row of consistencyRows.value) row.targetStationId = row.recommendedStationId ?? null
+  } finally {
+    consistencyLoading.value = false
+  }
+}
+
+function consistencyStation(row) {
+  if (!row?.targetStationId) return null
+  return (row.candidates || []).find((s) => s.id === row.targetStationId) || null
+}
+
+async function fixConsistencyRow(row) {
+  if (!row.targetStationId) { ElMessage.warning('请先选择目标台站'); return }
+  const st = consistencyStation(row)
+  if (row.myGrid && st && !st.gridMatch) {
+    try {
+      await ElMessageBox.confirm(
+        `QSO#${row.qsoId} 的 my_grid=${row.myGrid}，目标台站 ${st.name} 的 grid=${st.grid || '空'}，网格仍不一致。确认继续？`,
+        '网格不一致警告', { type: 'warning', confirmButtonText: '已核对，继续' })
+    } catch { return }
+  }
+  consistencyFixing.value = true
+  try {
+    const r = await api.post('/lotw/station-grid-consistency/fix', {
+      items: [{ qsoId: row.qsoId, stationId: row.targetStationId,
+        basis: row.recommendedStationId === row.targetStationId ? 'RECOMMENDED' : 'MANUAL',
+        gridMismatchAck: true }]
+    })
+    ElMessage.success(`已修正 ${r.fixed || 0} 条`)
+    await loadConsistency()
+  } finally {
+    consistencyFixing.value = false
+  }
+}
+
+async function exportConsistency() {
+  await downloadFile('/lotw/station-grid-consistency/export',
+    `gbqlog-station-consistency-${new Date().toISOString().slice(0, 10)}.csv`)
 }
 
 async function doDownload() {  downloading.value = true
@@ -547,6 +785,23 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.small { font-size: 12px; }
+.strong { font-weight: 650; }
+.row-warn { color: #b45309; font-size: 12px; margin-top: 4px; line-height: 1.4; }
+.mismatch-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.bulk-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

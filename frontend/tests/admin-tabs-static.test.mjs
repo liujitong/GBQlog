@@ -117,3 +117,15 @@ test('1.74 审计 IP 悬停、System/local 与导出范围', () => {
   assert.match(admin, /auditExportLimit/, '缺少最近条数导出')
   assert.match(admin, /ip-cell/, '缺少 IP 省略样式')
 })
+
+
+test('1.75 LoTW 逐条台站、一致性检查与折叠台站/设备编辑', () => {
+  const lotw = fs.readFileSync(path.join(root, 'src/views/LotwView.vue'), 'utf8')
+  assert.match(lotw, /row\.targetStationId/, '缺少逐条台站选择')
+  assert.match(lotw, /把所选 \{\{ selectedMismatches\.length \}\} 条全部设为该台站/, '缺少批量二次确认入口')
+  assert.match(lotw, /station-grid-consistency/, '缺少台站一致性检查')
+  assert.match(lotw, /网格不一致/, '缺少网格不一致提示')
+  assert.match(qsoList, /archivedStation/, '缺少折叠台站显示')
+  assert.match(qsoList, /archivedDevice/, '缺少折叠设备显示')
+  assert.match(qsoList, /该\$\{kind\}已被折叠/, '缺少折叠提示文案')
+})

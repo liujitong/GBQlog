@@ -220,7 +220,7 @@ public class QsoService {
         accessService.requireWrite(req.logbookId(), user);
         Logbook logbook = requireLogbook(req.logbookId());
         Station station = stationFor(logbook, req.stationId());
-        validateDevice(req.deviceId(), user);
+        validateDevice(req.deviceId(), user, null);
         Qso qso = new Qso();
         applyRequest(qso, req);
         qso.setLogbookId(logbook.getId());
@@ -245,7 +245,8 @@ public class QsoService {
     public QsoDtos.QsoView update(Long id, QsoDtos.QsoRequest req, AuthUser user) {
         Qso qso = getEntity(id, user);
         accessService.requireWrite(qso.getLogbookId(), user);
-        validateDevice(req.deviceId(), user);
+        // 编辑历史 QSO 时允许保留原设备；即使该设备已被折叠，也只是不可重新选择，不能导致保存失败。
+        validateDevice(req.deviceId(), user, qso.getDeviceId());
         applyRequest(qso, req);
         // 换台站时，网格/坐标/操作呼号要跟着换；不传 stationId 则保持原台站
         if (req.stationId() != null && !req.stationId().equals(qso.getStationId())) {
@@ -279,13 +280,14 @@ public class QsoService {
     }
 
     /** 设备必须是当前账号可用的、未折叠设备；管理员可操作任意设备。 */
-    private void validateDevice(Long deviceId, AuthUser user) {
+    private void validateDevice(Long deviceId, AuthUser user, Long currentDeviceId) {
         if (deviceId == null) return;
         xyz.mlxkj.gbqlog.domain.entity.Device device = deviceMapper.selectById(deviceId);
         if (device == null) {
             throw new BizException(400, "设备不存在");
         }
-        if (Boolean.TRUE.equals(device.getArchived())) {
+        if (Boolean.TRUE.equals(device.getArchived())
+                && (currentDeviceId == null || !currentDeviceId.equals(deviceId))) {
             throw new BizException(400, "设备已折叠，请先取消折叠");
         }
         if (!user.isAdmin() && !user.id().equals(device.getOwnerUserId())) {

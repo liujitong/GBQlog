@@ -183,10 +183,12 @@
             </el-select>
           </el-form-item>
           <el-form-item label="台站（本台）" prop="stationId">
-            <el-select v-model="form.stationId" filterable clearable style="width: 100%"
+            <el-input v-if="archivedStation" :model-value="stationLabel(archivedStation)" readonly
+                      class="archived-field" @click="warnArchived('台站')" />
+            <el-select v-else v-model="form.stationId" filterable clearable style="width: 100%"
                        placeholder="本次使用的台站">
               <el-option v-for="s in formStations" :key="s.id"
-                         :label="`${s.name}${s.callsign ? ' · ' + s.callsign : ''}`" :value="s.id" />
+                         :label="`${stationLabel(s)}${s.archived ? '（已折叠）' : ''}`" :value="s.id" />
             </el-select>
           </el-form-item>
           <el-form-item label="频率 (MHz)" prop="freqMhz" required>
@@ -219,8 +221,11 @@
             <el-input v-model="form.rstRecv" placeholder="59" />
           </el-form-item>
           <el-form-item label="设备" prop="deviceId" required>
-            <el-select v-model="form.deviceId" clearable style="width: 100%" placeholder="请选择">
-              <el-option v-for="d in devices" :key="d.id" :label="`${d.dno} ${d.name}`" :value="d.id" />
+            <el-input v-if="archivedDevice" :model-value="deviceLabel(archivedDevice)" readonly
+                      class="archived-field" @click="warnArchived('设备')" />
+            <el-select v-else v-model="form.deviceId" clearable style="width: 100%" placeholder="请选择">
+              <el-option v-for="d in formDevices" :key="d.id"
+                         :label="`${deviceLabel(d)}${d.archived ? '（已折叠）' : ''}`" :value="d.id" />
             </el-select>
             <div v-if="!devices.length" class="muted tip">
               还没有可用设备，请先到「资源管理 → 设备」添加，新增通联时才能选到。
@@ -520,9 +525,25 @@ const myCoordText = computed(() => {
 })
 const saving = ref(false)
 const formRef = ref(null)
-const formStations = computed(() => stations.value.filter((s) => !logbook.value
+const formStations = computed(() => stations.value.filter((s) => (!logbook.value
   || !s.baseCallsign || s.baseCallsign === logbook.value.callsign
-  || s.callsign === logbook.value.callsign))
+  || s.callsign === logbook.value.callsign)
+  && (!s.archived || (form.id && s.id === form.stationId))))
+const formDevices = computed(() => devices.value.filter((d) =>
+  !d.archived || (form.id && d.id === form.deviceId)))
+const archivedStation = computed(() => stations.value.find((s) =>
+  s.id === form.stationId && s.archived) || null)
+const archivedDevice = computed(() => devices.value.find((d) =>
+  d.id === form.deviceId && d.archived) || null)
+function stationLabel(s) {
+  return s ? `${s.name}${s.callsign ? ' · ' + s.callsign : ''}` : '—'
+}
+function deviceLabel(d) {
+  return d ? `${d.dno || ''} ${d.name || ''}`.trim() : '—'
+}
+function warnArchived(kind) {
+  ElMessage.warning(`该${kind}已被折叠，请前往台站与资源页面解除折叠再试`)
+}
 const form = reactive(blankForm())
 const satellites = ref([])
 const importVisible = ref(false)
@@ -635,7 +656,7 @@ const rules = {
 
 async function loadStations() {
   try {
-    stations.value = await api.get('/stations')
+    stations.value = await api.get('/stations', { params: { includeArchived: true } })
   } catch {
     /* 台站列表拿不到时后端会按呼号取第一个台站，不阻断记录 */
   }
@@ -682,7 +703,7 @@ async function load() {
 
 async function loadDevices() {
   try {
-    devices.value = await api.get('/devices')
+    devices.value = await api.get('/devices', { params: { includeArchived: true } })
   } catch (e) {
     devices.value = []
   }
@@ -1048,6 +1069,13 @@ async function exportCsv() {
   border: 1px dashed var(--line);
   border-radius: 10px;
   background: var(--panel-soft);
+}
+.archived-field :deep(.el-input__wrapper) {
+  background: var(--panel-soft);
+  cursor: pointer;
+}
+.archived-field :deep(.el-input__inner) {
+  cursor: pointer;
 }
 .readonly-grid > div {
   display: flex;
