@@ -139,3 +139,13 @@ test('1.76 通联距离统计与字段选择', () => {
   assert.match(statsView, /最远通联/, '缺少最远距离')
   assert.match(qsoList, /row\.distanceKm/, 'QSO 列表缺少距离')
 })
+
+
+test('1.76.2 网格统计替代VUCC', () => {
+  const statsView = fs.readFileSync(path.join(root, 'src/views/StatsView.vue'), 'utf8')
+  const homeView = fs.readFileSync(path.join(root, 'src/views/HomeView.vue'), 'utf8')
+  assert.match(statsView, /网格统计/, '统计页应显示网格统计')
+  assert.doesNotMatch(statsView, /VUCC/, '统计页不应再出现 VUCC')
+  assert.match(homeView, /grids4: \{ label: '网格统计'/, '首页指标应使用网格统计')
+  assert.doesNotMatch(homeView, /VUCC 网格/, '首页不应再出现 VUCC 网格')
+})

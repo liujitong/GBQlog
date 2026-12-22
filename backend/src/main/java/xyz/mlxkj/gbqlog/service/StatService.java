@@ -1184,6 +1184,8 @@ public class StatService {
             m.put("qsoTotal", 0L);
             m.put("dxcc", 0L);
             m.put("vucc", 0L);
+            m.put("grids4", 0L);
+            m.put("grids6", 0L);
             return m;
         }
         m.put("qsoTotal", qsoMapper.selectCount(Wrappers.<Qso>lambdaQuery()
@@ -1200,6 +1202,17 @@ public class StatService {
                 .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 4")
                 .in("band", List.of("6m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "1.25m", "33cm")));
         m.put("vucc", vucc.isEmpty() ? 0L : number(vucc.get(0).get("v")).longValue());
+        // 公开首页「网格统计」：全部波段的 4 位/6 位网格去重，不再使用 VUCC 口径。
+        List<Map<String, Object>> grids4 = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                .select("COUNT(DISTINCT LEFT(grid,4)) AS v")
+                .eq("deleted", false).in("logbook_id", ids)
+                .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 4"));
+        m.put("grids4", grids4.isEmpty() ? 0L : number(grids4.get(0).get("v")).longValue());
+        List<Map<String, Object>> grids6 = qsoMapper.selectMaps(new QueryWrapper<Qso>()
+                .select("COUNT(DISTINCT LEFT(grid,6)) AS v")
+                .eq("deleted", false).in("logbook_id", ids)
+                .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 6"));
+        m.put("grids6", grids6.isEmpty() ? 0L : number(grids6.get(0).get("v")).longValue());
         return m;
     }
 }

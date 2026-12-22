@@ -166,7 +166,7 @@ const version = ref('')
 const spots = ref([])
 let spotTimer = null
 onBeforeUnmount(() => { if (spotTimer) clearInterval(spotTimer) })
-const site = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', heroBgColor: '', heroBgImage: '', heroTextColor: '', bookBgColor: '', bookBgImage: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,vucc', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
+const site = ref({ name: 'GBQlog', brandSubtitle: 'Amateur Radio Logbook', title: '业余无线电通联日志', subtitle: '', icon: '', background: '', heroBgColor: '', heroBgImage: '', heroTextColor: '', bookBgColor: '', bookBgImage: '', markdown: '', qrzUrl: '', spotCallsigns: '', openTime: '', filingNo: '', homeStats: 'uptime,qso,dxcc,grids4', showPublicLogs: true, showStats: true, showQrz: true, showSpots: true, showMarkdown: true })
 const loading = ref(true)
 
 const homeStyle = computed(() => {
@@ -235,12 +235,13 @@ const spotList = computed(() => String(site.value.spotCallsigns || '')
   .split(/[,，\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))
 
 const homeMetrics = computed(() => {
-  const keys = String(site.value.homeStats || 'uptime,qso,dxcc,vucc').split(',').map(s => s.trim()).filter(Boolean)
+  const keys = String(site.value.homeStats || 'uptime,qso,dxcc,grids4').split(',')
+    .map(s => s.trim()).filter(Boolean).map(k => k === 'vucc' ? 'grids4' : k)
   const defs = {
     uptime: { label: '稳定运行', value: uptimeText() },
     qso: { label: '通联记录', value: stats.value.qsoTotal ?? '—' },
     dxcc: { label: 'DXCC 实体', value: stats.value.dxcc ?? '—' },
-    vucc: { label: 'VUCC 网格', value: stats.value.vucc ?? '—' },
+    grids4: { label: '网格统计', value: stats.value.grids4 ?? '—' },
     logbooks: { label: '公开日志簿', value: stats.value.logbooks ?? books.value.length },
     users: { label: '注册用户', value: stats.value.users ?? '—' }
   }

@@ -113,7 +113,7 @@
                     <el-checkbox value="uptime">稳定运行时间</el-checkbox>
                     <el-checkbox value="qso">通联记录</el-checkbox>
                     <el-checkbox value="dxcc">DXCC 实体</el-checkbox>
-                    <el-checkbox value="vucc">VUCC 网格</el-checkbox>
+                    <el-checkbox value="grids4">网格统计</el-checkbox>
                     <el-checkbox value="logbooks">公开日志簿</el-checkbox>
                     <el-checkbox value="users">注册用户</el-checkbox>
                   </el-checkbox-group>
@@ -587,8 +587,8 @@ const { t } = useI18n()
 const siteTimezones = ['Asia/Shanghai','Asia/Taipei','Asia/Hong_Kong','Asia/Tokyo','Asia/Seoul','UTC','Europe/London','Europe/Berlin','America/New_York','America/Los_Angeles']
 const siteSubTab = ref('base')
 const mapTokenVisible = ref(false)
-const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', brandSubtitle:'Amateur Radio Logbook', timezone:'Asia/Shanghai', mapProvider:'gaode', mapTiandituKey:'', background:'', heroBgColor:'', heroBgImage:'', heroTextColor:'', bookBgColor:'', bookBgImage:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,vucc', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
-const homeStatKeys = ref(['uptime','qso','dxcc','vucc'])
+const siteForm = ref({ name:'GBQlog', title:'业余无线电通联日志', subtitle:'', icon:'', brandSubtitle:'Amateur Radio Logbook', timezone:'Asia/Shanghai', mapProvider:'gaode', mapTiandituKey:'', background:'', heroBgColor:'', heroBgImage:'', heroTextColor:'', bookBgColor:'', bookBgImage:'', markdown:'', qrzUrl:'', spotCallsigns:'', openTime:'', filingNo:'', homeStats:'uptime,qso,dxcc,grids4', showPublicLogs:true, showStats:true, showQrz:true, showSpots:true, showMarkdown:true })
+const homeStatKeys = ref(['uptime','qso','dxcc','grids4'])
 const siteSaving = ref(false)
 const siteUploading = ref('')
 const spotPota = ref(true)
@@ -626,7 +626,8 @@ async function uploadSiteAsset(field, file) {
 async function loadSite() {
   siteForm.value = { ...siteForm.value, ...(await api.get('/admin/site-settings').catch(() => ({}))) }
   autoUpdateEnabled.value = String(siteForm.value.autoUpdate ?? 'true') !== 'false'
-  homeStatKeys.value = String(siteForm.value.homeStats || 'uptime,qso,dxcc,vucc').split(',').filter(Boolean)
+  homeStatKeys.value = String(siteForm.value.homeStats || 'uptime,qso,dxcc,grids4').split(',')
+    .map(s => s.trim()).filter(Boolean).map(k => k === 'vucc' ? 'grids4' : k)
   const src = String(siteForm.value.spotSources || 'pota,pskreporter').toLowerCase()
   spotPota.value = src.includes('pota')
   spotPsk.value = src.includes('pskreporter')

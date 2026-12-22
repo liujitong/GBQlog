@@ -39,7 +39,7 @@ public class SiteSettingsService {
         m.put("spotSources", get("spotSources", "pota,pskreporter"));
         m.put("openTime", get("openTime", ""));
         m.put("filingNo", get("filingNo", ""));
-        m.put("homeStats", get("homeStats", "uptime,qso,dxcc,vucc"));
+        m.put("homeStats", get("homeStats", "uptime,qso,dxcc,grids4").replace("vucc", "grids4"));
         m.put("autoUpdate", get("autoUpdate", "true"));
         m.put("showPublicLogs", bool("showPublicLogs", true));
         m.put("showStats", bool("showStats", true));
