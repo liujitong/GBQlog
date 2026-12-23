@@ -66,7 +66,7 @@
                 </el-upload>
                 <el-select v-model="tpl.imageCode" clearable filterable placeholder="或从 QSL 卡面选择"
                            style="width: 100%; margin-top: 6px" @change="applyImageCode">
-                  <el-option v-for="i in qslImages" :key="i.id" :label="i.code" :value="i.code" />
+                  <el-option v-for="i in qslImages" :key="i.id" :label="i.name || i.code" :value="i.code" />
                 </el-select>
               </el-form-item>
               <div class="grid-2">

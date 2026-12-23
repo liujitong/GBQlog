@@ -53,6 +53,9 @@ public class QslCard {
     private String faceState;
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String faceIssue;
+    /** 卡面库中的自定义名称（列表展示用）。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String imageName;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT_UPDATE)

@@ -69,8 +69,18 @@ class QslFaceIntegrationTest {
         Files.createDirectories(dir);
         byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
         Files.write(dir.resolve(IMG_NAME), png);
-        assertEquals(200, call(HttpMethod.POST, "/api/qsl-images", Map.of(
-                "code", "FACE001", "name", "测试实体卡面", "imageUrl", IMG_URL), token).path("code").asInt());
+        JsonNode createdImg = call(HttpMethod.POST, "/api/qsl-images", Map.of(
+                "name", "测试实体卡面", "imageUrl", IMG_URL), token);
+        assertEquals(200, createdImg.path("code").asInt(), createdImg.toString());
+        String faceCode = createdImg.path("data").path("code").asText();
+        assertTrue(faceCode.startsWith("IMG"), "编号应由系统自动生成: " + faceCode);
+        assertEquals("测试实体卡面", createdImg.path("data").path("name").asText());
+        // 编辑只改自定义名称，系统编号不可修改
+        JsonNode renamed = call(HttpMethod.PUT, "/api/qsl-images/" + createdImg.path("data").path("id").asLong(),
+                Map.of("code", "HACKED", "name", "改名为秋季通联卡", "imageUrl", IMG_URL), token);
+        assertEquals(200, renamed.path("code").asInt(), renamed.toString());
+        assertEquals(faceCode, renamed.path("data").path("code").asText(), "系统编号不可编辑");
+        assertEquals("改名为秋季通联卡", renamed.path("data").path("name").asText());
 
         // 1) 实体卡不选卡面 → 400
         Map<String, Object> noFace = new HashMap<>();
@@ -85,10 +95,10 @@ class QslFaceIntegrationTest {
         assertTrue(reject.path("message").asText().contains("实体卡"), reject.toString());
 
         // 2) 实体卡选择图片库卡面 → 成功
-        noFace.put("imageCode", "FACE001");
+        noFace.put("imageCode", faceCode);
         JsonNode physical = call(HttpMethod.POST, "/api/qsl", noFace, token);
         assertEquals(200, physical.path("code").asInt(), physical.toString());
-        assertEquals("FACE001", physical.path("data").path("imageCode").asText());
+        assertEquals(faceCode, physical.path("data").path("imageCode").asText());
         assertEquals(IMG_URL, physical.path("data").path("imageUrl").asText());
         assertEquals("OK", physical.path("data").path("faceState").asText());
 
@@ -182,10 +192,10 @@ class QslFaceIntegrationTest {
         // 7) 巡检逐条修复：失效卡换成有效实体卡面
         long badId = bad.path("id").asLong();
         JsonNode fixed = call(HttpMethod.POST, "/api/qsl/" + badId + "/face",
-                Map.of("cardType", "PHYSICAL", "imageCode", "FACE001"), token);
+                Map.of("cardType", "PHYSICAL", "imageCode", faceCode), token);
         assertEquals(200, fixed.path("code").asInt(), fixed.toString());
         assertEquals("OK", fixed.path("data").path("faceState").asText());
-        assertEquals("FACE001", fixed.path("data").path("imageCode").asText());
+        assertEquals(faceCode, fixed.path("data").path("imageCode").asText());
 
         // 8) 遗留外链本地迁移：有原图 → 改写为本站 URL；无原图保持并标记失效
         Path legacyDir = Path.of("target", "test-uploads-qslface", "pic");
