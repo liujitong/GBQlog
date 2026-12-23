@@ -15,12 +15,16 @@ import xyz.mlxkj.gbqlog.domain.entity.CardExchange;
 import xyz.mlxkj.gbqlog.domain.entity.Qso;
 import xyz.mlxkj.gbqlog.domain.entity.QslCard;
 import xyz.mlxkj.gbqlog.domain.entity.QslImage;
+import xyz.mlxkj.gbqlog.domain.entity.EqslTemplate;
+import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.domain.entity.QslCardQso;
 import xyz.mlxkj.gbqlog.dto.DomainDtos;
 import xyz.mlxkj.gbqlog.mapper.CardExchangeMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardQsoMapper;
+import xyz.mlxkj.gbqlog.mapper.EqslTemplateMapper;
+import xyz.mlxkj.gbqlog.mapper.StationMapper;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 
 import java.security.SecureRandom;
@@ -44,6 +48,8 @@ public class QslService {
     private final QsoMapper qsoMapper;
     private final CardExchangeMapper exchangeMapper;
     private final QslImageService imageService;
+    private final EqslTemplateMapper templateMapper;
+    private final StationMapper stationMapper;
     private final AccessService accessService;
     private final AuditService auditService;
 
@@ -80,6 +86,7 @@ public class QslService {
         Page<QslCard> result = cardMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)), w);
         enrichImages(result.getRecords());
         enrichQsoLinks(result.getRecords());
+        enrichFaces(result.getRecords());
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
@@ -113,7 +120,7 @@ public class QslService {
                     : req.receivedDate().atStartOfDay());
         }
         applyMail(card, req.mailWay(), req.mailNo(), req.trackingNo());
-        applyImage(card, req.imageCode(), req.imageUrl());
+        applyFace(card, req.cardType(), req.imageCode(), req.imageUrl(), req.eqslTemplateId(), user, true);
         card.setNote(req.note());
         card.setQslVia(normalizeViaOrNull(req.qslVia()));
         card.setOperatorUserId(user.id());
@@ -152,6 +159,7 @@ public class QslService {
         syncQso(card);
         syncExchange(card.getLogbookId(), card.getContactCallsign(), user);
         auditService.log("QSL_CREATE", "qsl_card", card.getId(), card.getQslNo());
+        enrichFaces(List.of(card));
         return card;
     }
 
@@ -239,10 +247,10 @@ public class QslService {
                     req.mailNo() != null ? req.mailNo() : card.getMailNo(),
                     req.trackingNo() != null ? req.trackingNo() : card.getTrackingNo());
         }
-        if (req.imageCode() != null) {
-            applyImage(card, req.imageCode(), req.imageUrl());
-        } else if (req.imageUrl() != null) {
-            card.setImageUrl(req.imageUrl());
+        boolean faceProvided = req.cardType() != null || req.imageCode() != null
+                || req.imageUrl() != null || req.eqslTemplateId() != null;
+        if (faceProvided) {
+            applyFace(card, req.cardType(), req.imageCode(), req.imageUrl(), req.eqslTemplateId(), user, false);
         }
         if (req.qslVia() != null && !req.qslVia().isBlank()) {
             card.setQslVia(normalizeVia(req.qslVia()));
@@ -258,6 +266,7 @@ public class QslService {
         syncQso(card);
         syncExchange(card.getLogbookId(), card.getContactCallsign(), user);
         auditService.log("QSL_ACTION", "qsl_card", id, direction + " " + card.getStatus());
+        enrichFaces(List.of(card));
         return card;
     }
 
@@ -341,7 +350,7 @@ public class QslService {
             try {
                 action(id, new DomainDtos.QslActionRequest(
                         req.status(), req.mailWay(), req.mailNo(), null,
-                        req.imageCode(), null, null, null, null, null), user);
+                        req.imageCode(), null, null, null, null, null, null, null), user);
                 updated++;
             } catch (BizException e) {
                 errors.add("卡片 " + id + "：" + e.getMessage());
@@ -496,6 +505,11 @@ public class QslService {
             m.put("grid", null);
             m.put("state", null);
             m.put("remark", c.getNote());
+            m.put("contactCallsign", c.getContactCallsign());
+            m.put("note", c.getNote());
+            m.put("imageCode", c.getImageCode());
+            m.put("imageUrl", c.getImageUrl());
+            m.put("eqslTemplateId", c.getEqslTemplateId());
             m.put("received", true);
             m.put("_sort", t);
             merged.add(m);
@@ -693,24 +707,206 @@ public class QslService {
         }
     }
 
-    private void applyImage(QslCard card, String imageCode, String imageUrl) {
-        if (imageCode != null && imageCode.isBlank()) {
-            card.setImageCode(null);
-            card.setImageUrl(null);
-            return;
-        }
-        if (Texts.hasText(imageCode)) {
-            QslImage img = imageService.byCode(imageCode);
-            if (img == null) {
-                throw new BizException(400, "卡片图片编号 " + imageCode + " 不存在");
+    /** 列表展示：实体卡有 imageCode；电子卡 imageCode 为空且有 imageUrl；无效数据标记缺失/失效。 */
+    private void enrichFaces(List<QslCard> cards) {
+        for (QslCard c : cards) {
+            String issue = imageService.faceIssue(c.getImageUrl());
+            c.setFaceIssue(issue);
+            c.setFaceKind(Texts.hasText(c.getImageCode()) ? "PHYSICAL" : "ELECTRONIC");
+            if (!Texts.hasText(c.getImageUrl())) {
+                c.setFaceState("MISSING");
+                c.setFaceIssue("卡面缺失");
+            } else if (issue != null) {
+                c.setFaceState("INVALID");
+            } else {
+                c.setFaceState("OK");
             }
-            card.setImageCode(img.getCode());
-            card.setImageUrl(img.getImageUrl());
+        }
+    }
+
+    /**
+     * 卡面统一入口：
+     * 实体卡必须选择图片库 code 且图片有效；电子卡必须来自邮件模板背景图（或已有合法 URL）。
+     * cardType 为空时按 imageCode/电子标识向后兼容推断。
+     */
+    private void applyFace(QslCard card, String cardType, String imageCode, String imageUrl,
+                           Long templateId, AuthUser user, boolean creating) {
+        String type = normalizeFaceType(cardType, card, imageCode, imageUrl, templateId);
+        if ("ELECTRONIC".equals(type)) {
+            applyElectronicFace(card, templateId, imageUrl, user, creating);
+        } else {
+            applyPhysicalFace(card, imageCode, creating);
+        }
+    }
+
+    private String normalizeFaceType(String cardType, QslCard card, String imageCode,
+                                     String imageUrl, Long templateId) {
+        if (Texts.hasText(cardType)) {
+            String t = cardType.trim().toUpperCase(Locale.ROOT);
+            if ("PHYSICAL".equals(t) || "ELECTRONIC".equals(t)) return t;
+            throw new BizException(400, "卡片来源只能是 PHYSICAL（实体卡）或 ELECTRONIC（电子卡）");
+        }
+        if (Texts.hasText(imageCode)) return "PHYSICAL";
+        if (templateId != null || Texts.hasText(imageUrl)
+                || "E".equalsIgnoreCase(card.getQslVia())
+                || (card.getNote() != null && card.getNote().contains("电子 QSL"))) {
+            return "ELECTRONIC";
+        }
+        return "PHYSICAL";
+    }
+
+    private void applyPhysicalFace(QslCard card, String imageCode, boolean creating) {
+        if (!Texts.hasText(imageCode)) {
+            throw new BizException(400, "实体卡必须选择卡片图片库中的卡面（imageCode 不能为空）");
+        }
+        QslImage img = imageService.byCode(imageCode);
+        if (img == null) {
+            throw new BizException(400, "卡片图片编号 " + imageCode + " 不存在");
+        }
+        if (!Texts.hasText(img.getImageUrl())) {
+            throw new BizException(400, "卡面 " + img.getCode() + " 没有图片，请先重新上传");
+        }
+        imageService.validateUrlForWrite(img.getImageUrl());
+        card.setImageCode(img.getCode());
+        card.setImageUrl(img.getImageUrl());
+        card.setEqslTemplateId(null);
+    }
+
+    private void applyElectronicFace(QslCard card, Long templateId, String imageUrl,
+                                     AuthUser user, boolean creating) {
+        if (templateId != null) {
+            EqslTemplate t = templateMapper.selectById(templateId);
+            if (t == null) throw BizException.notFound("电子 QSL 图片模板");
+            if (!user.isAdmin() && t.getOwnerUserId() != null && !t.getOwnerUserId().equals(user.id())) {
+                throw BizException.forbidden("不能使用其他账号的电子 QSL 模板");
+            }
+            if (!Texts.hasText(t.getBackgroundUrl())) {
+                throw new BizException(400, "所选电子 QSL 模板未设置背景图，请先到「电子 QSL → 图片模板」上传背景照片");
+            }
+            imageService.validateUrlForWrite(t.getBackgroundUrl());
+            card.setImageCode(null);
+            card.setImageUrl(t.getBackgroundUrl().trim());
+            card.setEqslTemplateId(t.getId());
             return;
         }
-        if (imageUrl != null) {
-            card.setImageUrl(Texts.hasText(imageUrl) ? imageUrl.trim() : null);
+        if (Texts.hasText(imageUrl)) {
+            imageService.validateUrlForWrite(imageUrl);
+            card.setImageCode(null);
+            card.setImageUrl(imageUrl.trim());
+            if (card.getEqslTemplateId() == null) {
+                EqslTemplate t = templateMapper.selectOne(Wrappers.<EqslTemplate>lambdaQuery()
+                        .eq(EqslTemplate::getBackgroundUrl, imageUrl.trim()).last("LIMIT 1"));
+                if (t != null) card.setEqslTemplateId(t.getId());
+            }
+            return;
         }
+        if (!creating && Texts.hasText(card.getImageUrl())) {
+            imageService.validateUrlForWrite(card.getImageUrl());
+            card.setImageCode(null);
+            return;
+        }
+        throw new BizException(400, "电子卡需要邮件模板背景图，请先到「电子 QSL → 图片模板」上传背景照片");
+    }
+
+    /** 卡面巡检清单：卡面缺失或失效（按可读日志簿范围）。 */
+    public List<Map<String, Object>> faceIssues(AuthUser user) {
+        List<QslCard> all = cardMapper.selectList(Wrappers.<QslCard>lambdaQuery().orderByDesc(QslCard::getId));
+        List<QslCard> readable = new ArrayList<>();
+        for (QslCard c : all) {
+            if (c.getLogbookId() != null && accessService.canRead(c.getLogbookId(), user)) readable.add(c);
+        }
+        enrichImages(readable);
+        enrichFaces(readable);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (QslCard c : readable) {
+            if ("OK".equals(c.getFaceState())) continue;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", c.getId());
+            row.put("qslNo", c.getQslNo());
+            row.put("contactCallsign", c.getContactCallsign());
+            row.put("direction", c.getDirection());
+            row.put("status", c.getStatus());
+            row.put("mailWay", c.getMailWay());
+            row.put("qslVia", c.getQslVia());
+            row.put("note", c.getNote());
+            row.put("imageCode", c.getImageCode());
+            row.put("imageUrl", c.getImageUrl());
+            row.put("eqslTemplateId", c.getEqslTemplateId());
+            row.put("faceKind", c.getFaceKind());
+            row.put("faceState", c.getFaceState());
+            row.put("faceIssue", c.getFaceIssue());
+            row.put("qsoId", c.getQsoId());
+            Qso q = c.getQsoId() == null ? null : qsoMapper.selectById(c.getQsoId());
+            row.put("stationCallsign", q == null ? null : q.getStationCallsign());
+            Station st = q == null || q.getStationId() == null ? null : stationMapper.selectById(q.getStationId());
+            row.put("stationName", st == null ? null : st.getName());
+            out.add(row);
+        }
+        return out;
+    }
+
+    /** 逐条补卡面：实体卡用图片库 code；电子卡用模板背景图；写库前校验并审计。 */
+    @Transactional
+    public QslCard repairFace(Long id, DomainDtos.QslFaceRequest req, AuthUser user) {
+        QslCard card = cardMapper.selectById(id);
+        if (card == null) throw BizException.notFound("QSL 卡片");
+        accessService.requireWrite(card.getLogbookId(), user);
+        if (!accessService.canManage(card.getLogbookId(), user)
+                && !user.id().equals(card.getOperatorUserId())) {
+            throw BizException.forbidden("只能修复自己维护的卡片");
+        }
+        if (req == null) throw new BizException(400, "缺少卡面参数");
+        String before = (card.getImageCode() == null ? "-" : card.getImageCode()) + "|" + card.getImageUrl();
+        applyFace(card, req.cardType(), req.imageCode(), req.imageUrl(), req.eqslTemplateId(), user, false);
+        cardMapper.updateById(card);
+        enrichFaces(List.of(card));
+        auditService.log("QSL_FACE_REPAIR", "qsl_card", id,
+                "卡号=" + card.getQslNo() + "；原卡面=" + before + "；新卡面=" + card.getImageCode() + "|" + card.getImageUrl());
+        return card;
+    }
+
+    /** 重新上传卡面：物理卡更新同行图片库/新建编号；电子卡直接写上传后的本站 URL。 */
+    @Transactional
+    public QslCard uploadFace(Long id, org.springframework.web.multipart.MultipartFile file, AuthUser user) {
+        QslCard card = cardMapper.selectById(id);
+        if (card == null) throw BizException.notFound("QSL 卡片");
+        accessService.requireWrite(card.getLogbookId(), user);
+        if (!accessService.canManage(card.getLogbookId(), user)
+                && !user.id().equals(card.getOperatorUserId())) {
+            throw BizException.forbidden("只能修复自己维护的卡片");
+        }
+        String url = imageService.saveUpload(file);
+        boolean electronic = !Texts.hasText(card.getImageCode())
+                && ("E".equalsIgnoreCase(card.getQslVia()) || (card.getNote() != null && card.getNote().contains("电子 QSL")));
+        if (electronic) {
+            card.setImageCode(null);
+            card.setImageUrl(url);
+        } else {
+            String code = card.getImageCode();
+            if (Texts.hasText(code)) {
+                if (imageService.byCode(code) == null) imageService.create(code, code, url, "补图上传");
+                else imageService.updateImageUrlByCode(code, url);
+            } else {
+                QslImage img = imageService.createAuto(url);
+                code = img.getCode();
+            }
+            card.setImageCode(code);
+            card.setImageUrl(url);
+            card.setEqslTemplateId(null);
+        }
+        cardMapper.updateById(card);
+        enrichFaces(List.of(card));
+        auditService.log("QSL_FACE_REPAIR", "qsl_card", id,
+                "重新上传卡面：卡号=" + card.getQslNo() + "，imageCode=" + card.getImageCode());
+        return card;
+    }
+
+    /** 管理员手动触发遗留外链迁移。 */
+    public Map<String, Object> migrateLegacyFaces(AuthUser user) {
+        if (user == null || !user.isAdmin()) throw BizException.forbidden("仅管理员可迁移 QSL 遗留外链");
+        Map<String, Object> r = imageService.migrateLegacyExternalImages();
+        auditService.log("QSL_FACE_MIGRATE", "qsl", null, "遗留外链迁移：" + r);
+        return r;
     }
 
     /**

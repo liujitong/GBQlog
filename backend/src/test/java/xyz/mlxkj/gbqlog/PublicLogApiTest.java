@@ -18,6 +18,8 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "gbqlog.admin.password=admin123",
                 "gbqlog.admin.email=admin@gbqlog.test",
                 "gbqlog.allow-registration=true",
+                "gbqlog.upload-dir=target/test-uploads-publiclog",
                 "logging.level.xyz.mlxkj.gbqlog=WARN"
         }
 )
@@ -124,6 +127,13 @@ class PublicLogApiTest {
         cardBody.put("contactCallsign", "BG5IOW");
         cardBody.put("qslVia", "E");
         cardBody.put("note", "内部备注不应公开");
+        String imgName = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png";
+        Path imgPath = Path.of("target", "test-uploads-publiclog", "qsl", imgName);
+        Files.createDirectories(imgPath.getParent());
+        Files.write(imgPath, new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4, 5, 6, 7, 8});
+        jdbc.update("INSERT INTO qsl_image(code,name,image_url,note,created_at,updated_at) "
+                + "VALUES ('TLOG1','test','/api/public/qsl-image/" + imgName + "','test',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
+        cardBody.put("imageCode", "TLOG1");
         JsonNode card = call(HttpMethod.POST, "/api/qsl", cardBody, token);
         assertEquals(200, card.get("code").asInt(), card.toString());
 
