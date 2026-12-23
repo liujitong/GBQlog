@@ -64,7 +64,9 @@ public class QslEmailService {
             throw BizException.forbidden("无权修改该模板");
         }
         t.setName(name);
-        t.setBackgroundUrl(body.get("backgroundUrl"));
+        String bg = body.get("backgroundUrl");
+        if (bg != null && !bg.isBlank()) imageService.validateUrlForWrite(bg.trim());
+        t.setBackgroundUrl(bg);
         t.setConfigJson(body.get("configJson"));
         if (id == null) {
             t.setOwnerUserId(user.id());
@@ -117,6 +119,13 @@ public class QslEmailService {
                 && !user.id().equals(qso.getOperatorUserId())) {
             throw BizException.forbidden("只能发送自己录入通联的电子 QSL");
         }
+        // 发送前先锁定所用模板背景图：模板没背景图或图片失效时明确阻止，避免发出无卡面电子卡。
+        EqslTemplate faceTemplate = resolveSendTemplate(req.get("templateId"), user);
+        if (faceTemplate == null || faceTemplate.getBackgroundUrl() == null
+                || faceTemplate.getBackgroundUrl().isBlank()) {
+            throw new BizException(400, "当前电子 QSL 模板未设置背景图，请先到「电子 QSL → 图片模板」上传背景照片");
+        }
+        imageService.validateUrlForWrite(faceTemplate.getBackgroundUrl());
         byte[] image = decodeImage(req.get("imageBase64"));
         String qslNo = "DIG" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT)
                 + String.format("%02d", RANDOM.nextInt(100));
@@ -174,19 +183,10 @@ public class QslEmailService {
         card.setQsoId(qsoId);
         card.setDirection("OUT");
         card.setStatus("SIGNED");
-        // 只记录模板背景 URL，不保存渲染后的图片，避免数据库膨胀。
-        String templateId = req.get("templateId");
-        if (templateId != null && !templateId.isBlank()) {
-            try {
-                EqslTemplate t = templateMapper.selectById(Long.valueOf(templateId));
-                if (t != null && (t.getOwnerUserId() == null || user.isAdmin()
-                        || t.getOwnerUserId().equals(user.id()))) {
-                    card.setImageUrl(t.getBackgroundUrl());
-                }
-            } catch (NumberFormatException ignore) {
-                // 非法模板 ID 不影响发信，只是不记录背景
-            }
-        }
+        // 电子卡：image_code 保持 NULL，image_url 固定为所用模板 background_url，并记录模板 id。
+        card.setImageCode(null);
+        card.setImageUrl(faceTemplate.getBackgroundUrl().trim());
+        card.setEqslTemplateId(faceTemplate.getId());
         card.setContactCallsign(qso.getCallsign());
         card.setOperatorUserId(user.id());
         card.setQslVia("E");
@@ -218,6 +218,26 @@ public class QslEmailService {
 
     private static String nvl(String s) {
         return s == null ? "" : s;
+    }
+
+    private EqslTemplate resolveSendTemplate(String templateId, AuthUser user) {
+        if (templateId != null && !templateId.isBlank()) {
+            try {
+                EqslTemplate t = templateMapper.selectById(Long.valueOf(templateId.trim()));
+                if (t != null && (t.getOwnerUserId() == null || user.isAdmin()
+                        || t.getOwnerUserId().equals(user.id()))) {
+                    return t;
+                }
+            } catch (NumberFormatException ignore) {
+                // 交给下面统一的错误提示
+            }
+        }
+        // 客户端没传或模板失效时，取当前账号最近一个带背景图的模板，保证发出的卡有卡面。
+        List<EqslTemplate> list = templates(user);
+        for (EqslTemplate t : list) {
+            if (t.getBackgroundUrl() != null && !t.getBackgroundUrl().isBlank()) return t;
+        }
+        return list.isEmpty() ? null : list.get(0);
     }
 
     private byte[] decodeImage(String data) {

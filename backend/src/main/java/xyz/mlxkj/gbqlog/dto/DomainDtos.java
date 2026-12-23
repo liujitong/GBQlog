@@ -135,8 +135,11 @@ public final class DomainDtos {
             String qslVia,
             /** 来卡实际收到日期（仅 IN 使用）；不传则用当前 UTC 日期 */
             java.time.LocalDate receivedDate,
-            /** 一张卡可关联多条同呼号 QSO；兼容旧 qsoId 单值。 */
-            java.util.List<Long> qsoIds
+  /** 一张卡可关联多条同呼号 QSO；兼容旧 qsoId 单值。 */
+  java.util.List<Long> qsoIds,
+  /** PHYSICAL=实体卡（必须 imageCode）；ELECTRONIC=电子卡（用邮件模板背景图，imageCode 为空）。 */
+  String cardType,
+  Long eqslTemplateId
     ) {
     }
 
@@ -148,9 +151,14 @@ public final class DomainDtos {
      */
     public record QslActionRequest(String status, String mailWay, String mailNo,
                                    String trackingNo, String imageCode, String imageUrl,
-                                   String qslVia, String note, String signedBy,
-                                   java.util.List<Long> qsoIds) {
-    }
+  String qslVia, String note, String signedBy,
+  java.util.List<Long> qsoIds,
+  String cardType, Long eqslTemplateId) {
+  }
+
+  /** 卡面巡检补图：实体卡给 imageCode；电子卡给 eqslTemplateId（或保留已有 imageUrl）。 */
+  public record QslFaceRequest(String cardType, String imageCode, String imageUrl, Long eqslTemplateId) {
+  }
 
     /** 收卡管理：直接写 QSO 的 QSL_RCVD 字段（来卡不以 qsl_card 为唯一来源）。 */
     public record QslReceivedRequest(Boolean received, java.time.LocalDate date, String via) {

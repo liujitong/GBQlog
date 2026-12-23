@@ -32,6 +32,11 @@ public class QslImage {
 
     private String note;
 
+    @TableField(exist = false)
+    private String faceState;
+    @TableField(exist = false)
+    private String faceIssue;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 

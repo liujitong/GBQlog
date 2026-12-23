@@ -16,6 +16,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "gbqlog.admin.password=admin123",
                 "gbqlog.admin.email=admin@gbqlog.test",
                 "gbqlog.public-base-url=http://192.0.2.10:8088",
+                "gbqlog.upload-dir=target/test-uploads-publiccard",
                 "logging.level.xyz.mlxkj.gbqlog=WARN"
         }
 )
@@ -58,9 +61,15 @@ class PublicCardSignTest {
                 admin).path("code").asInt());
         long logbookId = jdbc.queryForObject("SELECT id FROM logbook WHERE callsign='BG2CARD'", Long.class);
 
+        String imgName = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
+        Path imgPath = Path.of("target", "test-uploads-publiccard", "qsl", imgName);
+        Files.createDirectories(imgPath.getParent());
+        Files.write(imgPath, new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4, 5, 6, 7, 8});
+        jdbc.update("INSERT INTO qsl_image(code,name,image_url,note,created_at,updated_at) "
+                        + "VALUES ('TCARD1','test','/api/public/qsl-image/" + imgName + "','test',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
         JsonNode created = call(HttpMethod.POST, "/api/qsl", Map.of(
                 "logbookId", logbookId, "direction", "OUT", "status", "SENT",
-                "contactCallsign", "JA1CARD", "qslVia", "B"), admin);
+                "contactCallsign", "JA1CARD", "qslVia", "B", "imageCode", "TCARD1"), admin);
         assertEquals(200, created.path("code").asInt(), created.toString());
         long cardId = created.path("data").path("id").asLong();
 

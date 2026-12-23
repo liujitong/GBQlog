@@ -14,6 +14,8 @@ import xyz.mlxkj.gbqlog.service.QsoLinkService;
 import xyz.mlxkj.gbqlog.service.QslService;
 
 import java.util.List;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api")
@@ -48,6 +50,32 @@ public class QslController {
     @PostMapping("/qsl/bulk")
     public ApiResponse<java.util.Map<String, Object>> bulk(@RequestBody DomainDtos.QslBulkRequest req) {
         return ApiResponse.ok(qslService.bulk(req, SecurityUtils.requireUser()));
+    }
+
+    /** 卡面巡检清单：卡面缺失 / 卡面失效。 */
+    @GetMapping("/qsl/face-issues")
+    public ApiResponse<List<java.util.Map<String, Object>>> faceIssues() {
+        return ApiResponse.ok(qslService.faceIssues(SecurityUtils.requireUser()));
+    }
+
+    /** 逐条补卡面：实体卡传 imageCode；电子卡传 eqslTemplateId（或已有 imageUrl）。 */
+    @PostMapping("/qsl/{id}/face")
+    public ApiResponse<QslCard> repairFace(@PathVariable Long id,
+                                           @RequestBody DomainDtos.QslFaceRequest req) {
+        return ApiResponse.ok(qslService.repairFace(id, req, SecurityUtils.requireUser()));
+    }
+
+    /** 重新上传卡面（管理员/卡片维护人）；物理卡会更新图片库。 */
+    @PostMapping(value = "/qsl/{id}/face/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<QslCard> uploadFace(@PathVariable Long id,
+                                           @RequestPart("file") MultipartFile file) {
+        return ApiResponse.ok(qslService.uploadFace(id, file, SecurityUtils.requireUser()));
+    }
+
+    /** 管理员手动重试遗留外链迁移；正常启动时也会自动尝试一次。 */
+    @PostMapping("/admin/qsl-face/migrate-legacy")
+    public ApiResponse<java.util.Map<String, Object>> migrateLegacyFaces() {
+        return ApiResponse.ok(qslService.migrateLegacyFaces(SecurityUtils.requireUser()));
     }
 
     @DeleteMapping("/qsl/{id}")

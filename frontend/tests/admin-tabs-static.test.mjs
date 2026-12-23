@@ -149,3 +149,19 @@ test('1.76.2 网格统计替代VUCC', () => {
   assert.match(homeView, /grids4: \{ label: '网格统计'/, '首页指标应使用网格统计')
   assert.doesNotMatch(homeView, /VUCC 网格/, '首页不应再出现 VUCC 网格')
 })
+
+
+test('1.77 QSL 卡面统一与未发卡筛选', () => {
+  const qsl = fs.readFileSync(path.join(root, 'src/views/QslView.vue'), 'utf8')
+  const email = fs.readFileSync(path.join(root, 'src/views/QslEmailView.vue'), 'utf8')
+  assert.match(qsl, /仅显示未发送卡片的通联记录/, '缺少未发卡 QSO 复选框')
+  assert.match(qsl, /hideCardSent: qsoHideCardSent\.value/, '搜索未传 hideCardSent')
+  assert.match(qsl, /cardType: 'PHYSICAL'/, '缺少实体卡来源')
+  assert.match(qsl, /cardType: 'ELECTRONIC'/, '缺少电子卡来源')
+  assert.match(qsl, /eqslTemplateId/, '缺少电子模板')
+  assert.match(qsl, /卡面巡检/, '缺少卡面巡检入口')
+  assert.match(qsl, /卡面缺失/, '缺少卡面缺失提示')
+  assert.match(qsl, /face\/upload/, '缺少重新上传卡面入口')
+  assert.match(qsl, /qsl-face\/migrate-legacy/, '缺少遗留外链迁移')
+  assert.match(email, /当前电子 QSL 模板未设置背景图/, '缺少模板无背景图提示')
+})

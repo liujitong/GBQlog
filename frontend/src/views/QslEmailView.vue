@@ -459,6 +459,11 @@ function loadImage(src) {
 async function send() {
   if (!form.qsoId || !form.to.trim()) { ElMessage.warning('请选择 QSO 并填写邮箱'); return }
   if (!cfg.block) { ElMessage.warning('请先配置图片模板'); return }
+  const tplNow = templates.value.find((t) => t.id === form.templateId)
+  if (!tplNow || !tplNow.backgroundUrl) {
+    ElMessage.warning('当前电子 QSL 模板未设置背景图，请先到「图片模板」上传背景照片')
+    return
+  }
   // 邮件发送渲染后的电子卡；卡片管理只记录模板背景 URL，不保存渲染图。
   let imageBase64
   try {

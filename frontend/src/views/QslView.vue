@@ -83,18 +83,25 @@
             <el-table-column label="卡面" width="128" align="center">
               <template #default="{ row }">
                 <div class="card-face-cell">
-                  <el-image v-if="cardImageUrl(row)" :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
-                            style="width: 48px; height: 32px; border-radius: 4px"
-                            :preview-src-list="[cardImageUrl(row)]" preview-teleported>
-                    <template #error><span class="muted small">无图</span></template>
-                  </el-image>
-                  <span v-else class="muted small">—</span>
-                  <div class="card-face-meta">
-                    <span v-if="row.imageCode" class="mono small">{{ row.imageCode }}</span>
-                    <span v-else-if="row.imageUrl" class="muted small">电子卡</span>
-                    <a v-if="cardImageUrl(row)" :href="cardImageUrl(row)" target="_blank"
-                       rel="noopener" class="small">打开</a>
-                  </div>
+                  <template v-if="row.faceState === 'OK' || (!row.faceState && cardImageUrl(row))">
+                    <el-image :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
+                              style="width: 48px; height: 32px; border-radius: 4px"
+                              :preview-src-list="[cardImageUrl(row)]" preview-teleported>
+                      <template #error><span class="muted small">无图</span></template>
+                    </el-image>
+                    <div class="card-face-meta">
+                      <span v-if="row.imageCode" class="mono small">{{ row.imageCode }}</span>
+                      <span v-else class="muted small">电子卡</span>
+                      <a :href="cardImageUrl(row)" target="_blank" rel="noopener" class="small">打开</a>
+                    </div>
+                  </template>
+                  <el-tooltip v-else
+                              :content="row.faceState === 'INVALID' ? '卡面图片失效，请重新上传' : '卡面缺失，请到卡面巡检补图'"
+                              placement="top">
+                    <el-tag size="small" :type="row.faceState === 'INVALID' ? 'warning' : 'danger'" effect="plain">
+                      {{ row.faceState === 'INVALID' ? '卡面失效' : '卡面缺失' }}
+                    </el-tag>
+                  </el-tooltip>
                 </div>
               </template>
             </el-table-column>
@@ -287,6 +294,83 @@
           </div>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane v-if="auth.isAdmin" label="卡面巡检" name="faces" lazy>
+        <div class="panel panel-pad">
+          <div class="toolbar" style="margin-bottom: 10px">
+            <el-select v-model="faceIssueFilter" style="width: 150px">
+              <el-option label="全部问题" value="ALL" />
+              <el-option label="卡面缺失" value="MISSING" />
+              <el-option label="卡面失效" value="INVALID" />
+            </el-select>
+            <el-button :icon="Refresh" :loading="faceIssueLoading" @click="loadFaceIssues">刷新巡检</el-button>
+            <el-button :loading="faceMigrating" @click="migrateLegacyFaces">迁移遗留外链</el-button>
+            <span class="muted">共 {{ filteredFaceIssues.length }} 条；实体卡请选择图片库卡面，失效可重新上传；电子卡请选择邮件模板背景图。</span>
+          </div>
+          <el-table :data="filteredFaceIssues" v-loading="faceIssueLoading" size="small" style="width: 100%">
+            <el-table-column label="卡号 / 对方" min-width="150">
+              <template #default="{ row }">
+                <div class="mono strong">{{ row.qslNo }}</div>
+                <div class="mono muted">{{ row.contactCallsign || '—' }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="方向 / 状态" width="105">
+              <template #default="{ row }">
+                <div>{{ row.direction === 'OUT' ? '寄出' : '收到' }}</div>
+                <el-tag size="small" effect="plain">{{ statusText(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="台站" min-width="130">
+              <template #default="{ row }">
+                <div>{{ row.stationName || '—' }}</div>
+                <div class="mono muted small">{{ row.stationCallsign || '—' }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="当前卡面" min-width="170">
+              <template #default="{ row }">
+                <div class="mono small">{{ row.imageCode || '（无编号）' }}</div>
+                <div class="muted small" style="word-break: break-all">{{ row.imageUrl || '（无地址）' }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="原因" width="190">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.faceState === 'INVALID' ? 'warning' : 'danger'" effect="plain">
+                  {{ row.faceIssue || '卡面缺失' }}
+                </el-tag>
+                <div class="muted small" style="margin-top: 4px">{{ row.cardType === 'PHYSICAL' ? '实体卡' : '电子卡' }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="逐条补图" min-width="250">
+              <template #default="{ row }">
+                <el-select v-if="row.cardType === 'PHYSICAL'" v-model="row.repairImageCode" filterable clearable
+                           placeholder="选择图片库卡面" style="width: 100%">
+                  <el-option v-for="img in qslImages" :key="img.id" :disabled="img.faceState === 'INVALID'"
+                             :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
+                             :value="img.code" />
+                </el-select>
+                <el-select v-else v-model="row.repairTemplateId" filterable clearable
+                           placeholder="选择电子 QSL 模板" style="width: 100%">
+                  <el-option v-for="t in eqslTemplates" :key="t.id" :disabled="!t.backgroundUrl"
+                             :label="`${t.name}${t.backgroundUrl ? '' : '（未上传背景图）'}`" :value="t.id" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="160" fixed="right">
+              <template #default="{ row }">
+                <div class="row-actions">
+                  <el-button type="primary" size="small" :loading="faceRepairingId === row.id"
+                             @click="repairFaceIssue(row)">修复</el-button>
+                  <el-upload v-if="row.cardType === 'PHYSICAL'" :auto-upload="false" :show-file-list="false"
+                             accept="image/*" :on-change="(f) => uploadFaceIssue(row, f)">
+                    <el-button size="small" :loading="faceUploadingId === row.id">重新上传</el-button>
+                  </el-upload>
+                </div>
+              </template>
+            </el-table-column>
+            <template #empty><span class="muted">没有卡面缺失或失效的卡片</span></template>
+          </el-table>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 新建 / 编辑卡片 -->
@@ -312,6 +396,9 @@
                        :label="`${q.callsign} · ${q.band || ''} ${q.mode || ''} · ${utcToLocal(q.qsoTimeUtc)}`"
                        :value="q.id" />
           </el-select>
+          <el-checkbox v-model="qsoHideCardSent" style="margin-top: 4px" @change="onQsoFilterChange">
+            仅显示未发送卡片的通联记录
+          </el-checkbox>
         </el-form-item>
         <el-form-item label="对方呼号">
           <el-input v-model="form.contactCallsign" class="mono" placeholder="未关联 QSO 时手工填写" />
@@ -335,17 +422,38 @@
                     :placeholder="isCourier ? '快递运单号' : '挂号信编号，如 XA123456789CN'" />
         </el-form-item>
 
-        <el-form-item v-if="form.direction === 'OUT'" label="卡片图片">
-          <div style="display: flex; gap: 8px; width: 100%">
-            <el-select v-model="form.imageCode" filterable clearable style="flex: 1"
-                       placeholder="按编号选择卡片图片（QSL 卡片管理）">
-              <el-option v-for="img in qslImages" :key="img.id"
-                         :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}`"
-                         :value="img.code" />
+        <el-form-item label="卡片来源" required>
+          <el-radio-group v-model="form.cardType" @change="onCardTypeChange">
+            <el-radio value="PHYSICAL">实体卡（从卡片图片库选）</el-radio>
+            <el-radio value="ELECTRONIC">电子卡（用邮件模板背景图）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="卡面" required>
+          <template v-if="form.cardType === 'PHYSICAL'">
+            <div style="display: flex; gap: 8px; width: 100%">
+              <el-select v-model="form.imageCode" filterable clearable style="flex: 1"
+                         placeholder="必选：按编号选择卡片图片">
+                <el-option v-for="img in qslImages" :key="img.id" :disabled="img.faceState === 'INVALID'"
+                           :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
+                           :value="img.code" />
+              </el-select>
+              <el-button :icon="Picture" :disabled="!form.imageCode" @click="editSelectedImage">编辑图片</el-button>
+              <el-button :icon="Picture" @click="openImageManager">管理图片</el-button>
+            </div>
+          </template>
+          <template v-else>
+            <el-select v-model="form.eqslTemplateId" filterable clearable style="width: 100%"
+                       placeholder="选择电子 QSL 邮件模板背景图" @change="onTemplateChange">
+              <el-option v-for="t in eqslTemplates" :key="t.id"
+                         :disabled="!t.backgroundUrl"
+                         :label="`${t.name}${t.backgroundUrl ? '' : '（未上传背景图）'}`" :value="t.id" />
             </el-select>
-            <el-button :icon="Picture" :disabled="!form.imageCode" @click="editSelectedImage">编辑图片</el-button>
-            <el-button :icon="Picture" @click="openImageManager">管理图片</el-button>
-          </div>
+            <div v-if="!validEqslTemplates.length" class="face-hint">
+              还没有带背景图的电子 QSL 模板，请先到
+              <el-link type="primary" href="/qsl-email">电子 QSL → 图片模板</el-link>
+              上传背景照片。
+            </div>
+          </template>
           <el-image v-if="selectedImageUrl" :src="selectedImageUrl" fit="contain" referrerpolicy="no-referrer"
                     style="max-height: 120px; margin-top: 8px; border-radius: 6px"
                     :preview-src-list="[selectedImageUrl]" preview-teleported />
@@ -374,6 +482,35 @@
           <el-select v-model="receivedCardForm.qslVia" clearable style="width: 100%">
             <el-option v-for="v in QSL_VIAS" :key="v.value" :label="v.label" :value="v.value" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="卡片来源" required>
+          <el-radio-group v-model="receivedCardForm.cardType" @change="onReceivedCardTypeChange">
+            <el-radio value="PHYSICAL">实体卡</el-radio>
+            <el-radio value="ELECTRONIC">电子卡</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="卡面" required>
+          <el-select v-if="receivedCardForm.cardType === 'PHYSICAL'" v-model="receivedCardForm.imageCode"
+                     filterable clearable placeholder="请选择卡片图片库中的卡面" style="width: 100%">
+            <el-option v-for="img in qslImages" :key="img.id" :disabled="img.faceState === 'INVALID'"
+                       :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
+                       :value="img.code" />
+          </el-select>
+          <template v-else>
+            <el-select v-model="receivedCardForm.eqslTemplateId" filterable clearable style="width: 100%"
+                       placeholder="选择电子 QSL 邮件模板背景图" @change="onReceivedTemplateChange">
+              <el-option v-for="t in eqslTemplates" :key="t.id" :disabled="!t.backgroundUrl"
+                         :label="`${t.name}${t.backgroundUrl ? '' : '（未上传背景图）'}`" :value="t.id" />
+            </el-select>
+            <div v-if="!validEqslTemplates.length" class="face-hint">
+              还没有带背景图的电子 QSL 模板，请先到
+              <el-link type="primary" href="/qsl-email">电子 QSL → 图片模板</el-link>
+              上传背景照片。
+            </div>
+          </template>
+          <el-image v-if="receivedFaceUrl" :src="receivedFaceUrl" fit="contain" referrerpolicy="no-referrer"
+                    style="max-height: 100px; margin-top: 8px; border-radius: 6px"
+                    :preview-src-list="[receivedFaceUrl]" preview-teleported />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="receivedCardForm.note" type="textarea" :rows="2" maxlength="255" />
@@ -595,7 +732,8 @@ const receivedDialogTitle = ref('编辑收卡信息')
 const receivedCardVisible = ref(false)
 const receivedCardSaving = ref(false)
 
-const receivedCardForm = reactive({ id: null, callsign: '', date: '', qslVia: 'E', note: '' })
+const receivedCardForm = reactive({ id: null, callsign: '', date: '', qslVia: 'E', note: '',
+  cardType: 'PHYSICAL', imageCode: '', eqslTemplateId: null, imageUrl: '' })
 
 const editorVisible = ref(false)
 const saving = ref(false)
@@ -613,10 +751,32 @@ const savingImage = ref(false)
 const uploadingImage = ref(false)
 const imageForm = reactive({ id: null, code: '', name: '', imageUrl: '', note: '' })
 const imageByCode = computed(() => Object.fromEntries((qslImages.value || []).map((i) => [i.code, i])))
+const eqslTemplates = ref([])
+const validEqslTemplates = computed(() => eqslTemplates.value.filter((t) => !!t.backgroundUrl))
+const qsoHideCardSent = ref(true)
+const lastQsoKeyword = ref('')
+const faceIssues = ref([])
+const faceIssueLoading = ref(false)
+const faceIssueFilter = ref('ALL')
+const faceRepairingId = ref(null)
+const faceUploadingId = ref(null)
+const faceMigrating = ref(false)
+const filteredFaceIssues = computed(() => faceIssueFilter.value === 'ALL'
+  ? faceIssues.value : faceIssues.value.filter((r) => r.faceState === faceIssueFilter.value))
+const receivedFaceUrl = computed(() => {
+  if (receivedCardForm.cardType === 'PHYSICAL') {
+    return qslImages.value.find((i) => i.code === receivedCardForm.imageCode)?.imageUrl || ''
+  }
+  const t = eqslTemplates.value.find((x) => x.id === receivedCardForm.eqslTemplateId)
+  return t?.backgroundUrl || receivedCardForm.imageUrl || ''
+})
 function cardImageUrl(row) {
-  return row?.imageUrl || imageByCode.value[row?.imageCode]?.imageUrl || ''
+  return imageByCode.value[row?.imageCode]?.imageUrl || row?.imageUrl || ''
 }
 const selectedImageUrl = computed(() => {
+  if (form.cardType === 'ELECTRONIC') {
+    return eqslTemplates.value.find((t) => t.id === form.eqslTemplateId)?.backgroundUrl || form.imageUrl || ''
+  }
   const img = qslImages.value.find((i) => i.code === form.imageCode)
   return img?.imageUrl || form.imageUrl || ''
 })
@@ -720,7 +880,7 @@ function blankForm() {
   return {
     id: null, qsoId: null, qsoIds: [], direction: 'OUT', status: 'PENDING', contactCallsign: '',
     mailWay: 'CN_POST_ORDINARY', mailNo: '', trackingNo: '', imageCode: '', imageUrl: '', note: '',
-    qslVia: 'D'
+    qslVia: 'D', cardType: 'PHYSICAL', eqslTemplateId: null
   }
 }
 
@@ -728,7 +888,9 @@ onMounted(async () => {
   if (!app.logbooks.length) await app.loadLogbooks()
   await load()
   await loadImages()
+  await loadEqslTemplates()
   if (tab.value === 'exchange') await loadExchange()
+  if (tab.value === 'faces') await loadFaceIssues()
 })
 
 watch(() => app.currentLogbook?.id, () => {
@@ -736,11 +898,13 @@ watch(() => app.currentLogbook?.id, () => {
   load()
   if (tab.value === 'exchange') loadExchange()
   if (tab.value === 'received') loadReceived()
+  if (tab.value === 'faces') loadFaceIssues()
 })
 
 watch(tab, (v) => {
   if (v === 'exchange') loadExchange()
   if (v === 'received') loadReceived()
+  if (v === 'faces') loadFaceIssues()
 })
 
 async function load() {
@@ -816,13 +980,22 @@ function searchReceived() {
 }
 
 
-function openReceivedCard(row) {
+async function openReceivedCard(row) {
+  await loadEqslTemplates()
+  await loadImages()
+  const electronic = row ? (!row.imageCode && (!!row.imageUrl || row.qslVia === 'E'
+    || !!(row.eqslTemplateId) || (row.note || '').includes('电子 QSL'))) : false
   Object.assign(receivedCardForm, {
     id: row?.id || null,
-    callsign: row?.contactCallsign || '',
-    date: row?.receivedAt ? String(row.receivedAt).slice(0, 10) : '',
-    qslVia: row?.qslVia || 'E',
-    note: row?.note || ''
+    callsign: row?.contactCallsign || row?.callsign || '',
+    date: row?.receivedAt ? String(row.receivedAt).slice(0, 10)
+      : (row?.qslRcvdDate ? String(row.qslRcvdDate).slice(0, 10) : ''),
+    qslVia: row?.qslVia || row?.qslRcvdVia || 'E',
+    note: row?.note || row?.remark || '',
+    cardType: electronic ? 'ELECTRONIC' : 'PHYSICAL',
+    imageCode: row?.imageCode || '',
+    eqslTemplateId: row?.eqslTemplateId || null,
+    imageUrl: row?.imageUrl || ''
   })
   receivedCardVisible.value = true
 }
@@ -831,6 +1004,19 @@ async function saveReceivedCard() {
   if (!logbook.value?.id) return
   const callsign = (receivedCardForm.callsign || '').trim().toUpperCase()
   if (!callsign) { ElMessage.warning('请填写对方呼号'); return }
+  if (receivedCardForm.cardType === 'PHYSICAL' && !receivedCardForm.imageCode) {
+    ElMessage.warning('实体卡必须选择卡片图片库中的卡面')
+    return
+  }
+  if (receivedCardForm.cardType === 'ELECTRONIC' && !receivedCardForm.eqslTemplateId
+      && !(receivedCardForm.id && receivedCardForm.imageUrl)) {
+    ElMessage.warning('电子卡需要邮件模板背景图，请先到「电子 QSL → 图片模板」上传背景照片')
+    return
+  }
+  const facePayload = receivedCardForm.cardType === 'PHYSICAL'
+    ? { cardType: 'PHYSICAL', imageCode: receivedCardForm.imageCode }
+    : { cardType: 'ELECTRONIC', eqslTemplateId: receivedCardForm.eqslTemplateId || null,
+        imageUrl: receivedCardForm.eqslTemplateId ? null : (receivedCardForm.imageUrl || null) }
   receivedCardSaving.value = true
   try {
     const body = {
@@ -840,11 +1026,12 @@ async function saveReceivedCard() {
       contactCallsign: callsign,
       qslVia: receivedCardForm.qslVia || null,
       receivedDate: receivedCardForm.date || null,
-      note: receivedCardForm.note || null
+      note: receivedCardForm.note || null,
+      ...facePayload
     }
     if (receivedCardForm.id) {
       await api.post(`/qsl/${receivedCardForm.id}/action`, {
-        status: 'RECEIVED', qslVia: body.qslVia, note: body.note
+        status: 'RECEIVED', qslVia: body.qslVia, note: body.note, ...facePayload
       })
     } else {
       await api.post('/qsl', body)
@@ -921,6 +1108,107 @@ async function loadImages() {
     }) || []
   } catch {
     /* 图片库加载失败不影响手工记卡 */
+  }
+}
+
+async function loadEqslTemplates() {
+  try {
+    eqslTemplates.value = await api.get('/qsl-email/templates') || []
+  } catch {
+    eqslTemplates.value = []
+  }
+}
+
+function onReceivedCardTypeChange(type) {
+  if (type === 'PHYSICAL') {
+    receivedCardForm.eqslTemplateId = null
+  } else {
+    receivedCardForm.imageCode = ''
+    if (!receivedCardForm.eqslTemplateId && validEqslTemplates.value.length) {
+      receivedCardForm.eqslTemplateId = validEqslTemplates.value[0].id
+      receivedCardForm.imageUrl = validEqslTemplates.value[0].backgroundUrl || ''
+    }
+  }
+}
+
+function onReceivedTemplateChange() {
+  const t = eqslTemplates.value.find((x) => x.id === receivedCardForm.eqslTemplateId)
+  receivedCardForm.imageUrl = t?.backgroundUrl || ''
+}
+
+async function loadFaceIssues() {
+  if (!auth.isAdmin) return
+  faceIssueLoading.value = true
+  try {
+    faceIssues.value = (await api.get('/qsl/face-issues').catch(() => [])) || []
+    await loadImages()
+    await loadEqslTemplates()
+    for (const row of faceIssues.value) {
+      const electronic = !row.imageCode && (row.qslVia === 'E' || !!(row.note || '').includes('电子 QSL'))
+      row.cardType = electronic ? 'ELECTRONIC' : 'PHYSICAL'
+      row.repairImageCode = null
+      row.repairTemplateId = eqslTemplates.value.find((t) => t.backgroundUrl && t.backgroundUrl === row.imageUrl)?.id || null
+    }
+  } finally {
+    faceIssueLoading.value = false
+  }
+}
+
+async function repairFaceIssue(row) {
+  if (row.cardType === 'PHYSICAL' && !row.repairImageCode) {
+    ElMessage.warning('请选择卡片图片库中有效的卡面')
+    return
+  }
+  if (row.cardType === 'ELECTRONIC' && !row.repairTemplateId && !row.imageUrl) {
+    ElMessage.warning('请选择带背景图的电子 QSL 模板，或重新上传卡面')
+    return
+  }
+  faceRepairingId.value = row.id
+  try {
+    await api.post(`/qsl/${row.id}/face`, row.cardType === 'PHYSICAL'
+      ? { cardType: 'PHYSICAL', imageCode: row.repairImageCode }
+      : { cardType: 'ELECTRONIC', eqslTemplateId: row.repairTemplateId || null,
+          imageUrl: row.repairTemplateId ? null : row.imageUrl })
+    ElMessage.success('卡面已修复')
+    await loadFaceIssues()
+    await load()
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '修复失败')
+  } finally {
+    faceRepairingId.value = null
+  }
+}
+
+async function uploadFaceIssue(row, file) {
+  const raw = file?.raw || file
+  if (!raw) return
+  faceUploadingId.value = row.id
+  try {
+    const fd = new FormData()
+    fd.append('file', raw)
+    await api.post(`/qsl/${row.id}/face/upload`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    ElMessage.success('卡面已重新上传')
+    await loadFaceIssues()
+    await load()
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '上传失败')
+  } finally {
+    faceUploadingId.value = null
+  }
+}
+
+async function migrateLegacyFaces() {
+  faceMigrating.value = true
+  try {
+    const r = await api.post('/admin/qsl-face/migrate-legacy')
+    ElMessage.success(`遗留外链迁移完成：成功 ${r.migrated || 0}，失败 ${r.failed || 0}`)
+    await loadFaceIssues()
+    await loadImages()
+    await load()
+  } catch (e) {
+    if (!e?._notified) ElMessage.error(e?.message || '迁移失败')
+  } finally {
+    faceMigrating.value = false
   }
 }
 
@@ -1052,21 +1340,54 @@ function openIncomingCard() {
   editorVisible.value = true
 }
 
-function openCreate() {
+function onCardTypeChange(type) {
+  if (type === 'PHYSICAL') {
+    form.eqslTemplateId = null
+  } else {
+    form.imageCode = ''
+    if (!form.eqslTemplateId && validEqslTemplates.value.length) {
+      form.eqslTemplateId = validEqslTemplates.value[0].id
+      form.imageUrl = validEqslTemplates.value[0].backgroundUrl || ''
+    }
+  }
+}
+
+function onTemplateChange() {
+  const t = eqslTemplates.value.find((x) => x.id === form.eqslTemplateId)
+  form.imageUrl = t?.backgroundUrl || ''
+}
+
+function onQsoFilterChange() {
+  searchQso(lastQsoKeyword.value)
+}
+
+async function openCreate() {
+  await loadEqslTemplates()
   Object.assign(form, blankForm())
+  qsoHideCardSent.value = true
   qsoOptions.value = []
+  qsoHideCardSent.value = true
+  lastQsoKeyword.value = ''
   editorVisible.value = true
+  await searchQso('')
 }
 
 async function openEdit(row) {
+  await loadEqslTemplates()
+  const isElectronic = !row.imageCode && (!!row.imageUrl || row.qslVia === 'E'
+    || !!row.eqslTemplateId || (row.note || '').includes('电子 QSL'))
+  const matched = eqslTemplates.value.find((t) => t.backgroundUrl && t.backgroundUrl === row.imageUrl)
   Object.assign(form, {
     ...blankForm(),
     ...row,
     qsoIds: row.qsoIds?.length ? [...row.qsoIds] : (row.qsoId ? [row.qsoId] : []),
+    imageCode: row.imageCode || '',
     imageUrl: row.imageUrl || '',
-    note: row.note || ''
+    note: row.note || '',
+    cardType: isElectronic ? 'ELECTRONIC' : 'PHYSICAL',
+    eqslTemplateId: row.eqslTemplateId || matched?.id || null
   })
-  // 兼容历史：旧「卡片局 / 面交」曾被写在 mailWay 里
+  // 兼容历史：「卡片局 / 面交」曾被写在 mailWay 里
   if (row.mailWay === 'BUREAU') {
     form.qslVia = 'B'
     form.mailWay = null
@@ -1078,6 +1399,8 @@ async function openEdit(row) {
     form.mailWay = 'CN_POST_ORDINARY'
   }
   qsoOptions.value = []
+  qsoHideCardSent.value = true
+  lastQsoKeyword.value = ''
   const ids = form.qsoIds.length ? form.qsoIds : (row.qsoId ? [row.qsoId] : [])
   for (const id of ids) {
     try {
@@ -1090,11 +1413,16 @@ async function openEdit(row) {
 
 async function searchQso(keyword) {
   if (!logbook.value) return
+  lastQsoKeyword.value = keyword || ''
   searchingQso.value = true
   try {
-    qsoOptions.value = await api.get(`/logbooks/${logbook.value.id}/qso`, {
-      params: { keyword: keyword || '', size: 20 }
-    }).then((d) => d.records)
+    const selected = qsoOptions.value.filter((q) => (form.qsoIds || []).includes(q.id))
+    const records = await api.get(`/logbooks/${logbook.value.id}/qso`, {
+      params: { keyword: keyword || '', size: 20, hideCardSent: qsoHideCardSent.value }
+    }).then((d) => d.records || [])
+    const map = new Map(selected.map((q) => [q.id, q]))
+    for (const q of records) map.set(q.id, q)
+    qsoOptions.value = [...map.values()]
   } finally {
     searchingQso.value = false
   }
@@ -1106,6 +1434,18 @@ async function save() {
     ElMessage.warning(form.direction === 'IN' ? '请填写来卡对方呼号' : '请关联 QSO 或填写对方呼号')
     return
   }
+  if (form.cardType === 'PHYSICAL' && !form.imageCode) {
+    ElMessage.warning('实体卡必须选择卡片图片库中的卡面')
+    return
+  }
+  if (form.cardType === 'ELECTRONIC' && !form.eqslTemplateId && !(form.id && form.imageUrl)) {
+    ElMessage.warning('电子卡需要邮件模板背景图，请先到「电子 QSL → 图片模板」上传背景照片并选择模板')
+    return
+  }
+  const facePayload = form.cardType === 'PHYSICAL'
+    ? { cardType: 'PHYSICAL', imageCode: form.imageCode }
+    : { cardType: 'ELECTRONIC', eqslTemplateId: form.eqslTemplateId || null,
+        imageUrl: form.eqslTemplateId ? null : (form.imageUrl || null) }
   saving.value = true
   try {
     if (form.id) {
@@ -1114,10 +1454,10 @@ async function save() {
         mailWay: form.mailWay,
         mailNo: form.mailNo,
         trackingNo: form.trackingNo,
-        imageUrl: form.imageUrl,
         qslVia: form.qslVia || null,
         qsoIds: form.qsoIds || [],
-        note: form.note || null
+        note: form.note || null,
+        ...facePayload
       })
       ElMessage.success('已更新')
     } else {
@@ -1131,9 +1471,9 @@ async function save() {
         mailWay: form.mailWay || null,
         mailNo: (isRegistered.value || isCourier.value) ? (form.mailNo || null) : null,
         trackingNo: null,
-        imageCode: form.imageCode || null,
         note: form.note || null,
-        qslVia: form.qslVia || null
+        qslVia: form.qslVia || null,
+        ...facePayload
       })
       ElMessage.success('卡片已创建')
     }
@@ -1253,6 +1593,12 @@ async function remove(row) {
   gap: 6px;
   max-width: 116px;
   line-height: 1.2;
+}
+.face-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #b45309;
+  line-height: 1.5;
 }
 .card-face-meta .mono {
   overflow: hidden;

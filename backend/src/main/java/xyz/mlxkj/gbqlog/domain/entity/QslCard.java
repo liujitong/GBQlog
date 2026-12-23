@@ -24,6 +24,8 @@ public class QslCard {
     /** 卡片图片库编号（qsl_image.code）；有编号时 imageUrl 由后端带出 */
     private String imageCode;
     private String imageUrl;
+    /** 电子卡所用邮件模板 id；实体卡为空。 */
+    private Long eqslTemplateId;
     private String mailWay;
     private String mailNo;
     private String trackingNo;
@@ -44,6 +46,13 @@ public class QslCard {
     private List<Long> qsoIds;
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private Integer qsoCount;
+    /** 列表展示：实体卡/电子卡/缺失/失效。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String faceKind;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String faceState;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String faceIssue;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT_UPDATE)
