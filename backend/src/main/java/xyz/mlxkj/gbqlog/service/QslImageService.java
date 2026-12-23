@@ -149,8 +149,7 @@ public class QslImageService {
 
     /** 自动生成编号的图片库条目（管理员补图上传时使用）。 */
     public QslImage createAuto(String imageUrl) {
-        String code = "UP" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyMMddHHmmss"))
-                + String.format("%02d", new java.util.Random().nextInt(100));
+        String code = generateCode();
         QslImage img = new QslImage();
         img.setCode(code);
         img.setName("补图 " + code);
@@ -296,20 +295,18 @@ public class QslImageService {
 
     @Transactional
     public QslImage create(String code, String name, String imageUrl, String note) {
-        String c = normalizeCode(code);
-        if (c == null) {
-            throw new BizException(400, "卡片编号不能为空");
+        // 从 1.78 起编号一律由系统生成，不再接受手工编号；名称由用户自定义。
+        if (!Texts.hasText(name)) {
+            throw new BizException(400, "请填写卡片名称");
         }
         if (!Texts.hasText(imageUrl)) {
             throw new BizException(400, "图片地址不能为空");
         }
         validateUrlForWrite(imageUrl.trim());
-        if (byCode(c) != null) {
-            throw new BizException(400, "卡片编号 " + c + " 已存在");
-        }
+        String c = generateCode();
         QslImage img = new QslImage();
         img.setCode(c);
-        img.setName(Texts.hasText(name) ? name.trim() : c);
+        img.setName(name.trim());
         img.setImageUrl(imageUrl.trim());
         img.setNote(note);
         mapper.insert(img);
@@ -322,16 +319,10 @@ public class QslImageService {
         if (img == null) {
             throw BizException.notFound("QSL 卡片图片");
         }
-        if (Texts.hasText(code)) {
-            String c = normalizeCode(code);
-            QslImage other = byCode(c);
-            if (other != null && !other.getId().equals(id)) {
-                throw new BizException(400, "卡片编号 " + c + " 已被占用");
-            }
-            img.setCode(c);
-        }
+        // 编号由系统决定后不可修改；编辑只改自定义名称、图片和备注。
         if (name != null) {
-            img.setName(Texts.hasText(name) ? name.trim() : img.getCode());
+            if (!Texts.hasText(name)) throw new BizException(400, "卡片名称不能为空");
+            img.setName(name.trim());
         }
         if (Texts.hasText(imageUrl)) {
             validateUrlForWrite(imageUrl.trim());
@@ -341,6 +332,24 @@ public class QslImageService {
             img.setNote(note);
         }
         mapper.updateById(img);
+        return img;
+    }
+
+    /** 仅迁移/补图修复使用：保留已有卡片引用的旧编号创建图片库记录。 */
+    @Transactional
+    public QslImage createWithCode(String code, String name, String imageUrl, String note) {
+        String c = normalizeCode(code);
+        if (c == null) throw new BizException(400, "卡片编号不能为空");
+        QslImage existing = byCode(c);
+        if (existing != null) return existing;
+        if (!Texts.hasText(imageUrl)) throw new BizException(400, "图片地址不能为空");
+        validateUrlForWrite(imageUrl.trim());
+        QslImage img = new QslImage();
+        img.setCode(c);
+        img.setName(Texts.hasText(name) ? name.trim() : c);
+        img.setImageUrl(imageUrl.trim());
+        img.setNote(note);
+        mapper.insert(img);
         return img;
     }
 
@@ -355,5 +364,16 @@ public class QslImageService {
         }
         String c = code.trim().toUpperCase(Locale.ROOT);
         return c.length() > 64 ? c.substring(0, 64) : c;
+    }
+
+    private String generateCode() {
+        for (int i = 0; i < 30; i++) {
+            String c = "IMG" + java.time.LocalDateTime.now()
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyMMddHHmmss"))
+                    + String.format("%02d", new java.util.Random().nextInt(100));
+            if (byCode(c) == null) return c;
+            try { Thread.sleep(5); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }
+        throw new BizException(500, "系统生成卡片编号失败，请重试");
     }
 }

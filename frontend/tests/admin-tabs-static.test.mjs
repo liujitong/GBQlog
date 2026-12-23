@@ -165,3 +165,11 @@ test('1.77 QSL 卡面统一与未发卡筛选', () => {
   assert.match(qsl, /qsl-face\/migrate-legacy/, '缺少遗留外链迁移')
   assert.match(email, /当前电子 QSL 模板未设置背景图/, '缺少模板无背景图提示')
 })
+
+test('1.78 卡面编号系统生成、名称自定义', () => {
+  const qsl = fs.readFileSync(path.join(root, 'src/views/QslView.vue'), 'utf8')
+  assert.doesNotMatch(qsl, /v-model="imageForm\.code"/, '图片表单不应允许手填编号')
+  assert.match(qsl, /系统自动生成/, '缺少系统生成编号提示')
+  assert.match(qsl, /自定义名称/, '缺少自定义名称输入')
+  assert.match(qsl, /row\.imageName \|\| row\.imageCode/, '卡片列表应优先展示自定义名称')
+})

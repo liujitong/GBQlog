@@ -90,7 +90,7 @@
                       <template #error><span class="muted small">无图</span></template>
                     </el-image>
                     <div class="card-face-meta">
-                      <span v-if="row.imageCode" class="mono small">{{ row.imageCode }}</span>
+                      <span v-if="row.imageCode" class="small" :title="row.imageCode">{{ row.imageName || row.imageCode }}</span>
                       <span v-else class="muted small">电子卡</span>
                       <a :href="cardImageUrl(row)" target="_blank" rel="noopener" class="small">打开</a>
                     </div>
@@ -328,7 +328,8 @@
             </el-table-column>
             <el-table-column label="当前卡面" min-width="170">
               <template #default="{ row }">
-                <div class="mono small">{{ row.imageCode || '（无编号）' }}</div>
+                <div class="small">{{ row.imageName || row.imageCode || '（无编号）' }}</div>
+                <div v-if="row.imageCode" class="mono muted small">{{ row.imageCode }}</div>
                 <div class="muted small" style="word-break: break-all">{{ row.imageUrl || '（无地址）' }}</div>
               </template>
             </el-table-column>
@@ -345,7 +346,7 @@
                 <el-select v-if="row.cardType === 'PHYSICAL'" v-model="row.repairImageCode" filterable clearable
                            placeholder="选择图片库卡面" style="width: 100%">
                   <el-option v-for="img in qslImages" :key="img.id" :disabled="img.faceState === 'INVALID'"
-                             :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
+                             :label="`${img.name || img.code}${img.name && img.name !== img.code ? ' · ' + img.code : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
                              :value="img.code" />
                 </el-select>
                 <el-select v-else v-model="row.repairTemplateId" filterable clearable
@@ -434,7 +435,7 @@
               <el-select v-model="form.imageCode" filterable clearable style="flex: 1"
                          placeholder="必选：按编号选择卡片图片">
                 <el-option v-for="img in qslImages" :key="img.id" :disabled="img.faceState === 'INVALID'"
-                           :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
+                           :label="`${img.name || img.code}${img.name && img.name !== img.code ? ' · ' + img.code : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
                            :value="img.code" />
               </el-select>
               <el-button :icon="Picture" :disabled="!form.imageCode" @click="editSelectedImage">编辑图片</el-button>
@@ -493,7 +494,7 @@
           <el-select v-if="receivedCardForm.cardType === 'PHYSICAL'" v-model="receivedCardForm.imageCode"
                      filterable clearable placeholder="请选择卡片图片库中的卡面" style="width: 100%">
             <el-option v-for="img in qslImages" :key="img.id" :disabled="img.faceState === 'INVALID'"
-                       :label="`${img.code}${img.name && img.name !== img.code ? ' · ' + img.name : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
+                       :label="`${img.name || img.code}${img.name && img.name !== img.code ? ' · ' + img.code : ''}${img.faceState === 'INVALID' ? '（图片失效）' : ''}`"
                        :value="img.code" />
           </el-select>
           <template v-else>
@@ -557,11 +558,14 @@
 
     <el-dialog v-model="imageFormVisible" :title="imageForm.id ? '编辑卡片图片' : '新增卡片图片'" width="520px">
       <el-form :model="imageForm" label-width="92px">
-        <el-form-item label="编号" required>
-          <el-input v-model="imageForm.code" class="mono" placeholder="如 240701" />
+        <el-form-item v-if="imageForm.id" label="系统编号">
+          <el-input :model-value="imageForm.code" readonly class="mono" />
         </el-form-item>
-        <el-form-item label="名称">
-          <el-input v-model="imageForm.name" placeholder="缺省同编号" />
+        <el-form-item v-else label="编号">
+          <span class="muted">保存后由系统自动生成</span>
+        </el-form-item>
+        <el-form-item label="名称" required>
+          <el-input v-model="imageForm.name" placeholder="自定义名称，如：2026 秋季通联卡" maxlength="64" />
         </el-form-item>
         <el-form-item label="本地图片">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
@@ -614,7 +618,7 @@
         <el-form-item label="卡片图片">
           <el-select v-model="bulkForm.imageCode" clearable filterable style="width: 100%"
                      placeholder="按编号选择（可选）">
-            <el-option v-for="img in qslImages" :key="img.id" :label="img.code" :value="img.code" />
+            <el-option v-for="img in qslImages" :key="img.id" :label="img.name || img.code" :value="img.code" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -1244,13 +1248,8 @@ async function onPickImageFile(file) {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
     imageForm.imageUrl = typeof url === 'string' ? url : (url?.url || '')
-    if (!imageForm.code) {
-      const d = new Date()
-      const pad = (n) => String(n).padStart(2, '0')
-      imageForm.code = `IMG${d.getFullYear().toString().slice(-2)}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`
-    }
     if (!imageForm.name) imageForm.name = raw.name?.replace(/\.[^.]+$/, '') || ''
-    ElMessage.success('图片已上传，请确认编号后点「保存」')
+    ElMessage.success('图片已上传，请填写自定义名称后点「保存」')
   } catch (e) {
     ElMessage.error(e?.message || '图片上传失败')
   } finally {
@@ -1259,16 +1258,15 @@ async function onPickImageFile(file) {
 }
 
 async function saveImage() {
-  if (!imageForm.code.trim() || !imageForm.imageUrl.trim()) {
-    ElMessage.warning('编号和图片地址都不能为空')
+  if (!imageForm.name.trim() || !imageForm.imageUrl.trim()) {
+    ElMessage.warning('名称和图片地址都不能为空')
     return
   }
   savingImage.value = true
   try {
-    const body = {
-      code: imageForm.code.trim().toUpperCase(),
-      name: imageForm.name || '',
-      imageUrl: imageForm.imageUrl.trim(),
+  const body = {
+    name: imageForm.name.trim(),
+    imageUrl: imageForm.imageUrl.trim(),
       note: imageForm.note || ''
     }
     if (imageForm.id) await api.put(`/qsl-images/${imageForm.id}`, body)

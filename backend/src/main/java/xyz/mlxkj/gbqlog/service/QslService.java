@@ -702,6 +702,7 @@ public class QslService {
                 xyz.mlxkj.gbqlog.domain.entity.QslImage img = images.get(c.getImageCode());
                 if (img != null && Texts.hasText(img.getImageUrl())) {
                     c.setImageUrl(img.getImageUrl());
+                    c.setImageName(img.getName());
                 }
             }
         }
@@ -830,6 +831,7 @@ public class QslService {
             row.put("qslVia", c.getQslVia());
             row.put("note", c.getNote());
             row.put("imageCode", c.getImageCode());
+            row.put("imageName", c.getImageName());
             row.put("imageUrl", c.getImageUrl());
             row.put("eqslTemplateId", c.getEqslTemplateId());
             row.put("faceKind", c.getFaceKind());
@@ -884,7 +886,7 @@ public class QslService {
         } else {
             String code = card.getImageCode();
             if (Texts.hasText(code)) {
-                if (imageService.byCode(code) == null) imageService.create(code, code, url, "补图上传");
+                if (imageService.byCode(code) == null) imageService.createWithCode(code, code, url, "补图上传");
                 else imageService.updateImageUrlByCode(code, url);
             } else {
                 QslImage img = imageService.createAuto(url);
