@@ -3,7 +3,7 @@
 > 本文件是给后续 AI Agent / 开发者的**单一入口**。先读本页，再按任务跳转到相关文件；不要一上来把 `docs/`、`CHANGELOG.md`、整个源码全量读一遍。
 >
 > - 规范版本：**1.78.0**（2026-12-28 更新）
-> - Git：`E:\日志软件（GBQ)\gbqlog`，master HEAD `4fc2ee4`
+> - Git：`E:\日志软件（GBQ)\gbqlog`，应用版本 1.78.0（tag `v1.78.0` / 功能提交 `4fc2ee4`）
 > - 线上：`https://ham.mlxkj.xyz` = **1.78.0**；内网 `192.168.242.128:8088` 近期不可达（检查后再部署）
 > - 公开版：本文件（无凭据，随仓库提交）；本机凭据/内网运维信息见 `../Agents/AGENT.MD` §11（仅本机，不入库）。
 
@@ -372,7 +372,7 @@ docker compose up -d --build
    - 公网 `ham.mlxkj.xyz`：用户/管理员在系统管理→系统更新；更新器会下载 GitHub/Gitee 的 jar+dist，写入运行卷；检查 `/api/meta/config` version。
    - 内网 `192.168.242.128`：SSH `root`（本地凭据见 `../Agents/AGENT.MD`）；三容器 `gbqlog-mysql`/`gbqlog-backend`/`gbqlog-web`；手动可将 jar 放 `/app/runtime/app.jar` 或 `docker cp` 后 restart，dist 解到 `./usr/share/nginx/html` 后 reload；优先自动更新/运行卷方案（不要 `down -v`）。
 7. 生产验证：登录、`meta/config` 版本、关键 API、浏览器强刷、临时数据清理；数据库迁移 Vxx 成功日志。
-8. **当前状态（2026-12-28）**：公网 **1.78.0**；内网当前不可达；Git HEAD `4fc2ee4`；最新 tag `v1.78.0`。
+8. **当前状态（2026-12-28）**：公网 **1.78.0**；内网当前不可达；功能提交 `4fc2ee4`（tag `v1.78.0`）；最新 tag `v1.78.0`。
 
 > 发布/部署前先问用户是否要发布；不要无请求地改版本或上传 Release。用户明确要求测试时再跑生产验收。
 
@@ -398,7 +398,7 @@ docker compose up -d --build
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读 E:\日志软件（GBQ)\Agents\AGENT.MD 的 §0/§4 相关章节；公开指南是 gbqlog/AGENTS.md。
-代码在 E:\日志软件（GBQ)\gbqlog，当前 1.78.0，HEAD 4fc2ee4；公网 ham.mlxkj.xyz=1.78.0，内网 192.168.242.128 可能离线。
+代码在 E:\日志软件（GBQ)\gbqlog，当前 1.78.0，tag v1.78.0；公网 ham.mlxkj.xyz=1.78.0，内网 192.168.242.128 可能离线。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -420,4 +420,4 @@ docker compose up -d --build
 
 ---
 
-*最后核对：2026-12-28；Git HEAD `4fc2ee4`；公网 1.78.0；内网离线；后端 140 测试 / 前端 16 项 smoke 通过。*
+*最后核对：2026-12-28；功能提交 `4fc2ee4`（tag `v1.78.0`）；公网 1.78.0；内网离线；后端 140 测试 / 前端 16 项 smoke 通过。*
