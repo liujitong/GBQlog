@@ -31,6 +31,24 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    chunkSizeWarningLimit: 1500
+    chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      output: {
+        // 拆出稳定的第三方依赖：业务代码更新后，浏览器仍可命中缓存；
+        // 图表 / 地图 / 二维码只有对应页面才加载。
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          const p = id.replace(/\\/g, '/')
+          if (p.includes('@element-plus/icons-vue')) return 'vue-vendor'
+          if (p.includes('element-plus')) return 'element-plus'
+          if (p.includes('echarts') || p.includes('zrender')) return 'echarts'
+          if (p.includes('leaflet')) return 'leaflet'
+          if (p.includes('qrcode')) return 'qrcode'
+          if (p.includes('/vue/') || p.includes('vue-router') || p.includes('pinia')
+            || p.includes('@vue/') || p.includes('vue-i18n') || p.includes('@intlify')) return 'vue-vendor'
+          return 'vendor'
+        }
+      }
+    }
   }
 })

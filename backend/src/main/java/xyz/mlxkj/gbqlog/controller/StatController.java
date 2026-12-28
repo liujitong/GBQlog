@@ -43,6 +43,12 @@ public class StatController {
         return ApiResponse.ok(statService.allStats(SecurityUtils.requireUser()));
     }
 
+    /** 通联实验室（实验功能）：活动日历、成就、DXCC 时间线、奖项进度、时段热力图 */
+    @GetMapping("/lab")
+    public ApiResponse<Map<String, Object>> lab() {
+        return ApiResponse.ok(statService.labStats(SecurityUtils.requireUser()));
+    }
+
     /** 地图分布：按呼号聚合的坐标点 + 国家/网格汇总 */
     @GetMapping("/geo")
     public ApiResponse<Map<String, Object>> geo(@RequestParam(defaultValue = "2000") int limit,

@@ -9,6 +9,9 @@
         </p>
       </div>
       <div class="toolbar">
+        <el-button @click="$router.push('/lab')">
+          <el-icon style="margin-right: 4px"><TrendCharts /></el-icon>通联实验室
+        </el-button>
         <el-button :icon="Refresh" :loading="loading" @click="reload">刷新</el-button>
       </div>
     </div>
@@ -90,6 +93,11 @@
         <div class="stat-label">网格统计</div>
         <div class="stat-value">{{ stats.grids4 ?? 0 }}</div>
         <div class="stat-hint">4 位网格；6 位网格 {{ stats.grids6 ?? 0 }} 个</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-label">活跃天数</div>
+        <div class="stat-value">{{ num(stats.activeDays) }}</div>
+        <div class="stat-hint">有通联记录的 UTC 天数</div>
       </div>
     </div>
 
@@ -256,8 +264,8 @@ import { useAppStore } from '@/store/app'
 import ChartBox from '@/components/ChartBox.vue'
 import { countryName } from '@/utils/dxcc'
 import CountryTag from '@/components/CountryTag.vue'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
+// Leaflet 只在展开地图时才加载（约 150 KB），避免拉慢统计页首屏
+let L = null
 
 const { t, locale } = useI18n()
 const app = useAppStore()
@@ -362,14 +370,27 @@ async function reload() {
     const statsReq = scoped && !scopeLogbookId.value
       ? Promise.resolve({})
       : api.get(scoped ? `/stats/logbook/${scopeLogbookId.value}` : '/stats/all')
-    const [all, mc] = await Promise.all([
+    const geoUrl = stationFilter.value
+      ? `/stats/geo?limit=2000&stationId=${stationFilter.value}`
+      : '/stats/geo?limit=2000'
+    // 统计、底图配置、地图点位三路并行，少等两次串行往返
+    const [all, mc, g] = await Promise.all([
       statsReq,
-      api.get('/stats/map-config').catch(() => ({ configured: false }))
+      api.get('/stats/map-config').catch(() => ({ configured: false })),
+      api.get(geoUrl).catch(() => null)
     ])
     stats.value = all || {}
     mapConfig.value = mc || { configured: false }
-    await loadGeo()
+    if (g) geo.value = g
     await nextTick()
+    if (mapReady.value) {
+      try {
+        drawStations()
+        drawPoints()
+      } catch (e) {
+        console.error('[stats] draw failed', e)
+      }
+    }
   } catch (e) {
     console.error('[stats] reload failed', e)
   } finally {
@@ -527,6 +548,13 @@ async function ensureMap() {
   if (!mapEl.value) return
   mapError.value = ''
   try {
+    if (!L) {
+      const [mod] = await Promise.all([
+        import('leaflet'),
+        import('leaflet/dist/leaflet.css')
+      ])
+      L = mod.default || mod
+    }
     map = L.map(mapEl.value, {
       center: [mapConfig.value.centerLat || 34.5, mapConfig.value.centerLon || 108.9],
       zoom: mapConfig.value.zoom || 4,
@@ -546,7 +574,13 @@ async function ensureMap() {
     }
     map.on('zoomend', () => { drawStations() })
     mapReady.value = true
-    loadGeo()
+    // geo 已随 reload 并行取回，直接绘制；没有数据时再按需拉一次
+    if (geo.value && (geo.value.points || geo.value.stations)) {
+      drawStations()
+      drawPoints()
+    } else {
+      loadGeo()
+    }
   } catch (e) {
     console.error('[stats] map init failed', e)
     mapError.value = e.message || String(e)
@@ -913,4 +947,44 @@ function destroyMap() {
 .rank-bar { flex: 1; height: 10px; border-radius: 999px; background: #eef2f8; overflow: hidden; }
 .rank-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0f9d94, #34d399); }
 .rank-value { width: 42px; text-align: right; font-size: 12px; }
+
+/* 卡片块统一大小：8 张统计卡 = 桌面 4×2 / 手机 2×4；距离卡 4 列等宽等高 */
+.stat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.stat-card {
+  min-height: 118px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.distance-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.distance-card {
+  min-height: 92px;
+  justify-content: center;
+}
+@media (max-width: 1100px) {
+  .stat-grid,
+  .distance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .stat-grid,
+  .distance-grid {
+    gap: 10px;
+  }
+  .stat-card {
+    min-height: 104px;
+  }
+  .distance-card {
+    min-height: 88px;
+    padding: 10px 12px;
+  }
+  .distance-card b {
+    font-size: 19px;
+  }
+}
 </style>

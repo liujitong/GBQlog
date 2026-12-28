@@ -48,6 +48,7 @@
             <span>{{ t('nav.stats') }}</span>
           </template>
           <el-menu-item index="/stats">通联概览</el-menu-item>
+          <el-menu-item index="/lab">通联实验室 <span class="menu-beta">实验</span></el-menu-item>
           <el-menu-item index="/map">地图视角</el-menu-item>
           <el-menu-item index="/globe">地球视角</el-menu-item>
         </el-sub-menu>
@@ -378,6 +379,20 @@ async function onUserCommand(cmd) {
 .nav-menu :deep(.el-menu-item.is-active) {
   background: var(--primary-soft);
   font-weight: 650;
+}
+
+.menu-beta {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  color: #d46b08;
+  font-size: 10px;
+  line-height: 1.4;
+  font-weight: 500;
+  vertical-align: middle;
 }
 
 .author-link {

@@ -49,6 +49,7 @@ public class StatService {
     private final AccessService accessService;
     private final xyz.mlxkj.gbqlog.config.AppProperties props;
     private final DxccNames dxccNames;
+    private final DxccService dxccService;
 
     /**
      * 单本日志簿统计。
@@ -155,6 +156,7 @@ public class StatService {
         long total = count(scope, null);
         m.put("qsoTotal", total);
         m.put("dxccCount", dxccCount(scope));
+        m.put("activeDays", activeDays(scope));
         putConfirmAndGridStats(m, scope, total);
         m.put("thisMonth", count(scope, w -> w.ge("qso_time_utc", thisMonth).lt("qso_time_utc", thisMonth.plusMonths(1))));
         m.put("lastMonth", count(scope, w -> w.ge("qso_time_utc", lastMonth).lt("qso_time_utc", thisMonth)));
@@ -342,57 +344,120 @@ public class StatService {
     }
 
     private void putConfirmAndGridStats(Map<String, Object> m, StatScope scope, long total) {
-        long qslSent = count(scope, w -> w.eq("qsl_sent", "Y"));
-        long qslRcvd = count(scope, w -> w.eq("qsl_rcvd", "Y"));
-        long confirmed = count(scope, w -> w.and(x -> x.isNotNull("confirmed_at")
-                .or().eq("qsl_rcvd", "Y")
-                .or().eq("lotw_rcvd", "Y")
-                .or().eq("eqsl_rcvd", "Y")));
+        // 一次聚合查询算完 8 个确认/卡片计数，避免整表被重复扫描 8 次（大数据量下差异明显）
+        long qslSent = 0, qslRcvd = 0, confirmed = 0, signed = 0;
+        long lotwSent = 0, lotwRcvd = 0, eqslSent = 0, eqslRcvd = 0;
+        if (!scope.noLogbooks()) {
+            List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope).select(
+                    "SUM(CASE WHEN qsl_sent = 'Y' THEN 1 ELSE 0 END) AS qslsent",
+                    "SUM(CASE WHEN qsl_rcvd = 'Y' THEN 1 ELSE 0 END) AS qslrcvd",
+                    "SUM(CASE WHEN confirmed_at IS NOT NULL OR qsl_rcvd = 'Y' OR lotw_rcvd = 'Y' OR eqsl_rcvd = 'Y' THEN 1 ELSE 0 END) AS confirmed",
+                    "SUM(CASE WHEN signed_at IS NOT NULL THEN 1 ELSE 0 END) AS signed",
+                    "SUM(CASE WHEN lotw_sent = 'Y' THEN 1 ELSE 0 END) AS lotwsent",
+                    "SUM(CASE WHEN lotw_rcvd = 'Y' THEN 1 ELSE 0 END) AS lotwrcvd",
+                    "SUM(CASE WHEN eqsl_sent = 'Y' THEN 1 ELSE 0 END) AS eqslsent",
+                    "SUM(CASE WHEN eqsl_rcvd = 'Y' THEN 1 ELSE 0 END) AS eqslrcvd"));
+            if (!rows.isEmpty() && rows.get(0) != null) {
+                Map<String, Object> r = rows.get(0);
+                qslSent = number(r.get("qslsent")).longValue();
+                qslRcvd = number(r.get("qslrcvd")).longValue();
+                confirmed = number(r.get("confirmed")).longValue();
+                signed = number(r.get("signed")).longValue();
+                lotwSent = number(r.get("lotwsent")).longValue();
+                lotwRcvd = number(r.get("lotwrcvd")).longValue();
+                eqslSent = number(r.get("eqslsent")).longValue();
+                eqslRcvd = number(r.get("eqslrcvd")).longValue();
+            }
+        }
         m.put("qslSent", qslSent);
         m.put("qslRcvd", qslRcvd);
-        m.put("confirmed", confirmed);
         // 「对方已签收」只由寄出卡的 SIGNED 写入；来卡是本人签收，记在 qsl_rcvd，不进这个数
-        m.put("signed", count(scope, w -> w.isNotNull("signed_at")));
-        m.put("lotwSent", count(scope, w -> w.eq("lotw_sent", "Y")));
-        m.put("lotwRcvd", count(scope, w -> w.eq("lotw_rcvd", "Y")));
-        m.put("eqslSent", count(scope, w -> w.eq("eqsl_sent", "Y")));
-        m.put("eqslRcvd", count(scope, w -> w.eq("eqsl_rcvd", "Y")));
+        m.put("signed", signed);
+        m.put("lotwSent", lotwSent);
+        m.put("lotwRcvd", lotwRcvd);
+        m.put("eqslSent", eqslSent);
+        m.put("eqslRcvd", eqslRcvd);
+        m.put("confirmed", confirmed);
         m.put("confirmRate", total == 0 ? 0 : Math.round(confirmed * 1000.0 / total) / 10.0);
 
         // 已通联网格：4 位 / 6 位分别去重（4 位包含 6 位的前 4 位）
-        java.util.Set<String> g4 = new java.util.HashSet<>();
-        java.util.Set<String> g6 = new java.util.HashSet<>();
-        if (!scope.noLogbooks()) {
-            List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope).select("grid", "lat", "lon"));
-            for (Map<String, Object> r : rows) {
-                if (r == null) {
-                    continue;
-                }
-                String g = r.get("grid") == null ? "" : String.valueOf(r.get("grid")).trim().toUpperCase(java.util.Locale.ROOT);
-                // 只有 4 位网格时用坐标反算 6 位，与地图页 6 位方格口径一致
-                if (g.length() < 6 && r.get("lat") != null && r.get("lon") != null) {
-                    try {
-                        String derived = xyz.mlxkj.gbqlog.util.GridUtil.fromLatLon(
-                                new java.math.BigDecimal(String.valueOf(r.get("lat"))),
-                                new java.math.BigDecimal(String.valueOf(r.get("lon"))));
-                        if (derived != null && derived.length() >= 6) g = derived.toUpperCase(java.util.Locale.ROOT);
-                    } catch (Exception ignore) {
-                        // 坐标异常就沿用原网格
-                    }
-                }
-                if (g.length() >= 4) g4.add(g.substring(0, 4));
-                if (g.length() >= 6) g6.add(g.substring(0, 6));
-            }
-        }
-        m.put("grids4", g4.size());
-        m.put("grids6", g6.size());
+        int[] grids = gridCounts(scope);
+        m.put("grids4", grids[0]);
+        m.put("grids6", grids[1]);
         // VUCC 不是“所有波段的网格数”，而是 6m 及以上 VHF/UHF 波段的 4 位网格去重。
-        List<Map<String, Object>> vuccRows = qsoMapper.selectMaps(scoped(scope)
+        List<Map<String, Object>> vuccRows = scope.noLogbooks() ? List.of()
+                : qsoMapper.selectMaps(scoped(scope)
                 .select("COUNT(DISTINCT LEFT(grid,4)) AS v")
                 .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 4")
                 .in("band", List.of("6m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "1.25m", "33cm")));
         m.put("vucc", vuccRows.isEmpty() ? 0 : number(vuccRows.get(0).get("v")).longValue());
         putDistanceStats(m, scope);
+    }
+
+    /** 4 位 / 6 位网格去重数：只有 4 位网格时用坐标反算 6 位，与地图页 6 位方格口径一致。 */
+    private int[] gridCounts(StatScope scope) {
+        if (scope.noLogbooks()) {
+            return new int[]{0, 0};
+        }
+        java.util.Set<String> g4 = new java.util.HashSet<>();
+        java.util.Set<String> g6 = new java.util.HashSet<>();
+        List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope).select("grid", "lat", "lon"));
+        for (Map<String, Object> r : rows) {
+            if (r == null) {
+                continue;
+            }
+            String g = r.get("grid") == null ? "" : String.valueOf(r.get("grid")).trim().toUpperCase(Locale.ROOT);
+            if (g.length() < 6 && r.get("lat") != null && r.get("lon") != null) {
+                try {
+                    String derived = xyz.mlxkj.gbqlog.util.GridUtil.fromLatLon(
+                            new java.math.BigDecimal(String.valueOf(r.get("lat"))),
+                            new java.math.BigDecimal(String.valueOf(r.get("lon"))));
+                    if (derived != null && derived.length() >= 6) g = derived.toUpperCase(Locale.ROOT);
+                } catch (Exception ignore) {
+                    // 坐标异常就沿用原网格
+                }
+            }
+            if (g.length() >= 4) g4.add(g.substring(0, 4));
+            if (g.length() >= 6) g6.add(g.substring(0, 6));
+        }
+        return new int[]{g4.size(), g6.size()};
+    }
+
+    /** 活跃天数：至少有一条 QSO 的 UTC 日期数。 */
+    private long activeDays(StatScope scope) {
+        if (scope.noLogbooks()) {
+            return 0;
+        }
+        List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope)
+                .select("COUNT(DISTINCT CAST(qso_time_utc AS DATE)) AS v"));
+        return rows.isEmpty() ? 0 : number(rows.get(0).get("v")).longValue();
+    }
+
+    /**
+     * WAZ 覆盖的 CQ 分区数：优先用库里的 cqz，缺失时按呼号解析补全，
+     * 与 QSO 列表展示的「推测分区」保持同一口径。
+     */
+    private long cqzCount(StatScope scope) {
+        if (scope.noLogbooks()) {
+            return 0;
+        }
+        List<Map<String, Object>> rows = qsoMapper.selectMaps(scoped(scope)
+                .select("callsign", "cqz", "ituz"));
+        Set<Integer> zones = new java.util.HashSet<>();
+        for (Map<String, Object> r : rows) {
+            Integer cqz = r.get("cqz") == null ? null : number(r.get("cqz")).intValue();
+            Integer ituz = r.get("ituz") == null ? null : number(r.get("ituz")).intValue();
+            String call = str(r.get("callsign"));
+            if ((cqz == null || ituz == null) && call != null && !call.isBlank()) {
+                DxccService.DxccInfo info = dxccService.resolve(call);
+                if (cqz == null) cqz = info.cqZone();
+                if (ituz == null) ituz = info.ituZone();
+            }
+            if (cqz != null && cqz >= 1 && cqz <= 40) {
+                zones.add(cqz);
+            }
+        }
+        return zones.size();
     }
 
     /** 按 my_grid / 对方 grid 计算大圆距离，给出总距离、赤道/地月倍数、最远/最近等。 */
@@ -503,6 +568,7 @@ public class StatService {
             m.put("qslSent", 0);
             m.put("qslRcvd", 0);
             m.put("dxccCount", 0);
+            m.put("activeDays", 0);
             m.put("lotwSent", 0);
             m.put("lotwRcvd", 0);
             m.put("eqslSent", 0);
@@ -527,6 +593,7 @@ public class StatService {
         m.put("qsoTotal", total);
         putConfirmAndGridStats(m, scope, total);
         putCardStats(m, scope);
+        m.put("activeDays", activeDays(scope));
 
         // DXCC 需要按实体去重，不能用 count(*)。
         // 注意：qso.dxcc 这个数字列并没有被写入（实体解析只落到 country/cont/cqz/ituz），
@@ -1171,6 +1238,378 @@ public class StatService {
 
     private Number number(Object v) {
         return v instanceof Number n ? n : 0;
+    }
+
+    private static LocalDate asLocalDate(Object v) {
+        if (v == null) return null;
+        if (v instanceof LocalDate d) return d;
+        if (v instanceof java.sql.Date d) return d.toLocalDate();
+        if (v instanceof LocalDateTime dt) return dt.toLocalDate();
+        if (v instanceof java.sql.Timestamp ts) return ts.toLocalDateTime().toLocalDate();
+        String s = String.valueOf(v).trim();
+        if (s.length() >= 10) {
+            try {
+                return LocalDate.parse(s.substring(0, 10));
+            } catch (Exception ignore) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static LocalDateTime asLocalDateTime(Object v) {
+        if (v == null) return null;
+        if (v instanceof LocalDateTime dt) return dt;
+        if (v instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
+        if (v instanceof java.sql.Date d) return d.toLocalDate().atStartOfDay();
+        if (v instanceof LocalDate d) return d.atStartOfDay();
+        String s = String.valueOf(v).trim().replace(' ', 'T');
+        try {
+            return LocalDateTime.parse(s.length() > 19 ? s.substring(0, 19) : s);
+        } catch (Exception ignore) {
+            try {
+                return LocalDate.parse(s.substring(0, Math.min(10, s.length()))).atStartOfDay();
+            } catch (Exception e) {
+                return null;
+            }
+        }
+    }
+
+    private static Map<String, Object> award(String id, String name, String desc, long value,
+                                              long target, String unit, String extra) {
+        Map<String, Object> a = new LinkedHashMap<>();
+        a.put("id", id);
+        a.put("name", name);
+        a.put("desc", desc);
+        a.put("value", value);
+        a.put("target", target);
+        a.put("unit", unit);
+        a.put("extra", extra);
+        a.put("percent", target <= 0 ? 0 : Math.min(100, Math.round(value * 1000.0 / target) / 10.0));
+        return a;
+    }
+
+    private static void achievement(List<Map<String, Object>> list, String id, String title, String desc,
+                                    String icon, long current, long target) {
+        Map<String, Object> a = new LinkedHashMap<>();
+        a.put("id", id);
+        a.put("title", title);
+        a.put("desc", desc);
+        a.put("icon", icon);
+        a.put("current", current);
+        a.put("target", target);
+        a.put("achieved", current >= target);
+        a.put("percent", target <= 0 ? 100 : Math.min(100, Math.round(current * 1000.0 / target) / 10.0));
+        list.add(a);
+    }
+
+    /**
+     * 通联实验室（实验性功能）：参考 Wavelog / QLog 等主流日志软件补充的活动日历、
+     * 成就徽章、DXCC 时间线、奖项进度与波段×UTC 时段热力图。
+     *
+     * <p>全部基于当前用户可读日志簿的实时聚合，不新增数据表；口径与「全盘统计」一致，
+     * 权限范围同样走 {@link #scopeOfAll(AuthUser, List)}。</p>
+     */
+    public Map<String, Object> labStats(AuthUser user) {
+        List<Logbook> books = readableLogbooks(user);
+        StatScope scope = scopeOfAll(user, books);
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("generatedAt", LocalDateTime.now(java.time.ZoneOffset.UTC));
+
+        // 1) 一次聚合拿总量、活跃天数、波段/模式/大洲数与 LoTW/QSL 确认数
+        long total = 0, activeDays = 0, bandCount = 0, modeCount = 0, continentCount = 0;
+        long lotwRcvd = 0, qslRcvd = 0;
+        List<Map<String, Object>> summary = qsoMapper.selectMaps(scoped(scope).select(
+                "COUNT(*) AS total",
+                "COUNT(DISTINCT CAST(qso_time_utc AS DATE)) AS days",
+                "COUNT(DISTINCT band) AS bands",
+                "COUNT(DISTINCT mode) AS modes",
+                "COUNT(DISTINCT cont) AS conts",
+                "SUM(CASE WHEN lotw_rcvd = 'Y' THEN 1 ELSE 0 END) AS lotwrcvd",
+                "SUM(CASE WHEN qsl_rcvd = 'Y' THEN 1 ELSE 0 END) AS qslrcvd"));
+        if (!summary.isEmpty() && summary.get(0) != null) {
+            Map<String, Object> r = summary.get(0);
+            total = number(r.get("total")).longValue();
+            activeDays = number(r.get("days")).longValue();
+            bandCount = number(r.get("bands")).longValue();
+            modeCount = number(r.get("modes")).longValue();
+            continentCount = number(r.get("conts")).longValue();
+            lotwRcvd = number(r.get("lotwrcvd")).longValue();
+            qslRcvd = number(r.get("qslrcvd")).longValue();
+        }
+        out.put("total", total);
+        out.put("activeDays", activeDays);
+        out.put("bandCount", bandCount);
+        out.put("modeCount", modeCount);
+        out.put("continentCount", continentCount);
+        out.put("lotwRcvd", lotwRcvd);
+        out.put("qslRcvd", qslRcvd);
+
+        // 2) 每日通联量 → 活动热力图 + 连续通联天数（按 UTC 日期，与库内存储口径一致）
+        Map<LocalDate, Long> dayCounts = new java.util.TreeMap<>();
+        List<Map<String, Object>> dayRows = qsoMapper.selectMaps(scoped(scope)
+                .select("CAST(qso_time_utc AS DATE) AS d", "COUNT(*) AS v")
+                .groupBy("CAST(qso_time_utc AS DATE)"));
+        for (Map<String, Object> r : dayRows) {
+            LocalDate d = asLocalDate(r.get("d"));
+            if (d != null) dayCounts.merge(d, number(r.get("v")).longValue(), Long::sum);
+        }
+        List<Map<String, Object>> heatDays = new ArrayList<>(365);
+        LocalDate start = today.minusDays(364);
+        for (int i = 0; i < 365; i++) {
+            LocalDate d = start.plusDays(i);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("date", d.toString());
+            item.put("count", dayCounts.getOrDefault(d, 0L));
+            heatDays.add(item);
+        }
+        long longestStreak = 0, run = 0;
+        LocalDate prev = null;
+        for (LocalDate d : dayCounts.keySet()) {
+            if (dayCounts.getOrDefault(d, 0L) <= 0) continue;
+            if (prev != null && d.equals(prev.plusDays(1))) run++;
+            else run = 1;
+            longestStreak = Math.max(longestStreak, run);
+            prev = d;
+        }
+        long currentStreak = 0;
+        LocalDate cursor = dayCounts.getOrDefault(today, 0L) > 0 ? today
+                : (dayCounts.getOrDefault(today.minusDays(1), 0L) > 0 ? today.minusDays(1) : null);
+        while (cursor != null && dayCounts.getOrDefault(cursor, 0L) > 0) {
+            currentStreak++;
+            cursor = cursor.minusDays(1);
+        }
+        Map<String, Object> bestDay = new LinkedHashMap<>();
+        bestDay.put("date", null);
+        bestDay.put("count", 0L);
+        long bestCount = 0;
+        for (Map.Entry<LocalDate, Long> e : dayCounts.entrySet()) {
+            if (e.getValue() > bestCount) {
+                bestCount = e.getValue();
+                bestDay.put("date", e.getKey().toString());
+                bestDay.put("count", e.getValue());
+            }
+        }
+        Map<String, Object> activity = new LinkedHashMap<>();
+        activity.put("days", heatDays);
+        activity.put("activeDays", activeDays);
+        activity.put("currentStreak", currentStreak);
+        activity.put("longestStreak", longestStreak);
+        activity.put("bestDay", bestDay);
+        activity.put("year", today.getYear());
+        out.put("activity", activity);
+
+        // 3) 波段 × UTC 小时热力图
+        Map<String, Long> bandTotals = new LinkedHashMap<>();
+        Map<Integer, Long> hourTotals = new LinkedHashMap<>();
+        java.util.Set<Integer> coveredHours = new java.util.HashSet<>();
+        List<Map<String, Object>> hbRows = qsoMapper.selectMaps(scoped(scope)
+                .select("HOUR(qso_time_utc) AS h", "COALESCE(band,'UNKNOWN') AS b", "COUNT(*) AS v")
+                .groupBy("HOUR(qso_time_utc)", "COALESCE(band,'UNKNOWN')"));
+        for (Map<String, Object> r : hbRows) {
+            int h = number(r.get("h")).intValue();
+            String b = r.get("b") == null ? "UNKNOWN" : String.valueOf(r.get("b"));
+            long v = number(r.get("v")).longValue();
+            bandTotals.merge(b, v, Long::sum);
+            hourTotals.merge(h, v, Long::sum);
+            coveredHours.add(h);
+        }
+        List<String> topBands = bandTotals.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
+                .limit(8).map(Map.Entry::getKey).toList();
+        List<Map<String, Object>> cells = new ArrayList<>();
+        Map<String, Long> cellLookup = new HashMap<>();
+        for (Map<String, Object> r : hbRows) {
+            int h = number(r.get("h")).intValue();
+            String b = r.get("b") == null ? "UNKNOWN" : String.valueOf(r.get("b"));
+            if (topBands.contains(b)) cellLookup.put(b + "|" + h, number(r.get("v")).longValue());
+        }
+        long maxCell = 0;
+        List<Long> hourList = new ArrayList<>(24);
+        for (int h = 0; h < 24; h++) hourList.add(hourTotals.getOrDefault(h, 0L));
+        for (String b : topBands) {
+            for (int h = 0; h < 24; h++) {
+                long v = cellLookup.getOrDefault(b + "|" + h, 0L);
+                maxCell = Math.max(maxCell, v);
+                Map<String, Object> cell = new LinkedHashMap<>();
+                cell.put("band", b);
+                cell.put("hour", h);
+                cell.put("count", v);
+                cells.add(cell);
+            }
+        }
+        int peakHour = 0;
+        long peakCount = -1;
+        for (int h = 0; h < 24; h++) {
+            long v = hourTotals.getOrDefault(h, 0L);
+            if (v > peakCount) {
+                peakCount = v;
+                peakHour = h;
+            }
+        }
+        Map<String, Object> hourBand = new LinkedHashMap<>();
+        hourBand.put("bands", topBands);
+        hourBand.put("bandTotals", topBands.stream().map(b -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("band", b);
+            item.put("count", bandTotals.getOrDefault(b, 0L));
+            return item;
+        }).toList());
+        hourBand.put("cells", cells);
+        hourBand.put("hourTotals", hourList);
+        hourBand.put("maxCell", maxCell);
+        hourBand.put("peakHour", peakHour);
+        hourBand.put("peakCount", Math.max(0, peakCount));
+        hourBand.put("hoursCovered", coveredHours.size());
+        out.put("hourBand", hourBand);
+
+        // 4) DXCC 时间线：每个实体首次通联的时间
+        List<Map<String, Object>> dxRows = qsoMapper.selectMaps(scoped(scope)
+                .select("country AS c", "MIN(qso_time_utc) AS t", "COUNT(*) AS v")
+                .isNotNull("country").ne("country", "").ne("country", "Unknown")
+                .groupBy("country"));
+        List<Map<String, Object>> timeline = new ArrayList<>();
+        Map<Integer, Long> newByYear = new java.util.TreeMap<>();
+        for (Map<String, Object> r : dxRows) {
+            String country = r.get("c") == null ? "" : String.valueOf(r.get("c"));
+            if (country.isBlank()) continue;
+            LocalDateTime first = asLocalDateTime(r.get("t"));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("country", country);
+            item.put("nameZh", dxccNames.zh(country));
+            item.put("nameEn", dxccNames.en(country));
+            item.put("flag", Flags.ofEntity(country));
+            String iso2 = Flags.iso2Of(country);
+            item.put("iso2", iso2 == null ? null : iso2.toLowerCase(Locale.ROOT));
+            item.put("firstTime", first);
+            item.put("firstDate", first == null ? null : first.toLocalDate().toString());
+            item.put("count", number(r.get("v")).longValue());
+            timeline.add(item);
+            if (first != null) newByYear.merge(first.getYear(), 1L, Long::sum);
+        }
+        timeline.sort((a, b) -> {
+            LocalDateTime at = (LocalDateTime) a.get("firstTime");
+            LocalDateTime bt = (LocalDateTime) b.get("firstTime");
+            if (at == null && bt == null) return 0;
+            if (at == null) return 1;
+            if (bt == null) return -1;
+            return at.compareTo(bt);
+        });
+        List<Map<String, Object>> timelineYear = new ArrayList<>();
+        newByYear.forEach((y, c) -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("year", y);
+            item.put("count", c);
+            timelineYear.add(item);
+        });
+        Map<String, Object> dxccTimeline = new LinkedHashMap<>();
+        dxccTimeline.put("total", timeline.size());
+        dxccTimeline.put("items", timeline);
+        dxccTimeline.put("byYear", timelineYear);
+        out.put("dxccTimeline", dxccTimeline);
+
+        // 5) 奖项进度：DXCC / WAS / WAZ / IOTA / VUCC / 网格 / POTA / WWFF / SOTA
+        long dxccWorked = dxccCount(scope);
+        List<Map<String, Object>> dxccConfirmedRows = qsoMapper.selectMaps(scoped(scope)
+                .select("COUNT(DISTINCT country) AS v")
+                .isNotNull("country").ne("country", "Unknown").ne("country", "")
+                .and(w -> w.isNotNull("confirmed_at").or().eq("qsl_rcvd", "Y")
+                        .or().eq("lotw_rcvd", "Y").or().eq("eqsl_rcvd", "Y")));
+        long dxccConfirmed = dxccConfirmedRows.isEmpty() ? 0
+                : number(dxccConfirmedRows.get(0).get("v")).longValue();
+        int[] grids = gridCounts(scope);
+        long vucc = 0;
+        List<Map<String, Object>> vuccRows = qsoMapper.selectMaps(scoped(scope)
+                .select("COUNT(DISTINCT LEFT(grid,4)) AS v")
+                .isNotNull("grid").apply("CHAR_LENGTH(grid) >= 4")
+                .in("band", List.of("6m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "1.25m", "33cm")));
+        if (!vuccRows.isEmpty()) vucc = number(vuccRows.get(0).get("v")).longValue();
+        List<Map<String, Object>> refRows = qsoMapper.selectMaps(scoped(scope).select(
+                "COUNT(DISTINCT CASE WHEN country IN ('United States','United States of America','USA') AND CHAR_LENGTH(state) = 2 THEN UPPER(state) END) AS was",
+                "COUNT(DISTINCT NULLIF(iota, '')) AS iota",
+                "COUNT(DISTINCT NULLIF(pota_ref, '')) AS pota",
+                "COUNT(DISTINCT NULLIF(wwff_ref, '')) AS wwff",
+                "COUNT(DISTINCT NULLIF(sota_ref, '')) AS sota"));
+        long was = 0, iota = 0, pota = 0, wwff = 0, sota = 0;
+        if (!refRows.isEmpty() && refRows.get(0) != null) {
+            Map<String, Object> r = refRows.get(0);
+            was = number(r.get("was")).longValue();
+            iota = number(r.get("iota")).longValue();
+            pota = number(r.get("pota")).longValue();
+            wwff = number(r.get("wwff")).longValue();
+            sota = number(r.get("sota")).longValue();
+        }
+        long waz = cqzCount(scope);
+        List<Map<String, Object>> awards = new ArrayList<>();
+        awards.add(award("dxcc", "DXCC 实体", "已确认实体满 100 个可申请 DXCC 基础奖",
+                dxccConfirmed, 100, "个", "已通联 " + dxccWorked + " 个"));
+        awards.add(award("was", "WAS 美国州", "美国 50 州通联收集",
+                was, 50, "州", "Worked All States"));
+        awards.add(award("waz", "WAZ 分区", "CQ 分区 1–40 收集",
+                waz, 40, "区", "Worked All Zones"));
+        awards.add(award("iota", "IOTA 岛屿", "100 岛奖里程碑",
+                iota, 100, "岛", "Islands on the Air"));
+        awards.add(award("vucc", "VUCC 甚高频网格", "6m 及以上波段 4 位网格",
+                vucc, 100, "格", "VHF/UHF 网格收集"));
+        awards.add(award("grids4", "4 位网格", "Maidenhead 4 位网格去重",
+                grids[0], 100, "格", "网格收集里程碑"));
+        awards.add(award("grids6", "6 位网格", "Maidenhead 6 位网格去重",
+                grids[1], 100, "格", "精细定位网格"));
+        awards.add(award("pota", "POTA 公园", "已通联的 POTA 公园编号",
+                pota, 25, "个", "Parks on the Air"));
+        awards.add(award("wwff", "WWFF 保护区", "已通联的 WWFF 保护区编号",
+                wwff, 25, "个", "World Wide Flora & Fauna"));
+        awards.add(award("sota", "SOTA 山峰", "已通联的 SOTA 山峰编号",
+                sota, 25, "个", "Summits on the Air"));
+        out.put("awards", awards);
+
+        // 按波段 DXCC 进度（已通联 / 已确认）
+        Map<String, Long> bandWorked = new LinkedHashMap<>();
+        for (Map<String, Object> r : qsoMapper.selectMaps(scoped(scope)
+                .select("COALESCE(band,'UNKNOWN') AS b", "COUNT(DISTINCT country) AS v")
+                .isNotNull("country").ne("country", "").ne("country", "Unknown")
+                .groupBy("COALESCE(band,'UNKNOWN')"))) {
+            bandWorked.put(String.valueOf(r.get("b")), number(r.get("v")).longValue());
+        }
+        Map<String, Long> bandConfirmed = new LinkedHashMap<>();
+        for (Map<String, Object> r : qsoMapper.selectMaps(scoped(scope)
+                .select("COALESCE(band,'UNKNOWN') AS b", "COUNT(DISTINCT country) AS v")
+                .isNotNull("country").ne("country", "").ne("country", "Unknown")
+                .and(w -> w.isNotNull("confirmed_at").or().eq("qsl_rcvd", "Y")
+                        .or().eq("lotw_rcvd", "Y").or().eq("eqsl_rcvd", "Y"))
+                .groupBy("COALESCE(band,'UNKNOWN')"))) {
+            bandConfirmed.put(String.valueOf(r.get("b")), number(r.get("v")).longValue());
+        }
+        List<Map<String, Object>> dxccByBand = new ArrayList<>();
+        bandWorked.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
+                .limit(8)
+                .forEach(e -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("band", e.getKey());
+                    item.put("worked", e.getValue());
+                    item.put("confirmed", bandConfirmed.getOrDefault(e.getKey(), 0L));
+                    dxccByBand.add(item);
+                });
+        out.put("dxccByBand", dxccByBand);
+
+        // 6) 成就徽章（12 个，按当前可读数据实时判定）
+        List<Map<String, Object>> achievements = new ArrayList<>();
+        achievement(achievements, "first_qso", "首通纪念", "完成第一次通联记录", "Connection", total, 1);
+        achievement(achievements, "qso_100", "百通纪念", "累计 100 条 QSO", "Medal", total, 100);
+        achievement(achievements, "qso_1000", "千通里程碑", "累计 1000 条 QSO", "Trophy", total, 1000);
+        achievement(achievements, "dxcc_10", "十国猎手", "通联 10 个 DXCC 实体", "Flag", dxccWorked, 10);
+        achievement(achievements, "dxcc_50", "半百实体", "通联 50 个 DXCC 实体", "Aim", dxccWorked, 50);
+        achievement(achievements, "dxcc_100", "DXCC 百实体", "确认 100 个 DXCC 实体", "Trophy", dxccConfirmed, 100);
+        achievement(achievements, "grid_10", "网格新秀", "收集 10 个 4 位网格", "Grid", grids[0], 10);
+        achievement(achievements, "grid_50", "网格大师", "收集 50 个 4 位网格", "Grid", grids[0], 50);
+        achievement(achievements, "streak_7", "连续一周", "连续 7 天都有通联", "Timer", longestStreak, 7);
+        achievement(achievements, "streak_30", "月度常客", "连续 30 天都有通联", "Calendar", longestStreak, 30);
+        achievement(achievements, "continents_6", "六大洲通联", "通联覆盖全部 6 个大洲", "Compass", continentCount, 6);
+        achievement(achievements, "lotw_1", "LoTW 互认", "收到 LoTW 确认", "Promotion", lotwRcvd, 1);
+        out.put("achievements", achievements);
+        return out;
     }
 
     public Map<String, Object> publicStats() {

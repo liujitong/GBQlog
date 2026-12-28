@@ -136,16 +136,19 @@
       <!-- 数据资产 -->
       <div class="section-head">
         <h3>{{ data.admin ? '系统数据资产' : '我的数据资产' }}</h3>
-        <span class="muted small">{{ data.admin ? '全系统累计' : '有权限读取的日志簿范围' }}</span>
+        <span class="muted small">
+          {{ data.admin ? `全系统累计 · 用户 ${n(data.data.users)} 个` : '有权限读取的日志簿范围' }}
+        </span>
       </div>
       <div class="asset-grid">
         <div class="asset-card accent"><span>QSO 记录</span><b>{{ n(data.data.qsoTotal) }}</b><small>累计通联</small></div>
+        <div class="asset-card"><span>DXCC 实体</span><b>{{ n(data.data.dxcc) }}</b><small>按国家去重</small></div>
+        <div class="asset-card"><span>活跃天数</span><b>{{ n(data.data.activeDays) }}</b><small>有通联的日期</small></div>
         <div class="asset-card"><span>日志簿</span><b>{{ n(data.data.logbooks) }}</b><small>可读日志簿</small></div>
         <div class="asset-card"><span>呼号</span><b>{{ n(data.data.callsigns) }}</b><small>已配置</small></div>
         <div class="asset-card"><span>台站</span><b>{{ n(data.data.stations) }}</b><small>已配置</small></div>
         <div class="asset-card"><span>设备</span><b>{{ n(data.data.devices) }}</b><small>已配置</small></div>
         <div class="asset-card"><span>QSL 卡片</span><b>{{ n(data.data.cards) }}</b><small>收发记录</small></div>
-        <div v-if="data.admin" class="asset-card"><span>用户</span><b>{{ n(data.data.users) }}</b><small>注册账号</small></div>
       </div>
 
       <!-- 存储跨度 -->
@@ -293,8 +296,8 @@ function date(v) {
 
 <style scoped>
 .scope-alert { margin-bottom: 14px; }
-.status-strip { display: flex; flex-wrap: wrap; gap: 8px 30px; padding: 14px 20px; margin-bottom: 18px; }
-.status-item { display: flex; align-items: center; gap: 9px; min-width: 150px; }
+.status-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 18px; padding: 14px 20px; margin-bottom: 18px; }
+.status-item { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .status-item .el-icon { color: var(--primary); font-size: 18px; }
 .status-item div { display: flex; flex-direction: column; }
 .status-item span { color: var(--muted); font-size: 11px; }
@@ -305,8 +308,8 @@ function date(v) {
 .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 10px; }
 .section-head h3 { margin: 0; font-size: 15px; }
 .resource-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
-.resource-card { padding: 14px 16px; }
-.resource-card.compact { display: flex; flex-direction: column; justify-content: center; }
+.resource-card { padding: 14px 16px; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; }
+.resource-card.compact { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .resource-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .resource-head span { color: var(--muted); font-size: 12px; }
 .resource-head b { font-size: 17px; }
@@ -319,8 +322,8 @@ function date(v) {
 .component-list { display: flex; flex-direction: column; gap: 8px; }
 .component-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--line); }
 .component-hint { margin: 12px 0 0; line-height: 1.6; }
-.asset-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
-.asset-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.asset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.asset-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 98px; }
 .asset-card.accent { background: linear-gradient(135deg, #0f172a, #1e3a8a); border-color: #1e3a8a; color: #fff; }
 .asset-card span { color: var(--muted); font-size: 12px; }
 .asset-card.accent span, .asset-card.accent small { color: rgba(255,255,255,.7); }
@@ -342,12 +345,19 @@ function date(v) {
 .dashboard-foot { margin: 16px 0 4px; text-align: right; }
 @media (max-width: 1400px) {
   .resource-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .asset-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
   .system-columns, .span-grid { grid-template-columns: 1fr; }
+  .status-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .info-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .status-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 12px 14px; }
+  .status-item:last-child { grid-column: 1 / -1; }
+  .resource-grid, .asset-grid { gap: 10px; }
+  .resource-card { min-height: 104px; padding: 12px 13px; }
+  .asset-card { min-height: 92px; padding: 12px 13px; }
 }
 </style>

@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.78.0**（2026-12-28 核对）
+> - 适用版本：**1.79.0**（2026-12-28 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -22,7 +22,7 @@
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
 | 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src 三件套资产上传 Release；详见 §9 |
-| 当前测试基线 | 后端 **140** 项、前端 smoke **16** 项（1.78.0 时实测） |
+| 当前测试基线 | 后端 **142** 项、前端 smoke **16** 项（1.79.0 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -72,15 +72,18 @@ gbqlog/
 - 公开接口：`PublicController`、`PublicQslImageController`、`PublicCardService`、`PublicLogService`；公开链接由后端 `gbqlog.public-base-url` 拼完整地址。
 - 兼容接口：`WavelogApiController`、`WavelogV2Controller`、`WavelogAuthService`、`WavelogService`；nginx 显式反代 `/index.php/`、`/wavelog/`、`/api/v2/`；CORS 由 `config/CorsOrigins` 控制（Wavelog 路径允许第三方来源，如 `https://wrapped.ham.moe`）。
 - 数据导入导出：`DataMigrationService`（完整 JSON 迁移包）；`AdifService`（ADIF/CSV，已移除 QLog SQLite 导入）；`LegacyDumpService`（老 mysqldump 兼容）。
+- 通联实验室（1.79）：`GET /api/stats/lab`（`StatService.labStats`）返回 365 天活动热力图、连续天数、12 项成就、DXCC 首通时间线、10 项奖项、波段×UTC 时段、各波段 DXCC；全部实时聚合现有表，**不新增表/迁移**。
+- 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 用批量 `in` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
 - 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
 
 ### 前端
 
 - Vue 3 `<script setup>`、Pinia（`store/app.js`、`store/auth.js`）、Vue Router（`router/index.js`）、Element Plus、`@element-plus/icons-vue`、i18n `zh/en`、ECharts 封装 `components/ChartBox.vue`；三球 `GlobeView` 懒加载 three.js。无 TypeScript、无 axe 等额外测试依赖。
 - 入口：`src/main.js`，布局 `layouts/AppLayout.vue`，页面在 `src/views/`：
-  `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
+  `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`LabView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
 - `src/api/index.js`：axios 实例；**响应拦截器已经解包 `data`**，组件里 `await api.get()` 得到的是业务对象，不是 `{code,data}`；401 自动 refresh 一次；token 存 `localStorage`：`gbq_access_token` / `gbq_refresh_token` / `gbq_user`。
 - 响应式（1.70）：桌面侧栏、平板折叠、手机抽屉 + 底部导航；QSO 手机卡片流；表格/弹窗/抽屉适配 360–1920。新增页面必须测 390 / 1440 宽度无横向溢出。
+- 响应式（1.79）：QSO 手机卡片统一高度、筛选面板在 ≤640 默认折叠为「筛选条件」条；QSL 寄卡/收卡在 ≤640 使用卡片流，桌面表操作列改为「主操作 + 更多」下拉并隐藏窄屏次要列（<1680 隐藏邮寄方式/寄卡方式/备注）；统计概览/仪表盘/通联实验室卡片统一等高（桌面 4/6/5 列、手机 2 列）。
 - 构建：Vite 6；`npm run dev`（5173，代理 `/api`→8080）；`npm run build`；`npm run preview`（8088，代理同 Docker 入口，用于本地/内网验收）。
 - 测试：Node 原生 `node:test` 静态断言 `frontend/tests/*.test.mjs`，`npm run test:smoke`。
 
@@ -118,7 +121,7 @@ mvn -B -q "-Dtest=QslFaceIntegrationTest" test   # 定向测试（PowerShell 下
 - 初始管理员 `admin / admin123`：仅当库中没有任何用户时自动创建；忘记密码用 `GBQLOG_ADMIN_RESET_PASSWORD=true` 重启一次再改回。
 - 本地 dev 数据在 `backend/data/`；改表结构后如有 Flyway 校验问题需删该目录重建（**仅本地/dev，不删生产**）。
 - 打包前如遇 jar 锁：先结束占用该 jar 的 JDK 21 java 进程。
-- 全量测试 140 项是当前基线；测试会启动多个 Spring 上下文，约 1 分钟；定向测试足够时不要重复全量。
+- 全量测试 142 项是当前基线；测试会启动多个 Spring 上下文，约 1 分钟；定向测试足够时不要重复全量。
 
 ### 3.2 前端
 
@@ -273,7 +276,7 @@ docker compose up -d --build
 
 | 层 | 命令 | 覆盖/注意 |
 | --- | --- | --- |
-| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 140 通过；多个 Spring 上下文启动 |
+| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 142 通过；多个 Spring 上下文启动 |
 | 定向 | `mvn -B -q "-Dtest=QslFaceIntegrationTest,LotwMismatchFixTest" test` | PowerShell 必须引号 |
 | 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 16 通过 |
 | 构建 | `mvn -B -q -DskipTests package`；`npm run build` | 产物：jar / dist |
@@ -406,4 +409,4 @@ docker compose up -d --build
 
 ---
 
-*最后核对：2026-12-28；版本 1.78.0（tag `v1.78.0`）；公网 1.78.0；后端 140 测试 / 前端 16 项 smoke。*
+*最后核对：2026-12-28；版本 1.79.0（已构建，待发布）；公网 1.78.0；后端 142 测试 / 前端 16 项 smoke。*

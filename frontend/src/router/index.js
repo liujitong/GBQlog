@@ -94,6 +94,12 @@ const routes = [
         meta: { title: '地球视角' }
       },
       {
+        path: 'lab',
+        name: 'lab',
+        component: () => import('@/views/LabView.vue'),
+        meta: { title: '通联实验室' }
+      },
+      {
         path: 'resources',
         name: 'resources',
         component: () => import('@/views/ResourcesView.vue'),

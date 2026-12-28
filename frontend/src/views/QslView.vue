@@ -38,54 +38,54 @@
         </div>
 
         <div class="panel table-panel">
-          <el-table :data="rows" v-loading="loading" style="width: 100%" @selection-change="onSelection">
+          <el-table :data="rows" v-loading="loading" size="small" class="desktop-only-table" style="width: 100%" @selection-change="onSelection">
             <el-table-column type="selection" width="44" />
-            <el-table-column prop="qslNo" label="卡片号" width="150">
+            <el-table-column prop="qslNo" label="卡片号" width="116" show-overflow-tooltip>
               <template #default="{ row }"><span class="mono">{{ row.qslNo }}</span></template>
             </el-table-column>
-            <el-table-column label="方向" width="92">
+            <el-table-column label="方向" width="60">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.direction === 'OUT' ? 'warning' : 'success'" effect="plain">
                   {{ row.direction === 'OUT' ? '寄出' : '收到' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="呼号" width="130">
+            <el-table-column label="呼号" width="108">
               <template #default="{ row }">
-                <span class="mono strong">{{ row.contactCallsign || '—' }}</span>
-                <el-tag v-if="row.qsoCount > 1" size="small" type="info" effect="plain" style="margin-left:4px">
-                  {{ row.qsoCount }} 条 QSO
-                </el-tag>
+                <span class="call-cell" :title="row.qsoCount > 1 ? `关联 ${row.qsoCount} 条 QSO` : undefined">
+                  <span class="mono strong">{{ row.contactCallsign || '—' }}</span>
+                  <span v-if="row.qsoCount > 1" class="qso-count">×{{ row.qsoCount }}</span>
+                </span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="110">
+            <el-table-column label="状态" width="84">
               <template #default="{ row }">
                 <el-tag size="small" :type="statusType(row.status)" effect="plain">{{ statusText(row.status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="邮寄方式" width="140">
+            <el-table-column v-if="wideTable" label="邮寄方式" width="112">
               <template #default="{ row }">
                 <el-tag size="small" effect="plain" :type="mailWayType(row.mailWay)">{{ mailWayText(row.mailWay) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="寄卡方式" width="100">
+            <el-table-column v-if="wideTable" label="寄卡方式" width="68">
               <template #default="{ row }">
                 <span :class="{ muted: !row.qslVia }">{{ viaText(row.qslVia) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="邮件号 / 运单号" width="180">
+            <el-table-column label="邮件号" width="128" show-overflow-tooltip>
               <template #default="{ row }">
                 <span v-if="row.mailNo" class="mono">{{ row.mailNo }}</span>
                 <span v-else-if="row.trackingNo" class="mono">{{ row.trackingNo }}</span>
                 <span v-else class="muted">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="卡面" width="128" align="center">
+            <el-table-column label="卡面" width="128">
               <template #default="{ row }">
                 <div class="card-face-cell">
                   <template v-if="row.faceState === 'OK' || (!row.faceState && cardImageUrl(row))">
                     <el-image :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
-                              style="width: 48px; height: 32px; border-radius: 4px"
+                              style="width: 44px; height: 30px; border-radius: 4px; flex: none"
                               :preview-src-list="[cardImageUrl(row)]" preview-teleported>
                       <template #error><span class="muted small">无图</span></template>
                     </el-image>
@@ -105,61 +105,110 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="发出/收到" width="150">
+            <el-table-column label="发出/收到" width="116">
               <template #default="{ row }">
-                <span class="muted">{{ utcToLocal(row.sentAt || row.receivedAt) }}</span>
+                <span class="muted nowrap">{{ utcToLocal(row.sentAt || row.receivedAt) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="对方签收" width="120">
+            <el-table-column label="对方签收" width="96">
               <template #default="{ row }">
-                <span :class="row.signedAt ? 'muted' : 'warn'">
+                <span class="nowrap" :class="row.signedAt ? 'muted' : 'warn'">
                   {{ row.direction === 'OUT'
                     ? (row.signedAt ? utcToLocal(row.signedAt) : '未签收')
                     : '—' }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="note" label="备注" min-width="110" show-overflow-tooltip />
-            <el-table-column label="操作" width="360" fixed="right" class-name="ops-col">
+            <el-table-column v-if="wideTable" prop="note" label="备注" min-width="90" show-overflow-tooltip />
+            <el-table-column label="操作" width="148" fixed="right" class-name="ops-col">
               <template #default="{ row }">
-                <div class="row-actions">
-                <!-- 寄出卡：待发 -> 已排期 -> 已寄出 -> 对方签收；无需发卡可忽略 -->
-                <template v-if="row.direction === 'OUT'">
-                  <el-button v-if="row.status === 'PENDING'" text type="primary" size="small" @click="act(row, 'QUEUED')">
-                    排期
+                <div class="ops-cell">
+                  <el-button v-if="primaryAction(row)" :type="primaryAction(row).type" size="small" class="op-main"
+                             @click="act(row, primaryAction(row).status)">
+                    {{ primaryAction(row).label }}
                   </el-button>
-                  <el-button v-if="['PENDING', 'QUEUED'].includes(row.status)" text type="primary" size="small"
-                             @click="act(row, 'SENT')">
-                    标记寄出
-                  </el-button>
-                  <el-button v-if="row.status === 'SENT'" text type="success" size="small" @click="act(row, 'SIGNED')">
-                    对方已签收
-                  </el-button>
-                  <el-button v-if="row.status === 'PENDING'" text size="small" @click="act(row, 'IGNORED')">
-                    无需寄
-                  </el-button>
-                  <!-- 卡寄出后把签收链接发给对方，对方点开即可签收（第二步） -->
-                  <el-button v-if="!['SIGNED', 'IGNORED'].includes(row.status)" text type="primary" size="small"
-                             @click="openSendSign(row)">
-                    签收确认链接
-                  </el-button>
-                </template>
-                <!-- 来卡：等待 -> 已索卡 -> 已收到（本人签收即完成，没有"签收"这一层） -->
-                <template v-else>
-                  <el-button v-if="row.status === 'EXPECTED'" text type="primary" size="small" @click="act(row, 'REQUESTED')">
-                    已索卡
-                  </el-button>
-                  <el-button v-if="['EXPECTED', 'REQUESTED'].includes(row.status)" text type="success" size="small"
-                             @click="act(row, 'RECEIVED')">
-                    标记收到
-                  </el-button>
-                </template>
-                <el-button text size="small" @click="openEdit(row)">编辑</el-button>
-                <el-button text type="danger" size="small" @click="remove(row)">删除</el-button>
+                  <span v-else class="op-done">已完成</span>
+                  <el-dropdown trigger="click" @command="(cmd) => onRowCommand(cmd, row)">
+                    <el-button size="small" class="op-more">
+                      更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item v-if="row.direction === 'OUT' && row.status === 'PENDING'" command="queue">排期</el-dropdown-item>
+                        <el-dropdown-item v-if="row.direction === 'OUT' && row.status === 'PENDING'" command="ignore">无需寄</el-dropdown-item>
+                        <el-dropdown-item v-if="row.direction === 'OUT' && !['SIGNED', 'IGNORED'].includes(row.status)" command="send-sign">
+                          签收确认链接
+                        </el-dropdown-item>
+                        <el-dropdown-item command="edit" :divided="row.direction === 'OUT' && !['SIGNED', 'IGNORED'].includes(row.status)">编辑</el-dropdown-item>
+                        <el-dropdown-item command="remove" divided class="danger-item">删除</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </div>
               </template>
             </el-table-column>
           </el-table>
+
+          <!-- 手机端卡片流：与通联列表同一套块尺寸，避免宽表格被右侧操作列占满 -->
+          <div class="mobile-card-list qsl-mobile-list" v-loading="loading">
+            <article v-for="row in rows" :key="row.id" class="qsl-mobile-card">
+              <div class="qmc-head">
+                <span class="mono qmc-no">{{ row.qslNo }}</span>
+                <div class="qmc-tags">
+                  <el-tag size="small" effect="plain" :type="row.direction === 'OUT' ? 'warning' : 'success'">
+                    {{ row.direction === 'OUT' ? '寄出' : '收到' }}
+                  </el-tag>
+                  <el-tag size="small" effect="plain" :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag>
+                </div>
+              </div>
+              <div class="qmc-main">
+                <div class="qmc-call">
+                  <span class="mono strong">{{ row.contactCallsign || '—' }}</span>
+                  <span v-if="row.qsoCount > 1" class="qmc-count">关联 {{ row.qsoCount }} 条 QSO</span>
+                </div>
+                <div class="qmc-meta">
+                  <span>{{ mailWayText(row.mailWay) }}</span>
+                  <span>{{ viaText(row.qslVia) }}</span>
+                </div>
+                <div class="qmc-meta">
+                  <span class="mono">{{ row.mailNo || row.trackingNo || '无邮件号' }}</span>
+                  <span v-if="row.faceState !== 'OK' && row.faceState !== 'INVALID'" class="warn">卡面缺失</span>
+                  <span v-else-if="row.faceState === 'INVALID'" class="warn">卡面失效</span>
+                </div>
+                <div class="qmc-meta">
+                  <span>{{ utcToLocal(row.sentAt || row.receivedAt) }}</span>
+                  <span v-if="row.direction === 'OUT'" :class="row.signedAt ? 'muted' : 'warn'">
+                    {{ row.signedAt ? '签收 ' + utcToLocal(row.signedAt) : '未签收' }}
+                  </span>
+                  <span v-else>收卡</span>
+                </div>
+              </div>
+              <div class="qmc-foot">
+                <el-button v-if="primaryAction(row)" :type="primaryAction(row).type" size="small"
+                           @click="act(row, primaryAction(row).status)">
+                  {{ primaryAction(row).label }}
+                </el-button>
+                <span v-else class="qmc-done">已完成</span>
+                <el-button size="small" @click="openEdit(row)">编辑</el-button>
+                <el-dropdown trigger="click" @command="(cmd) => onRowCommand(cmd, row)">
+                  <el-button size="small" class="op-more">
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-if="row.direction === 'OUT' && row.status === 'PENDING'" command="queue">排期</el-dropdown-item>
+                      <el-dropdown-item v-if="row.direction === 'OUT' && row.status === 'PENDING'" command="ignore">无需寄</el-dropdown-item>
+                      <el-dropdown-item v-if="row.direction === 'OUT' && !['SIGNED', 'IGNORED'].includes(row.status)" command="send-sign">
+                        签收确认链接
+                      </el-dropdown-item>
+                      <el-dropdown-item command="remove" divided class="danger-item">删除</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
+            </article>
+            <div v-if="!rows.length && !loading" class="mobile-empty muted">暂无卡片</div>
+          </div>
 
           <div class="pager">
             <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
@@ -193,7 +242,7 @@
         </div>
 
         <div class="panel table-panel">
-          <el-table :data="receivedRows" v-loading="loadingReceived" size="small" style="width: 100%">
+          <el-table :data="receivedRows" v-loading="loadingReceived" size="small" class="desktop-only-table" style="width: 100%">
             <el-table-column label="呼号" width="140">
               <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
             </el-table-column>
@@ -240,6 +289,52 @@
               </template>
             </el-table-column>
           </el-table>
+
+          <!-- 手机端收卡卡片流 -->
+          <div class="mobile-card-list received-mobile-list" v-loading="loadingReceived">
+            <article v-for="row in receivedRows" :key="row.kind + '-' + row.id" class="qsl-mobile-card">
+              <div class="qmc-head">
+                <span class="mono strong qmc-callname">{{ row.callsign }}</span>
+                <div class="qmc-tags">
+                  <el-tag v-if="row.kind === 'CARD'" size="small" type="info" effect="plain">无 QSO 来卡</el-tag>
+                  <el-tag size="small" :type="row.received ? 'success' : 'info'" effect="plain">
+                    {{ row.received ? '已收到' : '未收到' }}
+                  </el-tag>
+                </div>
+              </div>
+              <div class="qmc-main">
+                <div class="qmc-meta">
+                  <span>通联时间</span><span class="mono">{{ utcToLocal(row.qsoTimeUtc) }}</span>
+                </div>
+                <div class="qmc-meta">
+                  <span>波段 / 模式</span>
+                  <span class="mono">{{ row.kind === 'CARD' ? '— / —' : (row.band || '—') + ' / ' + (row.mode || '—') }}</span>
+                </div>
+                <div class="qmc-meta">
+                  <span>收卡日期 / 方式</span>
+                  <span>{{ row.qslRcvdDate || '—' }} · {{ viaText(row.qslRcvdVia) }}</span>
+                </div>
+                <div class="qmc-meta">
+                  <span>备注</span><span class="qmc-remark">{{ row.remark || '—' }}</span>
+                </div>
+              </div>
+              <div class="qmc-foot">
+                <template v-if="row.kind === 'CARD'">
+                  <el-button size="small" type="primary" plain @click="openReceivedCard(row)">编辑</el-button>
+                  <el-button size="small" type="danger" plain @click="removeUnboundCard(row)">删除</el-button>
+                  <span class="qmc-done muted-done">无 QSO</span>
+                </template>
+                <template v-else>
+                  <el-button v-if="!row.received" size="small" type="success" @click="openReceived(row, true)">标记收到</el-button>
+                  <el-button v-else size="small" type="warning" plain @click="undoReceived(row)">撤销收到</el-button>
+                  <el-button size="small" @click="openReceived(row)">编辑</el-button>
+                  <span class="qmc-done" :class="{ 'muted-done': !row.received }">{{ row.received ? '已收卡' : '待收卡' }}</span>
+                </template>
+              </div>
+            </article>
+            <div v-if="!receivedRows.length && !loadingReceived" class="mobile-empty muted">暂无收卡记录</div>
+          </div>
+
           <div class="pager">
             <el-pagination v-model:current-page="receivedPage" v-model:page-size="receivedSize"
                            :total="receivedTotal" layout="total, sizes, prev, pager, next"
@@ -689,7 +784,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh, Picture, UploadFilled } from '@element-plus/icons-vue'
@@ -704,6 +799,11 @@ const app = useAppStore()
 const auth = useAuthStore()
 
 const tab = ref('cards')
+// 窄桌面（如 1440）隐藏次要列，保证主表与「主操作 + 更多」操作列不被横向截断；超宽屏再显示全部列
+const wideTable = ref(window.innerWidth >= 1680)
+function onWideResize() { wideTable.value = window.innerWidth >= 1680 }
+onMounted(() => window.addEventListener('resize', onWideResize, { passive: true }))
+onBeforeUnmount(() => window.removeEventListener('resize', onWideResize))
 const logbook = computed(() => app.currentLogbook)
 const canWrite = computed(() => app.canWrite)
 
@@ -1492,6 +1592,26 @@ async function act(row, status) {
   await load()
 }
 
+/** 每行唯一的主操作按钮（其余收进「更多」菜单，避免操作列占满表格）。 */
+function primaryAction(row) {
+  if (row.direction === 'OUT') {
+    if (['PENDING', 'QUEUED'].includes(row.status)) return { label: '标记寄出', status: 'SENT', type: 'primary' }
+    if (row.status === 'SENT') return { label: '对方已签收', status: 'SIGNED', type: 'success' }
+    return null
+  }
+  if (row.status === 'EXPECTED') return { label: '已索卡', status: 'REQUESTED', type: 'primary' }
+  if (row.status === 'REQUESTED') return { label: '标记收到', status: 'RECEIVED', type: 'success' }
+  return null
+}
+
+function onRowCommand(cmd, row) {
+  if (cmd === 'queue') return act(row, 'QUEUED')
+  if (cmd === 'ignore') return act(row, 'IGNORED')
+  if (cmd === 'send-sign') return openSendSign(row)
+  if (cmd === 'edit') return openEdit(row)
+  if (cmd === 'remove') return remove(row)
+}
+
 // ---------- 发送卡片签收链接 ----------
 const sendSignVisible = ref(false)
 const sendSignRow = ref(null)
@@ -1581,16 +1701,154 @@ async function remove(row) {
 }
 .card-face-cell {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 3px;
+  justify-content: flex-start;
+  gap: 6px;
 }
 .card-face-meta {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  max-width: 64px;
+  line-height: 1.25;
+}
+.nowrap { white-space: nowrap; }
+.call-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.qso-count {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #eef2f8;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ops-cell {
+  display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 116px;
-  line-height: 1.2;
+  white-space: nowrap;
+}
+.ops-cell .op-main {
+  width: 86px;
+  margin: 0;
+}
+.ops-cell .op-more {
+  width: 54px;
+  margin: 0;
+  padding: 0 8px;
+}
+.op-done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 86px;
+  height: 24px;
+  border-radius: 6px;
+  background: #f0fdf4;
+  color: #16a34a;
+  font-size: 12px;
+}
+.danger-item { color: var(--el-color-danger); }
+
+/* 手机端卡片流：默认隐藏，≤640px 代替宽表格 */
+.mobile-card-list { display: none; }
+@media (max-width: 640px) {
+  .desktop-only-table { display: none; }
+  .mobile-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 10px 2px;
+  }
+  .qsl-mobile-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 178px;
+    padding: 12px 13px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+  }
+  .qmc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 24px;
+  }
+  .qmc-no {
+    font-size: 12px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .qmc-callname { font-size: 16px; }
+  .qmc-tags { display: flex; gap: 4px; flex: none; }
+  .qmc-main { display: flex; flex-direction: column; gap: 5px; flex: 1; }
+  .qmc-call {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 24px;
+    font-size: 16px;
+  }
+  .qmc-count {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #eef2f8;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .qmc-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 18px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .qmc-meta span { overflow: hidden; text-overflow: ellipsis; }
+  .qmc-remark { max-width: 62%; }
+  .qmc-foot {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    align-items: center;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+  }
+  .qmc-foot .el-button { width: 100%; height: 32px; margin: 0; }
+  .qmc-foot .el-dropdown { width: 100%; }
+  .qmc-done {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    border-radius: 8px;
+    background: #f0fdf4;
+    color: #16a34a;
+    font-size: 12px;
+  }
+  .qmc-done.muted-done { background: #f1f5f9; color: #64748b; }
+  .mobile-empty { padding: 18px 0; text-align: center; font-size: 13px; }
 }
 .face-hint {
   margin-top: 6px;

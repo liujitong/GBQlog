@@ -14,6 +14,11 @@
     </div>
 
     <div class="panel panel-pad filter-panel">
+      <button type="button" class="mobile-filter-toggle" @click="filtersOpen = !filtersOpen">
+        <span>筛选条件<em v-if="activeFilterCount">{{ activeFilterCount }}</em></span>
+        <el-icon :class="{ open: filtersOpen }"><ArrowDown /></el-icon>
+      </button>
+      <div class="filter-body" :class="{ open: filtersOpen }">
       <div class="toolbar">
         <el-input v-model="filters.callsign" placeholder="对方呼号" clearable style="width: 150px" @keyup.enter="search" />
         <el-select v-model="filters.band" placeholder="波段" clearable style="width: 120px">
@@ -33,6 +38,7 @@
         <el-input v-model="filters.keyword" placeholder="网格 / QTH / 备注" clearable style="width: 180px" @keyup.enter="search" />
         <el-button type="primary" :icon="Search" @click="search">查询</el-button>
         <el-button :icon="Refresh" @click="reset">重置</el-button>
+      </div>
       </div>
     </div>
 
@@ -519,6 +525,19 @@ const devices = ref([])
 // 一个执照呼号一本簿，簿下多个台站（QTH/操作呼号）：新增 QSO 要选这次用哪一台
 const stations = ref([])
 const filters = reactive({ callsign: '', band: '', mode: '', dateRange: [], qslSent: '', qslRcvd: '', keyword: '' })
+/** 手机端默认收起筛选面板，让首屏直接看到通联卡片；桌面端始终展开 */
+const filtersOpen = ref(false)
+const activeFilterCount = computed(() => {
+  let n = 0
+  if ((filters.callsign || '').trim()) n++
+  if (filters.band) n++
+  if (filters.mode) n++
+  if (Array.isArray(filters.dateRange) && filters.dateRange.length === 2) n++
+  if (filters.qslSent) n++
+  if (filters.qslRcvd) n++
+  if ((filters.keyword || '').trim()) n++
+  return n
+})
 
 const editorVisible = ref(false)
 /** 当前编辑 QSO 的只读展示字段（目前只有派生的「地区」），不参与提交 */
@@ -1133,9 +1152,13 @@ async function exportCsv() {
 }
 .mobile-qso-card {
   padding: 12px 13px;
-  border-bottom: 1px solid var(--line);
+  min-height: 178px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
 }
 .mobile-qso-card header {
@@ -1153,41 +1176,92 @@ async function exportCsv() {
 .mobile-qso-meta {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-height: 22px;
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
 }
+.mobile-qso-meta > * { flex: none; }
+.mobile-qso-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .mobile-qso-tags {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  min-height: 24px;
+  overflow: hidden;
 }
 .mobile-qso-qth {
   font-size: 12px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 18px;
 }
 .qth-text {
   font-size: 12px;
   white-space: nowrap;
 }
 .mobile-qso-card footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  padding-top: 2px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
 }
 .mobile-qso-card footer .el-button {
-  flex: 1;
+  width: 100%;
+  height: 32px;
   margin-left: 0;
 }
+.mobile-filter-toggle { display: none; }
 @media (max-width: 640px) {
   .qso-desktop-table,
   .qso-desktop-table + .el-table__empty-block {
     display: none;
   }
   .mobile-qso-list {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 10px 2px;
   }
+  .mobile-filter-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .mobile-filter-toggle em {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 11px;
+    font-style: normal;
+  }
+  .mobile-filter-toggle .el-icon {
+    color: var(--muted);
+    transition: transform .2s;
+  }
+  .mobile-filter-toggle .el-icon.open { transform: rotate(180deg); }
+  .filter-body { display: none; }
+  .filter-body.open { display: block; margin-top: 8px; }
 }
 .drawer-foot {
   position: sticky;

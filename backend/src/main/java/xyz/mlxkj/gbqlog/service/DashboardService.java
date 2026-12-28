@@ -85,7 +85,7 @@ public class DashboardService {
                 : qsoMapper.selectList(Wrappers.<Qso>lambdaQuery()
                         .in(Qso::getLogbookId, logbookIds)
                         .eq(Qso::getDeleted, false)
-                        .select(Qso::getLogbookId, Qso::getQsoTimeUtc));
+                        .select(Qso::getLogbookId, Qso::getQsoTimeUtc, Qso::getCountry));
         boolean admin = user.isAdmin();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("admin", admin);
@@ -140,14 +140,21 @@ public class DashboardService {
         LocalDateTime latest = null;
         Map<Integer, Long> byYear = new TreeMap<>();
         Map<Long, Long> byBook = new LinkedHashMap<>();
+        Set<String> dxccSet = new LinkedHashSet<>();
+        Set<java.time.LocalDate> activeDaySet = new LinkedHashSet<>();
         for (Qso q : qsos) {
             LocalDateTime t = q.getQsoTimeUtc();
             if (t != null) {
                 if (earliest == null || t.isBefore(earliest)) earliest = t;
                 if (latest == null || t.isAfter(latest)) latest = t;
                 byYear.merge(t.getYear(), 1L, Long::sum);
+                activeDaySet.add(t.toLocalDate());
             }
             if (q.getLogbookId() != null) byBook.merge(q.getLogbookId(), 1L, Long::sum);
+            String c = q.getCountry();
+            if (c != null && !c.isBlank() && !"Unknown".equalsIgnoreCase(c)) {
+                dxccSet.add(c.trim());
+            }
         }
         List<Map<String, Object>> years = new ArrayList<>();
         byYear.forEach((year, count) -> {
@@ -167,6 +174,8 @@ public class DashboardService {
         logbookRows.sort(Comparator.comparingLong((Map<String, Object> m) -> (Long) m.get("count")).reversed());
 
         d.put("qsoTotal", qsoTotal);
+        d.put("dxcc", dxccSet.size());
+        d.put("activeDays", activeDaySet.size());
         d.put("logbooks", books.size());
         d.put("callsigns", callsigns);
         d.put("stations", stations);

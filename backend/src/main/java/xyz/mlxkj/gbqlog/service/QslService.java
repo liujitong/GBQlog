@@ -427,7 +427,11 @@ public class QslService {
                 ? user.id() : null;
         var w = Wrappers.<Qso>lambdaQuery()
                 .eq(Qso::getLogbookId, logbookId)
-                .eq(Qso::getDeleted, false);
+                .eq(Qso::getDeleted, false)
+                .select(Qso::getId, Qso::getCallsign, Qso::getBand, Qso::getMode,
+                        Qso::getQsoTimeUtc, Qso::getQslRcvd, Qso::getQslRcvdDate,
+                        Qso::getQslRcvdVia, Qso::getQslSent, Qso::getCountry,
+                        Qso::getGrid, Qso::getState, Qso::getRemark);
         if (operatorId != null) {
             w.eq(Qso::getOperatorUserId, operatorId);
         }
@@ -1079,10 +1083,25 @@ public class QslService {
         }
     }
 
+    /** 整页批量补齐卡片关联的 QSO（一次 IN 查询，避免逐条卡片查库）。 */
     private void enrichQsoLinks(List<QslCard> cards) {
         if (cards == null || cards.isEmpty()) return;
+        List<Long> cardIds = cards.stream().map(QslCard::getId).filter(java.util.Objects::nonNull).toList();
+        Map<Long, List<Long>> linksByCard = new java.util.HashMap<>();
+        if (!cardIds.isEmpty()) {
+            List<QslCardQso> links = cardQsoMapper.selectList(Wrappers.<QslCardQso>lambdaQuery()
+                    .in(QslCardQso::getCardId, cardIds).orderByAsc(QslCardQso::getQsoId));
+            for (QslCardQso link : links) {
+                linksByCard.computeIfAbsent(link.getCardId(), k -> new ArrayList<>()).add(link.getQsoId());
+            }
+        }
         for (QslCard card : cards) {
-            List<Long> ids = qsoIdsOf(card);
+            List<Long> ids = linksByCard.get(card.getId());
+            if (ids == null || ids.isEmpty()) {
+                ids = card.getQsoId() == null ? List.of() : List.of(card.getQsoId());
+            } else {
+                ids = new ArrayList<>(ids);
+            }
             card.setQsoIds(ids);
             card.setQsoCount(ids.size());
         }
