@@ -32,9 +32,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * ADIF 3.1.8 导入导出。解析按字节长度处理，兼容中文备注等 UTF-8 内容。
@@ -48,6 +50,93 @@ public class AdifService {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HHmmss");
     /** 自定义扩展字段用的完整时间戳（ADIF 风格 yyyyMMddHHmmss，UTC） */
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
+    /**
+     * ADIF 导出字段目录：分组顺序即界面展示顺序。
+     * CALL / QSO_DATE / TIME_ON 是通联的核心标识字段，即使只选部分字段也始终写入。
+     */
+    public static final List<String> REQUIRED_EXPORT_FIELDS = List.of("CALL", "QSO_DATE", "TIME_ON");
+    private static final Map<String, String> EXPORT_GROUP_LABELS = new LinkedHashMap<>();
+    private static final Map<String, List<String>> EXPORT_GROUP_FIELDS = new LinkedHashMap<>();
+    private static final Map<String, String> EXPORT_FIELD_LABELS = new LinkedHashMap<>();
+    private static final Map<String, String> EXPORT_PRESET_LABELS = new LinkedHashMap<>();
+    private static final Map<String, String> EXPORT_PRESET_DESCS = new LinkedHashMap<>();
+    private static final Map<String, List<String>> EXPORT_PRESETS = new LinkedHashMap<>();
+
+    static {
+        exportGroup("core", "核心通联",
+                "CALL|对方呼号", "QSO_DATE|通联日期（UTC）", "TIME_ON|通联时间（UTC）",
+                "BAND|波段", "FREQ|频率（MHz）", "MODE|模式", "SUBMODE|子模式",
+                "RST_SENT|我方 RST", "RST_RCVD|对方 RST", "TX_PWR|发射功率（W）");
+        exportGroup("location", "位置与网格",
+                "GRIDSQUARE|对方网格", "LAT|对方纬度", "LON|对方经度");
+        exportGroup("dxcc", "实体与分区",
+                "DXCC|DXCC 编号", "COUNTRY|国家/地区（英文）", "CONT|大洲",
+                "CQZ|CQ 区", "ITUZ|ITU 区", "PFX|呼号前缀", "STATE|省/州（ADIF 代码）", "CNTY|县/郡（ADIF COUNTY）");
+        exportGroup("awards", "奖项与活动",
+                "IOTA|IOTA 编号", "SOTA_REF|SOTA 编号", "POTA_REF|POTA 编号", "WWFF_REF|WWFF 编号");
+        exportGroup("qsl", "QSL 与 LoTW 状态",
+                "QSL_SENT|QSL 已发出", "QSL_SENT_VIA|QSL 发出方式", "QSLSDATE|QSL 发出日期",
+                "QSL_RCVD|QSL 已收到", "QSL_RCVD_VIA|QSL 收到方式", "QSLRDATE|QSL 收到日期",
+                "LOTW_QSL_SENT|LoTW 已上传", "LOTW_QSL_RCVD|LoTW 已确认",
+                "EQSL_QSL_SENT|eQSL 已发送", "EQSL_QSL_RCVD|eQSL 已收到", "QSL_VIA|QSL 转交路径");
+        exportGroup("contest", "竞赛信息",
+                "CONTEST_ID|竞赛名称", "SRX|对方序号", "STX|我方序号");
+        exportGroup("sat", "卫星与传播",
+                "PROP_MODE|传播模式", "SAT_NAME|卫星名称", "SAT_MODE|卫星模式");
+        exportGroup("contact", "对方信息与备注",
+                "NAME|对方姓名", "QTH|对方 QTH", "EMAIL|对方邮箱", "COMMENT|QSO 备注", "NOTES|QSO 附加备注");
+        exportGroup("station", "本台与设备",
+                "MY_RIG|我方电台", "MY_ANTENNA|我方天馈", "ANTENNA|对方天馈",
+                "MY_GRIDSQUARE|我方网格", "MY_LAT|我方纬度", "MY_LON|我方经度",
+                "MY_DXCC|我方 DXCC", "MY_COUNTRY|我方国家/地区（英文）", "MY_CQ_ZONE|我方 CQ 区",
+                "MY_ITU_ZONE|我方 ITU 区", "MY_STATE|我方省/州（ADIF 代码）",
+                "STATION_CALLSIGN|本台呼号", "OPERATOR|操作呼号");
+        exportGroup("gbqlog", "GBQlog 扩展",
+                "APP_GBQLOG_COUNTRY_ZH|国家/地区（中文）", "APP_GBQLOG_SUBDIVISION|地区（自定义）",
+                "APP_GBQLOG_CONFIRM_SOURCE|通联确认来源", "APP_GBQLOG_CONFIRM_AT|通联确认时间",
+                "APP_GBQLOG_CONFIRM_NOTE|通联确认备注", "APP_GBQLOG_SIGNED_AT|卡片签收时间",
+                "APP_GBQLOG_CARD_NEED|QSL 需求");
+
+        List<String> all = new ArrayList<>(EXPORT_FIELD_LABELS.keySet());
+        exportPreset("all", "全量（全部字段）", "完整导出全部标准字段与 GBQlog 扩展字段", all);
+        exportPreset("lotw", "LoTW 上传", "LoTW 签名与上传所需：通联核心、网格坐标、DXCC 分区与台站信息",
+                exportTags("core", "location", "dxcc", "awards", "sat", "station"));
+        exportPreset("wavelog", "Wavelog / 通用", "第三方日志软件通用导入：全部标准字段，不含 GBQlog 私有扩展",
+                exportTags("core", "location", "dxcc", "awards", "qsl", "contest", "sat", "contact", "station"));
+        exportPreset("awards", "奖项申请", "DXCC / WAS / WAZ / IOTA 等奖状核对：通联、位置、实体、奖项与 QSL 状态",
+                exportTags("core", "location", "dxcc", "awards", "qsl", "station"));
+        exportPreset("contest", "竞赛日志", "竞赛通联与交换序号：核心、竞赛、卫星/传播与台站呼号",
+                exportTags("core", "contest", "sat", "station"));
+        exportPreset("minimal", "极简通联", "仅通联核心字段（呼号、日期时间、波段频率、模式、RST、功率）",
+                exportTags("core"));
+    }
+
+    private static void exportGroup(String key, String label, String... specs) {
+        List<String> tags = new ArrayList<>();
+        for (String spec : specs) {
+            int sep = spec.indexOf('|');
+            String tag = spec.substring(0, sep);
+            EXPORT_FIELD_LABELS.put(tag, spec.substring(sep + 1));
+            tags.add(tag);
+        }
+        EXPORT_GROUP_LABELS.put(key, label);
+        EXPORT_GROUP_FIELDS.put(key, tags);
+    }
+
+    private static List<String> exportTags(String... groupKeys) {
+        List<String> tags = new ArrayList<>();
+        for (String key : groupKeys) {
+            tags.addAll(EXPORT_GROUP_FIELDS.getOrDefault(key, List.of()));
+        }
+        return tags;
+    }
+
+    private static void exportPreset(String key, String label, String desc, List<String> tags) {
+        EXPORT_PRESET_LABELS.put(key, label);
+        EXPORT_PRESET_DESCS.put(key, desc);
+        EXPORT_PRESETS.put(key, List.copyOf(tags));
+    }
 
     private final QsoMapper qsoMapper;
     private final StationMapper stationMapper;
@@ -401,7 +490,17 @@ public class AdifService {
     }
 
     public String exportAdif(Long logbookId, LocalDateTime start, LocalDateTime end, AuthUser user) {
+        return exportAdif(logbookId, start, end, user, null, null);
+    }
+
+    /**
+     * 按字段选择（或预设）导出 ADIF。
+     * {@code fields} 与 {@code preset} 均为空时导出全量，与旧接口完全兼容。
+     */
+    public String exportAdif(Long logbookId, LocalDateTime start, LocalDateTime end, AuthUser user,
+                             String preset, String fields) {
         accessService.requireRead(logbookId, user);
+        Set<String> selected = resolveExportFields(preset, fields);
         LambdaQueryWrapper<Qso> query = Wrappers.<Qso>lambdaQuery()
                 .eq(Qso::getLogbookId, logbookId)
                 .ge(start != null, Qso::getQsoTimeUtc, start)
@@ -414,9 +513,79 @@ public class AdifService {
         List<Qso> list = qsoMapper.selectList(query);
         StringBuilder sb = new StringBuilder(adifHeader());
         for (Qso q : list) {
-            sb.append(adifRecord(q));
+            Station st = q.getStationId() == null ? null : stationMapper.selectById(q.getStationId());
+            sb.append(adifRecord(q, st, selected));
         }
         return sb.toString();
+    }
+
+    /** 导出字段目录（分组 + 预设），供前端「导出 ADIF」弹窗勾选字段。 */
+    public Map<String, Object> exportCatalog(Long logbookId, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        List<Map<String, Object>> groups = new ArrayList<>();
+        for (Map.Entry<String, String> ge : EXPORT_GROUP_LABELS.entrySet()) {
+            Map<String, Object> g = new LinkedHashMap<>();
+            g.put("key", ge.getKey());
+            g.put("label", ge.getValue());
+            List<Map<String, Object>> fields = new ArrayList<>();
+            for (String tag : EXPORT_GROUP_FIELDS.getOrDefault(ge.getKey(), List.of())) {
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("tag", tag);
+                f.put("label", EXPORT_FIELD_LABELS.get(tag));
+                f.put("required", REQUIRED_EXPORT_FIELDS.contains(tag));
+                fields.add(f);
+            }
+            g.put("fields", fields);
+            groups.add(g);
+        }
+        List<Map<String, Object>> presets = new ArrayList<>();
+        for (Map.Entry<String, List<String>> pe : EXPORT_PRESETS.entrySet()) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("key", pe.getKey());
+            p.put("label", EXPORT_PRESET_LABELS.get(pe.getKey()));
+            p.put("desc", EXPORT_PRESET_DESCS.get(pe.getKey()));
+            p.put("fields", pe.getValue());
+            presets.add(p);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("groups", groups);
+        out.put("presets", presets);
+        out.put("allFields", new ArrayList<>(EXPORT_FIELD_LABELS.keySet()));
+        out.put("requiredFields", REQUIRED_EXPORT_FIELDS);
+        return out;
+    }
+
+    /**
+     * 解析导出字段集合：{@code fields} 优先（逗号分隔的 ADIF 标签），其次 {@code preset}；
+     * 都为空返回 {@code null} 表示全量字段。
+     */
+    public Set<String> resolveExportFields(String preset, String fields) {
+        if (fields != null && !fields.isBlank()) {
+            Set<String> set = new LinkedHashSet<>();
+            List<String> unknown = new ArrayList<>();
+            for (String part : fields.split(",")) {
+                String tag = part.trim().toUpperCase(Locale.ROOT);
+                if (tag.isEmpty()) continue;
+                if (!EXPORT_FIELD_LABELS.containsKey(tag)) unknown.add(tag);
+                else set.add(tag);
+            }
+            if (!unknown.isEmpty()) {
+                throw new BizException(400, "未知的 ADIF 导出字段：" + String.join(", ", unknown));
+            }
+            if (set.isEmpty()) {
+                throw new BizException(400, "请至少选择一个导出字段");
+            }
+            return set;
+        }
+        if (preset != null && !preset.isBlank() && !"all".equalsIgnoreCase(preset.trim())) {
+            String key = preset.trim().toLowerCase(Locale.ROOT);
+            List<String> tags = EXPORT_PRESETS.get(key);
+            if (tags == null) {
+                throw new BizException(400, "未知的 ADIF 导出预设：" + preset);
+            }
+            return new LinkedHashSet<>(tags);
+        }
+        return null;
     }
 
     /**
@@ -469,39 +638,39 @@ public class AdifService {
                 + "<EOH>\n\n";
     }
 
-    /** 单条 QSO 的 ADIF 记录（含 {@code <EOR>}）。 */
+    /** 单条 QSO 的 ADIF 记录（含 {@code <EOR>}）；全量字段。 */
     public String adifRecord(Qso q) {
         Station st = q.getStationId() == null ? null : stationMapper.selectById(q.getStationId());
-        return adifRecord(q, st);
+        return adifRecord(q, st, null);
     }
 
-    /** 单条 QSO 的 ADIF 记录；station 用于补齐 MY_* 标准字段。 */
-    private String adifRecord(Qso q, Station st) {
-        StringBuilder r = new StringBuilder();
-        append(r, "CALL", q.getCallsign());
-        append(r, "QSO_DATE", q.getQsoTimeUtc().format(DATE));
-        append(r, "TIME_ON", q.getQsoTimeUtc().format(TIME));
-        append(r, "BAND", adifBand(q.getBand()));
-        append(r, "FREQ", q.getFreqMhz() == null ? null : q.getFreqMhz().stripTrailingZeros().toPlainString());
-        append(r, "MODE", AdifStandard.mode(q.getMode()));
-        append(r, "SUBMODE", AdifStandard.submode(q.getSubmode()));
-        append(r, "RST_SENT", q.getRstSent());
-        append(r, "RST_RCVD", q.getRstRecv());
-        append(r, "TX_PWR", q.getTxPower() == null ? null : q.getTxPower().stripTrailingZeros().toPlainString());
-        append(r, "GRIDSQUARE", q.getGrid());
-        append(r, "LAT", adifLat(q.getLat()));
-        append(r, "LON", adifLon(q.getLon()));
+    /** 单条 QSO 的 ADIF 记录；station 用于补齐 MY_* 标准字段，fields=null 表示全量字段。 */
+    private String adifRecord(Qso q, Station st, Set<String> fields) {
+        Map<String, String> vals = new LinkedHashMap<>();
+        put(vals, "CALL", q.getCallsign());
+        put(vals, "QSO_DATE", q.getQsoTimeUtc().format(DATE));
+        put(vals, "TIME_ON", q.getQsoTimeUtc().format(TIME));
+        put(vals, "BAND", adifBand(q.getBand()));
+        put(vals, "FREQ", q.getFreqMhz() == null ? null : q.getFreqMhz().stripTrailingZeros().toPlainString());
+        put(vals, "MODE", AdifStandard.mode(q.getMode()));
+        put(vals, "SUBMODE", AdifStandard.submode(q.getSubmode()));
+        put(vals, "RST_SENT", q.getRstSent());
+        put(vals, "RST_RCVD", q.getRstRecv());
+        put(vals, "TX_PWR", q.getTxPower() == null ? null : q.getTxPower().stripTrailingZeros().toPlainString());
+        put(vals, "GRIDSQUARE", q.getGrid());
+        put(vals, "LAT", adifLat(q.getLat()));
+        put(vals, "LON", adifLon(q.getLon()));
         // DXCC 编号缺失时按实体名补：老数据的 dxcc 列是空的，直接导出会让第三方
         // 软件（LoTW、Wavelog）把这条记录当成"没有 DXCC"，奖状统计对不上。
         Integer dxcc = q.getDxcc() == null
                 ? DxccEntityCodes.of(dxccNames.en(q.getCountry()))
                 : q.getDxcc();
-        append(r, "DXCC", dxcc == null ? null : dxcc.toString());
+        put(vals, "DXCC", dxcc == null ? null : dxcc.toString());
         // ADIF 的 COUNTRY 按互操作口径写英文（LoTW / Wavelog / 第三方日志软件都认）；
         // 标准中文名放 APP_ 私有段，回导时仍能拿到中文。
-        append(r, "COUNTRY", dxccNames.en(q.getCountry()));
-        append(r, "APP_GBQLOG_COUNTRY_ZH", dxccNames.zh(q.getCountry()));
-        append(r, "CONT", q.getCont());
+        put(vals, "COUNTRY", dxccNames.en(q.getCountry()));
+        put(vals, "APP_GBQLOG_COUNTRY_ZH", dxccNames.zh(q.getCountry()));
+        put(vals, "CONT", q.getCont());
         Integer adifCqz = q.getCqz();
         Integer adifItuz = q.getItuz();
         if ((adifCqz == null || adifItuz == null) && q.getCallsign() != null && !q.getCallsign().isBlank()) {
@@ -520,9 +689,9 @@ public class AdifService {
                 adifItuz = zone.itu();
             }
         }
-        append(r, "CQZ", adifCqz == null ? null : adifCqz.toString());
-        append(r, "ITUZ", adifItuz == null ? null : adifItuz.toString());
-        append(r, "PFX", q.getPfx());
+        put(vals, "CQZ", adifCqz == null ? null : adifCqz.toString());
+        put(vals, "ITUZ", adifItuz == null ? null : adifItuz.toString());
+        put(vals, "PFX", q.getPfx());
         // 中国相关实体按 ADIF 主行政区代码导出（JX/HE…），中文省名只留在 APP_ 私有段；
         // 港澳台是独立 DXCC 实体，CN_PROVINCE 不包含它们。
         String adifState = q.getState();
@@ -532,62 +701,69 @@ public class AdifService {
                 adifState = code;
             }
         }
-        append(r, "STATE", AdifStandard.state(q.getCountry(), adifState));
+        put(vals, "STATE", AdifStandard.state(q.getCountry(), adifState));
         // 地区：ADIF 无标准字段，走 APP_ 私有段（第三方解析器会忽略），
         // 绝不能写进 STATE —— 那会让 LoTW/Wavelog 收到非法的州/省值。
-        append(r, "APP_GBQLOG_SUBDIVISION", q.getSubdivision());
-        append(r, "CNTY", q.getCnty());
-        append(r, "IOTA", q.getIota());
-        append(r, "SOTA_REF", q.getSotaRef());
-        append(r, "POTA_REF", q.getPotaRef());
-        append(r, "WWFF_REF", q.getWwffRef());
-        append(r, "QSL_SENT", AdifStandard.qslStatus(q.getQslSent(), "N"));
-        append(r, "QSL_SENT_VIA", AdifStandard.via(q.getQslSentVia()));
-        append(r, "QSLSDATE", q.getQslSentDate() == null ? null : q.getQslSentDate().format(DATE));
-        append(r, "QSL_RCVD", AdifStandard.qslStatus(q.getQslRcvd(), "N"));
-        append(r, "QSL_RCVD_VIA", AdifStandard.via(q.getQslRcvdVia()));
-        append(r, "QSLRDATE", q.getQslRcvdDate() == null ? null : q.getQslRcvdDate().format(DATE));
-        append(r, "LOTW_QSL_SENT", AdifStandard.qslStatus(q.getLotwSent(), "N"));
-        append(r, "LOTW_QSL_RCVD", AdifStandard.qslStatus(q.getLotwRcvd(), "N"));
-        append(r, "EQSL_QSL_SENT", AdifStandard.qslStatus(q.getEqslSent(), "N"));
-        append(r, "EQSL_QSL_RCVD", AdifStandard.qslStatus(q.getEqslRcvd(), "N"));
-        append(r, "CONTEST_ID", q.getContestId());
-        append(r, "SRX", q.getSrx());
-        append(r, "STX", q.getStx());
-        append(r, "PROP_MODE", AdifStandard.propMode(q.getPropMode(), q.getSatName()));
-        append(r, "SAT_NAME", AdifStandard.satName(q.getSatName()));
-        append(r, "SAT_MODE", AdifStandard.submode(q.getSatMode()));
-        append(r, "MY_RIG", q.getRig());
+        put(vals, "APP_GBQLOG_SUBDIVISION", q.getSubdivision());
+        put(vals, "CNTY", q.getCnty());
+        put(vals, "IOTA", q.getIota());
+        put(vals, "SOTA_REF", q.getSotaRef());
+        put(vals, "POTA_REF", q.getPotaRef());
+        put(vals, "WWFF_REF", q.getWwffRef());
+        put(vals, "QSL_SENT", AdifStandard.qslStatus(q.getQslSent(), "N"));
+        put(vals, "QSL_SENT_VIA", AdifStandard.via(q.getQslSentVia()));
+        put(vals, "QSLSDATE", q.getQslSentDate() == null ? null : q.getQslSentDate().format(DATE));
+        put(vals, "QSL_RCVD", AdifStandard.qslStatus(q.getQslRcvd(), "N"));
+        put(vals, "QSL_RCVD_VIA", AdifStandard.via(q.getQslRcvdVia()));
+        put(vals, "QSLRDATE", q.getQslRcvdDate() == null ? null : q.getQslRcvdDate().format(DATE));
+        put(vals, "LOTW_QSL_SENT", AdifStandard.qslStatus(q.getLotwSent(), "N"));
+        put(vals, "LOTW_QSL_RCVD", AdifStandard.qslStatus(q.getLotwRcvd(), "N"));
+        put(vals, "EQSL_QSL_SENT", AdifStandard.qslStatus(q.getEqslSent(), "N"));
+        put(vals, "EQSL_QSL_RCVD", AdifStandard.qslStatus(q.getEqslRcvd(), "N"));
+        put(vals, "CONTEST_ID", q.getContestId());
+        put(vals, "SRX", q.getSrx());
+        put(vals, "STX", q.getStx());
+        put(vals, "PROP_MODE", AdifStandard.propMode(q.getPropMode(), q.getSatName()));
+        put(vals, "SAT_NAME", AdifStandard.satName(q.getSatName()));
+        put(vals, "SAT_MODE", AdifStandard.submode(q.getSatMode()));
+        put(vals, "MY_RIG", q.getRig());
         // ADIF：MY_ANTENNA = 本台天线；ANTENNA = 对方天线
-        append(r, "MY_ANTENNA", q.getAntenna());
-        append(r, "ANTENNA", q.getPeerAntenna());
-        append(r, "MY_GRIDSQUARE", q.getMyGrid() != null ? q.getMyGrid()
+        put(vals, "MY_ANTENNA", q.getAntenna());
+        put(vals, "ANTENNA", q.getPeerAntenna());
+        put(vals, "MY_GRIDSQUARE", q.getMyGrid() != null ? q.getMyGrid()
                 : (st == null ? null : st.getGrid()));
-        append(r, "MY_LAT", adifLat(q.getMyLat()));
-        append(r, "MY_LON", adifLon(q.getMyLon()));
+        put(vals, "MY_LAT", adifLat(q.getMyLat()));
+        put(vals, "MY_LON", adifLon(q.getMyLon()));
         if (st != null) {
-            append(r, "MY_DXCC", st.getDxcc() == null ? null : st.getDxcc().toString());
-            append(r, "MY_COUNTRY", dxccNames.en(st.getCountry()));
-            append(r, "MY_CQ_ZONE", st.getCqZone() == null ? null : st.getCqZone().toString());
-            append(r, "MY_ITU_ZONE", st.getItuZone() == null ? null : st.getItuZone().toString());
+            put(vals, "MY_DXCC", st.getDxcc() == null ? null : st.getDxcc().toString());
+            put(vals, "MY_COUNTRY", dxccNames.en(st.getCountry()));
+            put(vals, "MY_CQ_ZONE", st.getCqZone() == null ? null : st.getCqZone().toString());
+            put(vals, "MY_ITU_ZONE", st.getItuZone() == null ? null : st.getItuZone().toString());
             // MY_STATE 用 ADIF 主行政区代码；中国台站由中文省名转 JX/HE 等
-            append(r, "MY_STATE", AdifStandard.state(st.getCountry(), st.getState()));
+            put(vals, "MY_STATE", AdifStandard.state(st.getCountry(), st.getState()));
         }
-        append(r, "STATION_CALLSIGN", q.getStationCallsign());
-        append(r, "OPERATOR", q.getOperatorCallsign());
-        append(r, "NAME", q.getName());
-        append(r, "QTH", q.getQth());
-        append(r, "EMAIL", q.getEmail());
-        append(r, "QSL_VIA", q.getQslVia());
-        append(r, "COMMENT", q.getRemark());
-        append(r, "NOTES", q.getNotes());
+        put(vals, "STATION_CALLSIGN", q.getStationCallsign());
+        put(vals, "OPERATOR", q.getOperatorCallsign());
+        put(vals, "NAME", q.getName());
+        put(vals, "QTH", q.getQth());
+        put(vals, "EMAIL", q.getEmail());
+        put(vals, "QSL_VIA", q.getQslVia());
+        put(vals, "COMMENT", q.getRemark());
+        put(vals, "NOTES", q.getNotes());
         // —— 自定义扩展（ADIF 无标准字段承载「通联确认 / 卡片签收」）——
         // 采用 ADIF 规范的 APP_<PROGRAMID>_<FIELD> 命名，第三方软件会忽略而非报错
-        append(r, "APP_GBQLOG_CONFIRM_SOURCE", q.getConfirmSource());
-        append(r, "APP_GBQLOG_CONFIRM_AT", q.getConfirmedAt() == null ? null : q.getConfirmedAt().format(TS));
-        append(r, "APP_GBQLOG_CONFIRM_NOTE", q.getConfirmNote());
-        append(r, "APP_GBQLOG_SIGNED_AT", q.getSignedAt() == null ? null : q.getSignedAt().format(TS));
-        append(r, "APP_GBQLOG_CARD_NEED", numericCardNeed(q.getCardNeed()));
+        put(vals, "APP_GBQLOG_CONFIRM_SOURCE", q.getConfirmSource());
+        put(vals, "APP_GBQLOG_CONFIRM_AT", q.getConfirmedAt() == null ? null : q.getConfirmedAt().format(TS));
+        put(vals, "APP_GBQLOG_CONFIRM_NOTE", q.getConfirmNote());
+        put(vals, "APP_GBQLOG_SIGNED_AT", q.getSignedAt() == null ? null : q.getSignedAt().format(TS));
+        put(vals, "APP_GBQLOG_CARD_NEED", numericCardNeed(q.getCardNeed()));
+        // 按目录顺序输出；核心标识字段始终保留，避免局部导出后第三方软件无法识别记录。
+        StringBuilder r = new StringBuilder();
+        for (Map.Entry<String, String> e : vals.entrySet()) {
+            if (fields == null || REQUIRED_EXPORT_FIELDS.contains(e.getKey()) || fields.contains(e.getKey())) {
+                r.append(tag(e.getKey(), e.getValue())).append(' ');
+            }
+        }
         r.append("<EOR>\n\n");
         return r.toString();
     }
@@ -656,11 +832,11 @@ public class AdifService {
         return "H".equalsIgnoreCase(via) ? "D" : via;
     }
 
-    private void append(StringBuilder sb, String name, String value) {
+    private void put(Map<String, String> vals, String name, String value) {
         if (value == null || value.isBlank()) {
             return;
         }
-        sb.append(tag(name, value)).append(' ');
+        vals.put(name, value);
     }
 
     private String toExtra(Map<String, String> r) {

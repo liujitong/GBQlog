@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -23,10 +24,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 
 /** QSL 卡面统一：实体卡必填、电子卡模板背景、巡检/补图、遗留外链迁移、未发卡 QSO 过滤。 */
 @SpringBootTest(
@@ -153,13 +158,33 @@ class QslFaceIntegrationTest {
         String b64 = Base64.getEncoder().encodeToString(png);
         JsonNode sent = call(HttpMethod.POST, "/api/qsl-email/send", Map.of(
                 "qsoId", String.valueOf(qsoId), "to", "ja1eqsl@example.com",
-                "templateId", String.valueOf(tplId), "lang", "zh", "imageBase64", b64), token);
+                "templateId", String.valueOf(tplId), "lang", "zh",
+                "imageBase64", "data:image/png;base64," + b64), token);
         assertEquals(200, sent.path("code").asInt(), sent.toString());
         long cardId = sent.path("data").path("cardId").asLong();
         Map<String, Object> dbCard = jdbc.queryForMap("SELECT image_code,image_url,eqsl_template_id FROM qsl_card WHERE id=?", cardId);
         assertTrue(dbCard.get("image_code") == null, "电子卡 image_code 应为 NULL: " + dbCard);
         assertEquals(IMG_URL, dbCard.get("image_url"));
         assertEquals(tplId, ((Number) dbCard.get("eqsl_template_id")).longValue());
+
+        // 电子 QSL 卡片改为附件随信发送：正文不再内嵌卡片图/引用 cid，模板明确提示附件信息
+        ArgumentCaptor<String> htmlCap = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<byte[]> attachCap = ArgumentCaptor.forClass(byte[].class);
+        ArgumentCaptor<String> nameCap = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> mimeCap = ArgumentCaptor.forClass(String.class);
+        verify(mailService).sendHtmlWithAttachment(eq("ja1eqsl@example.com"), anyString(),
+                htmlCap.capture(), attachCap.capture(), nameCap.capture(), mimeCap.capture());
+        String mailHtml = htmlCap.getValue();
+        String qslNo = sent.path("data").path("qslNo").asText();
+        assertFalse(mailHtml.contains("<img"), "邮件正文不应再内嵌 QSL 卡片图: " + mailHtml);
+        assertFalse(mailHtml.contains("cid:qslcard"), "邮件正文不应再引用 cid 内嵌图: " + mailHtml);
+        assertTrue(mailHtml.contains("附件"), "新版模板应说明卡片在附件中: " + mailHtml);
+        assertTrue(mailHtml.contains("QSL_" + qslNo + "_JA1EQSL.png"), "模板应渲染附件文件名: " + mailHtml);
+        assertEquals("QSL_" + qslNo + "_JA1EQSL.png", nameCap.getValue());
+        assertEquals("image/png", mimeCap.getValue());
+        assertArrayEquals(png, attachCap.getValue(), "附件字节应等于前端渲染的卡片图");
+        assertEquals("QSL_" + qslNo + "_JA1EQSL.png", sent.path("data").path("attachment").asText());
+
         JsonNode page = call(HttpMethod.GET, "/api/logbooks/" + logbookId + "/qsl?size=50", null, token);
         JsonNode ecard = null;
         for (JsonNode r : page.path("data").path("records")) if (r.path("id").asLong() == cardId) ecard = r;
@@ -219,6 +244,26 @@ class QslFaceIntegrationTest {
         assertFalse(sentQsoShown, "已发卡 QSO 不应出现在未发卡过滤结果中");
         JsonNode allQso = call(HttpMethod.GET, "/api/logbooks/" + logbookId + "/qso?size=50", null, token);
         assertEquals(1, allQso.path("data").path("total").asInt(), "未过滤时应含该已发卡 QSO");
+    }
+
+    @Test
+    @DisplayName("旧版内嵌 cid 的电子 QSL 模板自动回退为附件版默认模板")
+    void legacyEqslTemplateFallsBackToAttachmentDefault() throws Exception {
+        String token = login();
+        // 模拟历史保存的自定义 eqsl 正文：带 cid:qslcard 内嵌图，重新发信会产生裂图
+        JsonNode saved = call(HttpMethod.PUT, "/api/admin/mail-templates/eqsl", Map.of(
+                "lang", "zh", "subject", "[{{siteName}}] 旧电子 QSL",
+                "body", "<p>旧模板</p><img src=\"cid:qslcard\" alt=\"QSL\" />"), token);
+        assertEquals(200, saved.path("code").asInt(), saved.toString());
+        JsonNode preview = call(HttpMethod.GET, "/api/admin/mail-templates/eqsl/preview?lang=zh", null, token);
+        assertEquals(200, preview.path("code").asInt(), preview.toString());
+        String body = preview.path("data").path("body").asText();
+        assertFalse(body.contains("cid:qslcard"), "旧 cid 模板不应继续生效: " + body);
+        assertFalse(body.contains("<img"), "回退后的默认模板不应内嵌图片: " + body);
+        assertTrue(body.contains("附件：电子 QSL 卡片"), "应回退为新版附件提示模板: " + body);
+        assertTrue(body.contains("QSL_DIG-PREVIEW_BG2GBQ.png"), "预览应渲染附件文件名: " + body);
+        // 恢复默认，避免影响同上下文其他用例
+        call(HttpMethod.POST, "/api/admin/mail-templates/eqsl/reset", Map.of("lang", "zh"), token);
     }
 
     private String login() throws Exception {

@@ -45,8 +45,11 @@
             </el-form>
           </div>
           <div class="panel panel-pad preview-panel">
-            <div class="chart-title">图片预览</div>
+            <div class="chart-title">卡片预览（将作为邮件附件发送）</div>
             <canvas ref="sendCanvasEl" class="card-canvas"></canvas>
+            <p class="muted attachment-tip">
+              卡片图片会作为图片附件随邮件发送；邮件正文使用「系统管理 → 邮件模板 → 电子 QSL 邮件」，不再内嵌卡片图。
+            </p>
             <p v-if="previewHint" class="muted">{{ previewHint }}</p>
           </div>
         </div>
@@ -494,6 +497,7 @@ async function send() {
 <style scoped>
 .email-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
 .preview-panel { display: flex; flex-direction: column; gap: 10px; }
+.attachment-tip { margin: 0; font-size: 12px; line-height: 1.6; }
 .card-canvas { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #f8fafc; }
 .loading-mask { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(241,245,249,.62); backdrop-filter: blur(3px); }
 .loading-box { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }

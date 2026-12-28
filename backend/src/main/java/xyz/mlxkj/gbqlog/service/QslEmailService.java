@@ -126,9 +126,11 @@ public class QslEmailService {
             throw new BizException(400, "当前电子 QSL 模板未设置背景图，请先到「电子 QSL → 图片模板」上传背景照片");
         }
         imageService.validateUrlForWrite(faceTemplate.getBackgroundUrl());
-        byte[] image = decodeImage(req.get("imageBase64"));
+        DecodedImage image = decodeImage(req.get("imageBase64"));
         String qslNo = "DIG" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT)
                 + String.format("%02d", RANDOM.nextInt(100));
+        String safeCall = qso.getCallsign() == null ? "" : qso.getCallsign().replaceAll("[^A-Za-z0-9_-]", "");
+        String attachmentName = "QSL_" + qslNo + (safeCall.isEmpty() ? "" : "_" + safeCall) + "." + image.ext();
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("qsoCallsign", nvl(qso.getCallsign()));
         vars.put("qsoName", nvl(qso.getName()));
@@ -160,6 +162,7 @@ public class QslEmailService {
         vars.put("qsoQslRcvd", nvl(qso.getQslRcvd()));
         vars.put("qsoNote", nvl(qso.getRemark()));
         vars.put("qslCardNo", qslNo);
+        vars.put("qslFileName", attachmentName);
         String base = props.getPublicBaseUrl() == null ? "" : props.getPublicBaseUrl().trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         vars.put("confirmUrl", base + "/public/qso/" + tokenService.create(qsoId));
@@ -173,9 +176,9 @@ public class QslEmailService {
         vars.put("customNote", "");
         MailTemplateService.Rendered rendered = mailTemplateService.render("eqsl",
                 req.getOrDefault("lang", "zh"), vars);
-        // 用后端绝对地址替换确认链接
-        StringBuilder html = new StringBuilder(rendered.body());
-        mailService.sendHtmlWithInlineImage(to, rendered.subject(), html.toString(), image, "qslcard");
+        // 电子 QSL 卡片作为图片附件随信发送；正文只保留文字与附件说明，不再内嵌 cid 卡片图。
+        mailService.sendHtmlWithAttachment(to, rendered.subject(), rendered.body(),
+                image.bytes(), attachmentName, image.contentType());
 
         QslCard card = new QslCard();
         card.setQslNo(qslNo);
@@ -213,6 +216,7 @@ public class QslEmailService {
         out.put("qslNo", qslNo);
         out.put("to", to);
         out.put("subject", rendered.subject());
+        out.put("attachment", attachmentName);
         return out;
     }
 
@@ -240,21 +244,41 @@ public class QslEmailService {
         return list.isEmpty() ? null : list.get(0);
     }
 
-    private byte[] decodeImage(String data) {
+    /** 电子 QSL 图片：字节、MIME 类型与附件扩展名。 */
+    private record DecodedImage(byte[] bytes, String contentType, String ext) {
+    }
+
+    private DecodedImage decodeImage(String data) {
         if (data == null || data.isBlank()) {
             throw new BizException(400, "缺少电子 QSL 图片");
         }
-        String raw = data;
+        String raw = data.trim();
+        String contentType = "image/png";
+        String ext = "png";
         int comma = raw.indexOf(',');
-        if (raw.startsWith("data:") && comma > 0) {
-            raw = raw.substring(comma + 1);
+        if (raw.startsWith("data:")) {
+            int semi = raw.indexOf(';');
+            String mime = semi > 5 ? raw.substring(5, semi).trim().toLowerCase(Locale.ROOT) : "";
+            if ("image/jpeg".equals(mime) || "image/jpg".equals(mime)) {
+                contentType = "image/jpeg";
+                ext = "jpg";
+            } else if ("image/webp".equals(mime)) {
+                contentType = "image/webp";
+                ext = "webp";
+            } else if ("image/png".equals(mime)) {
+                contentType = "image/png";
+                ext = "png";
+            }
+            if (comma > 0) {
+                raw = raw.substring(comma + 1);
+            }
         }
         try {
             byte[] bytes = Base64.getDecoder().decode(raw);
             if (bytes.length > MAX_IMAGE_BYTES) {
                 throw new BizException(400, "电子 QSL 图片不能超过 5MB");
             }
-            return bytes;
+            return new DecodedImage(bytes, contentType, ext);
         } catch (IllegalArgumentException e) {
             throw new BizException(400, "电子 QSL 图片格式不正确");
         }

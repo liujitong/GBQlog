@@ -48,11 +48,18 @@ public class AdifController {
                 SecurityUtils.requireUser(), defaults));
     }
 
+    @GetMapping("/export-fields")
+    public ApiResponse<java.util.Map<String, Object>> exportFields(@PathVariable Long logbookId) {
+        return ApiResponse.ok(adifService.exportCatalog(logbookId, SecurityUtils.requireUser()));
+    }
+
     @GetMapping("/export")
     public ResponseEntity<byte[]> export(@PathVariable Long logbookId,
                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
-                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end) {
-        String adif = adifService.exportAdif(logbookId, start, end, SecurityUtils.requireUser());
+                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
+                                         @RequestParam(required = false) String preset,
+                                         @RequestParam(required = false) String fields) {
+        String adif = adifService.exportAdif(logbookId, start, end, SecurityUtils.requireUser(), preset, fields);
         byte[] bytes = adif.getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,

@@ -146,9 +146,12 @@ public class MailTemplateService {
                 "[{{siteName}}] 电子 QSL - {{stationCallsign}} ⇄ {{qsoCallsign}}",
                 shell("zh", "电子 QSL", "linear-gradient(135deg,#0f172a,#0e7490)",
                         "<p style=\"margin:0 0 12px\">你好，</p>"
-                                + "<p style=\"margin:0 0 12px\">感谢与 <b>{{stationCallsign}}</b> 通联，附上本次通联的电子 QSL 卡片：</p>"
-                                + "<img src=\"cid:qslcard\" alt=\"QSL\" style=\"max-width:100%;border-radius:10px;border:1px solid #e2e8f0\" />"
-                                + "<div style=\"margin-top:14px\">" + qsoInfo("zh") + "</div>"
+                                + "<p style=\"margin:0 0 12px\">感谢与 <b>{{stationCallsign}}</b> 通联。本次通联的电子 QSL 卡片已以图片附件的形式随信发送，请查收邮件附件：</p>"
+                                + "<div style=\"background:#f0fdfa;border:1px dashed #5eead4;border-radius:10px;padding:12px 14px;margin:0 0 16px;line-height:1.8\">"
+                                + "<div style=\"font-size:13px;color:#0f766e;font-weight:700\">附件：电子 QSL 卡片</div>"
+                                + "<div style=\"font-size:13px;color:#334155;margin-top:4px\">文件名：<b>{{qslFileName}}</b> · 卡片号：{{qslCardNo}}</div>"
+                                + "<div style=\"font-size:12px;color:#64748b;margin-top:2px\">若附件未显示，请检查邮箱是否拦截图片附件，或直接回复本邮件索取。</div></div>"
+                                + qsoInfo("zh")
                                 + "<p style=\"margin:14px 0 0\">" + action("zh", "{{confirmUrl}}", "确认这次通联") + "</p>"
                                 + "{{customNote}}"
                                 + "<p style=\"margin:20px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
@@ -156,9 +159,12 @@ public class MailTemplateService {
                 "[{{siteName}}] Electronic QSL - {{stationCallsign}} ⇄ {{qsoCallsign}}",
                 shell("en", "Electronic QSL", "linear-gradient(135deg,#0f172a,#0e7490)",
                         "<p style=\"margin:0 0 12px\">Hello OM,</p>"
-                                + "<p style=\"margin:0 0 12px\">Thank you for the contact with <b>{{stationCallsign}}</b>. Here is the electronic QSL card:</p>"
-                                + "<img src=\"cid:qslcard\" alt=\"QSL\" style=\"max-width:100%;border-radius:10px;border:1px solid #e2e8f0\" />"
-                                + "<div style=\"margin-top:14px\">" + qsoInfo("en") + "</div>"
+                                + "<p style=\"margin:0 0 12px\">Thank you for the contact with <b>{{stationCallsign}}</b>. The electronic QSL card for this contact is attached to this email as an image — please check the attachment:</p>"
+                                + "<div style=\"background:#f0fdfa;border:1px dashed #5eead4;border-radius:10px;padding:12px 14px;margin:0 0 16px;line-height:1.8\">"
+                                + "<div style=\"font-size:13px;color:#0f766e;font-weight:700\">Attachment: Electronic QSL card</div>"
+                                + "<div style=\"font-size:13px;color:#334155;margin-top:4px\">File: <b>{{qslFileName}}</b> · Card No: {{qslCardNo}}</div>"
+                                + "<div style=\"font-size:12px;color:#64748b;margin-top:2px\">If the attachment is not shown, please check whether your mailbox blocks image attachments, or reply to this email to request it.</div></div>"
+                                + qsoInfo("en")
                                 + "<p style=\"margin:14px 0 0\">" + action("en", "{{confirmUrl}}", "Confirm this contact") + "</p>"
                                 + "{{customNote}}"
                                 + "<p style=\"margin:20px 0 0\">73!<br><b>{{operatorCallsign}}</b></p>")));
@@ -263,6 +269,7 @@ public class MailTemplateService {
             ph("confirmUrl", "通联确认链接"),
             ph("signUrl", "卡片签收链接"),
             ph("qslCardNo", "电子 QSL 卡片号"),
+            ph("qslFileName", "电子 QSL 附件文件名"),
             ph("customNote", "发送时附加备注"),
             ph("emailCode", "邮箱验证码"),
             ph("validMinutes", "验证码有效期（分钟）"),
@@ -379,6 +386,7 @@ public class MailTemplateService {
             vars.put("qsoQslRcvd", q.getQslRcvd());
             vars.put("qsoNote", q.getRemark());
             vars.put("qslCardNo", "DIG-PREVIEW");
+            vars.put("qslFileName", "QSL_DIG-PREVIEW_BG2GBQ.png");
             vars.put("confirmUrl", "https://example.com/public/qso/preview");
         }
         Rendered r = render(type, lang, vars);
@@ -456,6 +464,8 @@ public class MailTemplateService {
         m.put("qsoSatName", "");
         m.put("qsoExtra", "");
         m.put("qsoNote", "");
+        m.put("qslCardNo", "");
+        m.put("qslFileName", "");
         m.put("confirmUrl", "");
         m.put("signUrl", "");
         m.put("customNote", "");
@@ -480,6 +490,11 @@ public class MailTemplateService {
 
     private String value(String type, String lang, String field, String def) {
         String v = settings.get(key(type, lang, field));
+        // 1.79：电子 QSL 卡片改为图片附件随信发送，正文不再内嵌 cid:qslcard。
+        // 历史保存的旧版 eqsl 正文引用了已不再存在的 cid 图片，继续使用会显示裂图，直接回退新版默认模板。
+        if ("eqsl".equals(type) && "body".equals(field) && v != null && v.contains("cid:qslcard")) {
+            return def;
+        }
         return v == null || v.isBlank() ? def : v;
     }
 

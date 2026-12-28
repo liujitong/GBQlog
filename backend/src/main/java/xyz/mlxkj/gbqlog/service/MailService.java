@@ -135,9 +135,9 @@ public class MailService {
         }
     }
 
-    /** 发送带内嵌图片的 HTML 邮件（电子 QSL 卡片图）。 */
-    public void sendHtmlWithInlineImage(String to, String subject, String html,
-                                        byte[] image, String contentId) {
+    /** 发送带附件的 HTML 邮件（电子 QSL 卡片以图片附件随信发送，正文不再内嵌卡片图）。 */
+    public void sendHtmlWithAttachment(String to, String subject, String html,
+                                       byte[] attachment, String filename, String contentType) {
         SmtpConfig c = resolve().orElseThrow(() -> new BizException(503,
                 "邮件服务尚未配置：请在「系统管理 → SMTP 邮件」填写，或在部署环境变量里设置 "
                         + ENV_HOST + " / " + ENV_USERNAME + " / " + ENV_PASSWORD));
@@ -151,16 +151,18 @@ public class MailService {
             helper.setTo(to);
             helper.setSubject(subject == null ? "" : subject.replaceAll("[\r\n]+", " "));
             helper.setText(html == null ? "" : html, true);
-            if (image != null && image.length > 0) {
-                helper.addInline(contentId, new org.springframework.core.io.ByteArrayResource(image),
-                        "image/png");
+            if (attachment != null && attachment.length > 0) {
+                String name = hasText(filename) ? filename.replaceAll("[\r\n\"\\\\/]", "_") : "attachment.bin";
+                String mime = hasText(contentType) ? contentType : "application/octet-stream";
+                helper.addAttachment(name, new org.springframework.core.io.ByteArrayResource(attachment), mime);
             }
             sender.send(message);
-            log.info("电子 QSL 邮件已发送 -> {}（{}）", to, subject);
+            log.info("带附件邮件已发送 -> {}（{}，附件 {}，{} 字节）", to, subject, filename,
+                    attachment == null ? 0 : attachment.length);
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
-            log.error("电子 QSL 邮件发送失败 -> {}（{}:{}）", to, c.host(), c.port(), e);
+            log.error("带附件邮件发送失败 -> {}（{}:{}）", to, c.host(), c.port(), e);
             throw new BizException(500, "邮件发送失败：" + rootMessage(e));
         }
     }

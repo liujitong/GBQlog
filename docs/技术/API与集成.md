@@ -325,8 +325,15 @@ N1MM / Logger32 可通过其「外部程序调用」或自定义脚本向该地�
 | --- | --- | --- |
 | `POST` | `/api/logbooks/{id}/adif/import` | `multipart/form-data`：`file`（可选）+ `content`（可选）+ `skipDuplicates` + 默认值字段（见下） |
 | `POST` | `/api/logbooks/{id}/qlog/import` | `multipart/form-data`：`file` = QLog 的 `qlog.db`（SQLite）+ `skipDuplicates` + 同样的默认值字段；详见 `../技术/QLog导入.md` |
-| `GET` | `/api/logbooks/{id}/adif/export` | 下载 `.adi`，`Content-Disposition: attachment` |
+| `GET` | `/api/logbooks/{id}/adif/export-fields` | 导出字段目录：`{groups:[{key,label,fields:[{tag,label,required}]}], presets:[{key,label,desc,fields}], allFields, requiredFields}` |
+| `GET` | `/api/logbooks/{id}/adif/export` | 下载 `.adi`，`Content-Disposition: attachment`；可选 `start`/`end`（ISO 日期时间）、`preset`、`fields`（逗号分隔 ADIF 标签） |
 | `GET` | `/api/logbooks/{id}/qso/export` | 按列表同款筛选参数导出 CSV（UTF-8 BOM，Excel 直接打开），上限 10 万行 |
+
+**ADIF 按字段导出（1.79 起）**：
+- 不传 `preset` / `fields` 时导出全量字段，与旧接口完全兼容。
+- `preset` 可选：`all`（全量）、`lotw`（LoTW 上传）、`wavelog`（Wavelog/通用，不含 GBQlog 扩展）、`awards`（奖项申请）、`contest`（竞赛日志）、`minimal`（极简核心字段）。
+- `fields` 优先于 `preset`，取值为字段目录中的 ADIF 标签（大小写不敏感），例如 `fields=CALL,BAND,MODE,QSL_SENT`；未知字段或未知预设返回 `code=400` 与明确提示。
+- 无论选择哪些字段，`CALL`、`QSO_DATE`、`TIME_ON` 三个通联核心标识字段始终写入；字段目录按 10 个分组（核心通联 / 位置与网格 / 实体与分区 / 奖项与活动 / QSL 与 LoTW 状态 / 竞赛信息 / 卫星与传播 / 对方信息与备注 / 本台与设备 / GBQlog 扩展）共 67 个字段。
 
 > **1.9.0 起导入可以补默认值**：历史 ADIF / QLog 里通常没有 `<station_callsign>`、
 > `<operator>`、`<my_rig>`、`<my_antenna>`、`<tx_pwr>`，导入时可以一次性补上。
@@ -386,6 +393,20 @@ CSV 导出在 `DXCC` 之后插入第 13 列 `SUBDIVISION`（中文值，即「�
 `direction='IN'` 的 `RECEIVED` 写 `receivedAt` 并回写 QSO 的 `qsl_rcvd=Y`、`qsl_rcvd_date`、`qsl_rcvd_via`；
 `direction='OUT'` 的 `SIGNED` 写 `signedAt` 并补 `qso.signed_at`，**不改** `qsl_rcvd`。
 来卡不允许 `SIGNED`（本人签收即 `RECEIVED`，`SIGNED` 只表示「对方签收了我寄出的卡」）。
+
+### 10.1 电子 QSL 邮件（1.79 起改为附件模式）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/qsl-email/templates` | 当前账号可用的电子 QSL 图片模板（背景图 + canvas 版式） |
+| `POST / PUT / DELETE` | `/api/qsl-email/templates[/{id}]` | 新建 / 更新 / 删除图片模板 |
+| `POST` | `/api/qsl-email/send` | `{qsoId, to, templateId, lang, imageBase64}`；发送电子 QSL 并登记 `qsl_card`，返回 `{cardId, qslNo, to, subject, attachment}` |
+
+- `imageBase64` 为前端 canvas 渲染的卡片图（支持 `data:image/png|jpeg|webp;base64,...` 或纯 base64，缺省按 PNG 处理）。
+- 渲染图作为邮件**附件**随信发送，文件名 `QSL_<qslNo>_<对方呼号>.png`（无呼号时为 `QSL_<qslNo>.png`）；**邮件正文不再内嵌卡片图片，也不再使用 `cid:qslcard`**。
+- 邮件正文使用「系统管理 → 邮件模板 → 电子 QSL 邮件」（`eqsl`，中英双语），默认模板为附件说明版式：列出附件文件名、卡片号并保留通联摘要、确认链接与自定义备注；新增占位符 `{{qslFileName}}`。
+- 若数据库里保存过旧版含 `cid:qslcard` 的 `eqsl` 正文，渲染时自动回退为新版默认模板，避免向收件人发出裂图。
+- 电子 QSL 的**图片模板**（`/api/qsl-email/templates`，决定卡片背景与文字排版）与**邮件模板**（`eqsl`，决定邮件正文）相互独立。
 
 ## 11. 统计
 

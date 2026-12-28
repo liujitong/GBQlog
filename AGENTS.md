@@ -22,7 +22,7 @@
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
 | 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src 三件套资产上传 Release；详见 §9 |
-| 当前测试基线 | 后端 **142** 项、前端 smoke **16** 项（1.79.0 时实测） |
+| 当前测试基线 | 后端 **144** 项、前端 smoke **16** 项（1.79.0 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -72,6 +72,7 @@ gbqlog/
 - 公开接口：`PublicController`、`PublicQslImageController`、`PublicCardService`、`PublicLogService`；公开链接由后端 `gbqlog.public-base-url` 拼完整地址。
 - 兼容接口：`WavelogApiController`、`WavelogV2Controller`、`WavelogAuthService`、`WavelogService`；nginx 显式反代 `/index.php/`、`/wavelog/`、`/api/v2/`；CORS 由 `config/CorsOrigins` 控制（Wavelog 路径允许第三方来源，如 `https://wrapped.ham.moe`）。
 - 数据导入导出：`DataMigrationService`（完整 JSON 迁移包）；`AdifService`（ADIF/CSV，已移除 QLog SQLite 导入）；`LegacyDumpService`（老 mysqldump 兼容）。
+- ADIF 按字段导出（1.79）：`GET /api/logbooks/{id}/adif/export-fields` 返回字段目录（10 组 67 字段 + 6 预设：`all/lotw/wavelog/awards/contest/minimal`）；`GET /api/logbooks/{id}/adif/export` 增加可选 `preset`、`fields`（逗号分隔 ADIF 标签；未知字段/预设返回 400；都不传 = 全量）。`AdifService.REQUIRED_EXPORT_FIELDS`（`CALL`/`QSO_DATE`/`TIME_ON`）始终写入。**修改 `adifRecord` 输出字段时必须同步 `EXPORT_GROUP_FIELDS` 目录，测试 `AdifExportFieldIntegrationTest` 会校验全量标签都在目录内**。前端 `QsoListView` 的「导出 ADIF」弹窗按预设/分组勾选。
 - 通联实验室（1.79）：`GET /api/stats/lab`（`StatService.labStats`）返回 365 天活动热力图、连续天数、12 项成就、DXCC 首通时间线、10 项奖项、波段×UTC 时段、各波段 DXCC；全部实时聚合现有表，**不新增表/迁移**。
 - 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 用批量 `in` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
 - 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
@@ -121,7 +122,7 @@ mvn -B -q "-Dtest=QslFaceIntegrationTest" test   # 定向测试（PowerShell 下
 - 初始管理员 `admin / admin123`：仅当库中没有任何用户时自动创建；忘记密码用 `GBQLOG_ADMIN_RESET_PASSWORD=true` 重启一次再改回。
 - 本地 dev 数据在 `backend/data/`；改表结构后如有 Flyway 校验问题需删该目录重建（**仅本地/dev，不删生产**）。
 - 打包前如遇 jar 锁：先结束占用该 jar 的 JDK 21 java 进程。
-- 全量测试 142 项是当前基线；测试会启动多个 Spring 上下文，约 1 分钟；定向测试足够时不要重复全量。
+- 全量测试 144 项是当前基线；测试会启动多个 Spring 上下文，约 1 分钟；定向测试足够时不要重复全量。
 
 ### 3.2 前端
 
@@ -193,7 +194,7 @@ docker compose up -d --build
 - 新建/编辑默认 `cardType` 可在请求省略时推断：`imageCode` 非空→实体；`eqslTemplateId/imageUrl/qslVia=E/note 含“电子 QSL”`→电子；否则实体。**前端必须显式传 cardType**。
 - `QslService.enrichFaces` 在列表/创建/操作/巡检返回 `faceKind (PHYSICAL/ELECTRONIC)`、`faceState (OK/MISSING/INVALID)`、`faceIssue`；`imageName` 为卡面库名称。`QslImageService.faceIssue(url)` 检查本地文件/https 图片（5 分钟缓存）。
 - 实体卡无图 → 400 `实体卡必须选择卡片图片库中的卡面`；`qsl_images` 写入也校验 URL；`/api/qsl-images` 现在是系统自动编号（1.78）。
-- 电子卡发送 `QslEmailService.send`：发送前锁定模板（`resolveSendTemplate`：显式 templateId 或当前用户最近有背景图模板），校验背景，**先校验再发信**；成功后 `image_code=NULL`、`image_url=template.background_url`、`eqsl_template_id=template.id`；邮件正文内嵌 canvas 渲染图（记录只存背景 URL，不存渲染图）。模板无背景图 → 400，不会发空卡。
+- 电子卡发送 `QslEmailService.send`：发送前锁定模板（`resolveSendTemplate`：显式 templateId 或当前用户最近有背景图模板），校验背景，**先校验再发信**；成功后 `image_code=NULL`、`image_url=template.background_url`、`eqsl_template_id=template.id`；邮件用 `MailService.sendHtmlWithAttachment` 把 canvas 渲染图作为**图片附件**发送（`QSL_<qslNo>_<对方呼号>.png`，记录只存背景 URL，不存渲染图），响应含 `attachment`。**邮件正文不再内嵌卡片图/不用 `cid:qslcard`**。模板无背景图 → 400，不会发空卡。`eqsl` 邮件默认模板为中英双语附件说明版式，占位符 `{{qslFileName}}`；`MailTemplateService.value` 检测到旧保存正文含 `cid:qslcard` 自动回退新版默认模板。
 - 前端 QSL `QslView`：卡片表「卡面」列：OK→缩略图+编号/名称+打开；无 code 有有效 URL→缩略图+“电子卡”+打开；MISSING→tag「卡面缺失」+tooltip；INVALID→tag「卡面失效」+tooltip「卡面图片失效，请重新上传」。不再只显示 `—`。卡面选择器 label 优先 `name`，再 code；失效项禁用。
 - `QslView` 新建/编辑（含收卡 dialog）有「卡片来源」实体/电子；实体必选卡面；电子选模板；图片库管理新增/编辑只填名称（必填）+图片，编号系统生成只读；`QslView` 收卡弹窗也要求卡面，不再允许无卡面入库。
 - 旧数据迁移：
@@ -202,7 +203,7 @@ docker compose up -d --build
   - 旧外链 `https://ham.mlxkj.xyz/pic/*.png`：`QslImageService.migrateLegacyExternalImages()`（启动时自动 + `POST /api/admin/qsl-face/migrate-legacy` 手动）先找 `uploads/pic|uploads|uploads/qsl` 原名文件，再尝试 GET；只接受 image/*；成功写本地 `/api/public/qsl-image/<uuid>.<ext>` 并更新 `qsl_image` 与 `qsl_card`；失败保留并由巡检标 INVALID（如 241101）。重传用 `POST /api/qsl/{id}/face/upload`：实体卡有 code 时更新/补齐该 `qsl_image`（同 code 全部卡片跟随），无 code 则 `createAuto` 新系统编号；电子卡则写上传 URL。
   - 卡面巡检：`GET /api/qsl/face-issues`（可读日志簿范围）、`POST /api/qsl/{id}/face`（`{cardType,imageCode|eqslTemplateId|imageUrl}`）、`POST /api/qsl/{id}/face/upload`（multipart `file`）、`POST /api/admin/qsl-face/migrate-legacy`（管理员）。QslView 管理员 tab「卡面巡检」可按 MISSING/INVALID 过滤、逐条选图库/模板修复、实体卡“重新上传”、手动迁移遗留外链；写 `QSL_FACE_REPAIR` / `QSL_FACE_MIGRATE` 审计。
 - 图片库 `/api/qsl-images`：`create` 忽略 code 自行生成 `IMGyyMMddHHmmssRR`，name 必填；`update` 忽略 code（只改 name/imageUrl/note）；`createWithCode` 仅迁移/补图保留旧 code 用；`createAuto` 用于补图新编号。`saveUpload` 保存 `uploads/qsl/<uuid>.<ext>` 返回 `/api/public/qsl-image/...`。
-- 电子 QSL 模板 `/api/qsl-email/templates`：非空 backgroundUrl 保存时也会校验 URL；`/api/qsl-email/upload` 返回本地 URL；`/api/qsl-email/send` body `{qsoId,to,templateId,lang,imageBase64}`。
+- 电子 QSL 模板 `/api/qsl-email/templates`：非空 backgroundUrl 保存时也会校验 URL；`/api/qsl-email/upload` 返回本地 URL；`/api/qsl-email/send` body `{qsoId,to,templateId,lang,imageBase64}`（`imageBase64` 支持 `data:image/png|jpeg|webp;base64,...` 或纯 base64，默认 png）。
 - 收卡管理：QSO 收卡与无 QSO 来卡服务端合并分页；无 QSO 来卡字段在 `receivedPage` 返回 `contactCallsign/note/imageCode/imageUrl/eqslTemplateId`。
 
 ### 4.4 LoTW
@@ -276,7 +277,7 @@ docker compose up -d --build
 
 | 层 | 命令 | 覆盖/注意 |
 | --- | --- | --- |
-| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 142 通过；多个 Spring 上下文启动 |
+| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 144 通过；多个 Spring 上下文启动 |
 | 定向 | `mvn -B -q "-Dtest=QslFaceIntegrationTest,LotwMismatchFixTest" test` | PowerShell 必须引号 |
 | 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 16 通过 |
 | 构建 | `mvn -B -q -DskipTests package`；`npm run build` | 产物：jar / dist |
@@ -409,4 +410,4 @@ docker compose up -d --build
 
 ---
 
-*最后核对：2026-12-28；版本 1.79.0（已构建，待发布）；公网 1.78.0；后端 142 测试 / 前端 16 项 smoke。*
+*最后核对：2026-12-28；版本 1.79.0（已构建，待发布）；公网 1.78.0；后端 144 测试 / 前端 16 项 smoke。*
