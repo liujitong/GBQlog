@@ -50,6 +50,3 @@ temp/
 *.mv.db
 *.trace.db
 .gbqlog/
-
-# ---- 工具缓存（WorkBuddy 的项目记忆，不入库）----
-.workbuddy/

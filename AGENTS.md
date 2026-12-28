@@ -1,15 +1,14 @@
-# GBQlog · Agent 总指南（AGENT.MD）
+# GBQlog · Agent 开发指南（AGENTS.md）
 
-> 本文件是给后续 AI Agent / 开发者的**单一入口**。先读本页，再按任务跳转到相关文件；不要一上来把 `docs/`、`CHANGELOG.md`、整个源码全量读一遍。
+> 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 规范版本：**1.78.0**（2026-12-28 更新）
-> - Git：`E:\日志软件（GBQ)\gbqlog`，应用版本 1.78.0（tag `v1.78.0` / 功能提交 `4fc2ee4`）
-> - 线上：`https://ham.mlxkj.xyz` = **1.78.0**；内网 `192.168.242.128:8088` 近期不可达（检查后再部署）
-> - 公开版：本文件（无凭据，随仓库提交）；本机凭据/内网运维信息见 `../Agents/AGENT.MD` §11（仅本机，不入库）。
+> - 适用版本：**1.78.0**（2026-12-28 核对）
+> - 仓库：`gbqlog`（Git，公开）
+> - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
 ---
 
-## 0. 30 秒速览（先看这里）
+## 0. 30 秒速览
 
 | 项 | 结论 |
 | --- | --- |
@@ -22,7 +21,7 @@
 | API 包格式 | `ApiResponse{code,message,data,timestamp}`；业务错误为 **HTTP 200 + body.code=400/403/404**（不要只看 HTTP 状态） |
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
-| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → 三件套资产上传 GitHub + Gitee；详见 §9 |
+| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src 三件套资产上传 Release；详见 §9 |
 | 当前测试基线 | 后端 **140** 项、前端 smoke **16** 项（1.78.0 时实测） |
 
 **最容易踩的坑（详见 §7）**：
@@ -34,37 +33,30 @@
 5. 卡面规则：实体卡 `image_code` 必填且来自 `qsl_image`；电子卡 `image_code=NULL` 且 `image_url=eqsl_template.background_url`；**任何新写入都不允许两者全空**。
 6. `qsl_image.code` 从 1.78.0 起由系统生成（`IMG`+时间+随机），名称 `name` 用户自定义；编号不可编辑；旧编号保留兼容。
 7. LoTW 自动下载后**不能**用旧 `LotwAccount` 对象 `updateById` 整行回写，会覆盖 `last_download`；只更新自动任务字段。
-8. 前端用 `npm run build` 后必须让用户强刷/清缓存；旧 `index-*.js` 会表现为“部署了但界面没变”。
+8. 前端 `npm run build` 后必须让用户强刷/清缓存；旧 `index-*.js` 会表现为“部署了但界面没变”。
 9. 审计保留 5 天 / 最多 1000 条；自动任务无 JWT 时操作人记 `System`、来源 `local / 本机`。
-10. 不要把 GitHub/Gitee/SSH/MySQL 凭据写进 `gbqlog/AGENTS.md` 或任何会提交的文件（本机凭据只在 §11）。
+10. 不要把 GitHub/Gitee/SSH/MySQL 凭据写进本文件或任何会提交的文件。
 
 ---
 
-## 1. 工作区与仓库
+## 1. 仓库结构
 
 ```
-E:\日志软件（GBQ)\
-├─ gbqlog\                  ← 主项目（git，活跃开发）
-│  ├─ backend\              Spring Boot 3
-│  ├─ frontend\             Vue 3 + Vite
-│  ├─ docker\               compose、环境模板、mysql 初始化
-│  ├─ deploy\               release.sh、prebuilt 容器、运行卷迁移脚本
-│  ├─ docs\                 01~... 架构/迁移/API/运维/响应式等（索引见 docs/README.md）
-│  ├─ AGENTS.md             Agent 指南（公开版，无凭据，随仓库提交）
-│  ├─ CHANGELOG.md          每版变更；改代码前先读顶部 50~100 行
-│  ├─ README.md / README.en.md / LICENSE
-│  └─ .gitignore            已忽略 target、dist、node_modules、*.log、docker/.env、.workbuddy 等
-├─ Agents\AGENT.MD          ← 本文件（本机完整版，含凭据，不要提交/外传）
-├─ _audit\                  本地审计/发布/测试脚本与临时资产（not in git；可清理，但发布包与 token 曾在此）
-├─ 交付\                    历史交付包/迁移 SQL/说明（背景参考）
-├─ .codebuddy\agents\       旧角色提示词（PM/开发/测试/管理层；只作参考，AGENTS.md 优先）
-├─ .workbuddy\memory\       旧工作日志（历史背景，不代表现状）
-└─ CODEBUDDY.md             旧 workspace 指南；部分内容过时，入口请以本文件为准
+gbqlog/
+├─ backend/                  Spring Boot 3：src/main、src/test、pom.xml、Dockerfile、entrypoint.sh
+├─ frontend/                 Vue 3 + Vite：src/、public/、tests/、package.json、vite.config.js、nginx.conf、Dockerfile
+├─ docker/                   compose、环境模板、mysql 初始化、windows 本地栈
+├─ deploy/                   release.sh、prebuilt 容器、运行卷迁移脚本
+├─ docs/                     架构 / 数据库 / API / 权限 / 迁移 / 运维 / 响应式等（索引见 docs/README.md）
+├─ AGENTS.md                 本文件（公开 Agent 指南，随仓库提交）
+├─ CHANGELOG.md              每版变更；改代码前先读顶部 50~100 行
+├─ README.md / README.en.md / LICENSE
+└─ .gitignore                已忽略 target、dist、node_modules、*.log、docker/.env、本地库文件等
 ```
 
-- 本机编码/终端中文偶发乱码只是 PowerShell 显示问题，文件是 UTF-8；写文件用 UTF-8。
-- 项目是公开仓库；本地敏感信息只在 `Agents/`、`_audit/` 和 docker `.env` 等被忽略/仓库外位置。
-- 不修改历史迁移、不删生产数据、不把 `_audit` 脚本或凭据提交入 `gbqlog`。
+- 文件统一 UTF-8；源码注释与界面文案以中文为主。
+- 构建产物与本地运行数据（`backend/target`、`backend/data`、`frontend/dist`、`frontend/node_modules`）不入库，可随时删除重建。
+- 不修改历史迁移、不删生产数据、不把临时脚本或凭据提交入仓库。
 
 ---
 
@@ -72,31 +64,31 @@ E:\日志软件（GBQ)\
 
 ### 后端
 
-- `backend/pom.xml`: Spring Boot **3.3.5**, Java **21**, MyBatis-Plus **3.5.9**, Flyway Core/MySQL, MySQL Connector, H2（测试/dev）, Apache Commons CSV, jjwt, BouncyCastle/TQSL 签名相关库。
+- `backend/pom.xml`：Spring Boot **3.3.5**、Java **21**、MyBatis-Plus **3.5.9**、Flyway Core/MySQL、MySQL Connector、H2（测试/dev）、Apache Commons CSV、jjwt、BouncyCastle/TQSL 签名相关库。
 - 分层：`controller → service → mapper (MyBatis-Plus) → MySQL`；DTO 在 `dto/`；实体在 `domain/entity`；工具在 `util/`。
-- 安全：`security/JwtAuthFilter`、JwtService；`AccessService` 角色 `OWNER / OPERATOR / VIEWER` + admin；`SecurityUtils.requireUser()`；`AsyncJobService` 在后台线程把 `AuthUser` 注入 `SecurityContext`。
-- 启动：`GbqlogApplication`；`StartupInitializer` 首次建管理员/初始化数据；Flyway 自动迁移；`application-dev.yml` 用 H2 文件库（`backend/data`），`application-prod.yml` MySQL。
+- 安全：`security/JwtAuthFilter`、`JwtService`；`AccessService` 角色 `OWNER / OPERATOR / VIEWER` + admin；`SecurityUtils.requireUser()`；`AsyncJobService` 在后台线程把 `AuthUser` 注入 `SecurityContext`。
+- 启动：`GbqlogApplication`；`StartupInitializer` 首次建管理员/初始化数据；Flyway 自动迁移；`application-dev.yml` 用 H2 文件库（`backend/data`），`application-prod.yml` 用 MySQL。
 - 定时任务：`LotwAutoUploadJob`（自动上传/下载）；`AsyncJobService`（耗时接口排队，job 审计 + 进度）；`AuditService.trim()`。
-- 公开接口：`PublicController`、`PublicQslImageController`、`PublicCardService`、`PublicLogService`；公开链接由后端 `gbqlog.public-base-url` 拼。
-- 兼容接口：`WavelogApiController`、`WavelogV2Controller`、`WavelogAuthService`、`WavelogService`；nginx 显式反代 `/index.php/`、`/wavelog/`、`/api/v2/`；CORS 由 `config/CorsOrigins` 控制（Wavelog 路径允许 `https://wrapped.ham.moe` 等）。
+- 公开接口：`PublicController`、`PublicQslImageController`、`PublicCardService`、`PublicLogService`；公开链接由后端 `gbqlog.public-base-url` 拼完整地址。
+- 兼容接口：`WavelogApiController`、`WavelogV2Controller`、`WavelogAuthService`、`WavelogService`；nginx 显式反代 `/index.php/`、`/wavelog/`、`/api/v2/`；CORS 由 `config/CorsOrigins` 控制（Wavelog 路径允许第三方来源，如 `https://wrapped.ham.moe`）。
 - 数据导入导出：`DataMigrationService`（完整 JSON 迁移包）；`AdifService`（ADIF/CSV，已移除 QLog SQLite 导入）；`LegacyDumpService`（老 mysqldump 兼容）。
 - 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
 
 ### 前端
 
-- Vue 3 `<script setup>`、Pinia（`store/app.js`, `store/auth.js`）、Vue Router（`router/index.js`）、Element Plus、axe? 无；图标 `@element-plus/icons-vue`；i18n `zh/en`；ECharts 封装 `components/ChartBox.vue`；三球 `GlobeView` 懒加载 three.js。
+- Vue 3 `<script setup>`、Pinia（`store/app.js`、`store/auth.js`）、Vue Router（`router/index.js`）、Element Plus、`@element-plus/icons-vue`、i18n `zh/en`、ECharts 封装 `components/ChartBox.vue`；三球 `GlobeView` 懒加载 three.js。无 TypeScript、无 axe 等额外测试依赖。
 - 入口：`src/main.js`，布局 `layouts/AppLayout.vue`，页面在 `src/views/`：
-  `QsoListView`, `QslView`, `QslEmailView`, `LotwView`, `StatsView`, `DashboardView`, `ResourcesView`, `LogbooksView`, `AdminView`, `MapView`, `GlobeView`, `HomeView`, `PublicLogView`, `PublicQsoView`, `PublicCardView`, `LoginView`, `SetupView`, `ProfileView`, `WavelogView`。
+  `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
 - `src/api/index.js`：axios 实例；**响应拦截器已经解包 `data`**，组件里 `await api.get()` 得到的是业务对象，不是 `{code,data}`；401 自动 refresh 一次；token 存 `localStorage`：`gbq_access_token` / `gbq_refresh_token` / `gbq_user`。
 - 响应式（1.70）：桌面侧栏、平板折叠、手机抽屉 + 底部导航；QSO 手机卡片流；表格/弹窗/抽屉适配 360–1920。新增页面必须测 390 / 1440 宽度无横向溢出。
-- 构建：Vite 6；`npm run dev`（5173，代理 /api→8080）；`npm run build`；`npm run preview`（8088，代理同 Docker 入口，用于本地/内网验收）。
-- 前端无 TypeScript；测试为 Node 原生 `node:test` 静态断言 `frontend/tests/*.test.mjs`，`npm run test:smoke`。
+- 构建：Vite 6；`npm run dev`（5173，代理 `/api`→8080）；`npm run build`；`npm run preview`（8088，代理同 Docker 入口，用于本地/内网验收）。
+- 测试：Node 原生 `node:test` 静态断言 `frontend/tests/*.test.mjs`，`npm run test:smoke`。
 
 ### 数据库 / 核心表
 
 - `qso`：主日志；唯一约束 `dup_key`（去重）；`band` 字段 OGNL；逻辑删除 `deleted`；`my_grid`、`my_lat/my_lon`（本台操作网格/坐标快照），`grid/lat/lon`（对方）；QSL/LoTW/eQSL 状态字段。
 - `logbook`：一本执照呼号一本（`uk_logbook_callsign`）；成员在 `logbook_operator`。
-- `callsign → station → logbook`：台站属于呼号；`station.archived`；`station.grid` 与 `qso.my_grid` 用于一致性。
+- `callsign → station → logbook`：台站属于呼号；`station.archived`；`station.grid` 与 `qso.my_grid` 用于一致性检查。
 - `qsl_card`：`qsl_no`、`direction (OUT/IN)`、`status`、`qso_id`（首条旧关联）、`image_code`、`image_url`、`eqsl_template_id`（V45）、`mail_way`、`qsl_via`、`email_to/email_sent_at`、`note` 等；旧迁移 `V43` 增加关联表。
 - `qsl_card_qso(card_id, qso_id)`：一卡多 QSO 关联（仅同对方呼号；`qsl_card.qso_id` 为第一关联）。
 - `qsl_image`：卡面图片库：`code` 唯一、`name` 自定义、`image_url`、`note`。新编号系统生成，旧编号保留。**不要直接 SQL 手填新 code**（用服务/接口）。
@@ -104,51 +96,49 @@ E:\日志软件（GBQ)\
 - `lotw_account`：`last_download`（增量游标，失败不能推进）、`auto_*`；`lotw_cert`；`lotw_run_log`；`lotw_station_mismatch`（处理成功删除）。
 - `audit_log`：`username`、`action`、`entity`、`entity_id`、`detail`、`ip`、`ip_location`（V42）、`created_at`；只保留 5 天 / 最多 1000 条；IP 归属地用 GeoIpService（ip-api 主、IPinfo 备，局域网→局域网）。
 - `app_setting`：站点设置（如 `homeStats`）、SMTP、地图、公开站配置；`homeStats` 历史 `vucc` 会在读取时映射为 `grids4`。
-- 其他：`callsign`, `device`, `card_exchange`, `api_token`, `audit_log`, `spot`,参考表（`ref_band/mode/pota/satellite`）、`dxcc_prefix`、`app_user`, `user_setting`。
+- 其他：`callsign`、`device`、`card_exchange`、`api_token`、`spot`、参考表（`ref_band/mode/pota/satellite`）、`dxcc_prefix`、`app_user`、`user_setting`。
 
 ---
 
 ## 3. 常用命令
 
-### 3.1 后端（本机 Windows）
+### 3.1 后端
 
 ```powershell
-$env:JAVA_HOME = 'D:\Java\jdk-21.0.11'
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-cd 'E:\日志软件（GBQ)\gbqlog\backend'
-
-mvn -B -q -DskipTests compile                # 快速编译
-mvn -B test                                  # 全量（H2 内存 + 真实 Flyway；约 1 分钟）
-mvn -B -q -DskipTests package                # 生成 target/gbqlog-server.jar
-mvn -B -q "-Dtest=QslFaceIntegrationTest" test   # 定向测试（PowerShell 里 -Dtest=... 要用引号）
+# 需 JDK 21；本机若默认 java 指向旧版本，先设置 JAVA_HOME 再执行
+cd backend
+mvn -B -q -DskipTests compile                    # 快速编译
+mvn -B test                                      # 全量（H2 内存 + 真实 Flyway；约 1 分钟）
+mvn -B -q -DskipTests package                    # 生成 target/gbqlog-server.jar
+mvn -B -q "-Dtest=QslFaceIntegrationTest" test   # 定向测试（PowerShell 下 -Dtest=... 要加引号）
 ```
 
-- **先设 `JAVA_HOME`**（本机默认 java 可能是 JDK 8；否则出现“非法字符/需要 ';'”假错误）。
 - 本地 dev 启动（H2 文件库，端口 8080）：
   `java -jar target\gbqlog-server.jar --spring.profiles.active=dev`
-  本地管理员：`admin / <本机 dev 管理员密码>`（初始环境默认 `admin/admin123`；本机库已初始化，具体见本地 `Agents/AGENT.MD`）。
+- 初始管理员 `admin / admin123`：仅当库中没有任何用户时自动创建；忘记密码用 `GBQLOG_ADMIN_RESET_PASSWORD=true` 重启一次再改回。
 - 本地 dev 数据在 `backend/data/`；改表结构后如有 Flyway 校验问题需删该目录重建（**仅本地/dev，不删生产**）。
-- 打包前如遇 jar 锁：`Get-Process java | Where-Object { $_.Path -like '*jdk-21*' } | Stop-Process -Force`。
+- 打包前如遇 jar 锁：先结束占用该 jar 的 JDK 21 java 进程。
 - 全量测试 140 项是当前基线；测试会启动多个 Spring 上下文，约 1 分钟；定向测试足够时不要重复全量。
 
 ### 3.2 前端
 
 ```powershell
-cd 'E:\日志软件（GBQ)\gbqlog\frontend'
+cd frontend
+npm install                                      # 首次或 node_modules 被清理后
 npm run build
 npm run test:smoke
-npm run preview -- --host 127.0.0.1   # 8088，代理 /api→8080；测试完记得结束
+npm run preview -- --host 127.0.0.1              # 8088，代理 /api→8080；测试完记得结束
 ```
 
-- 浏览器验收可用本机 Edge + `_audit\node_modules\puppeteer-core`（`$env:NODE_PATH='E:\日志软件（GBQ)\_audit\node_modules'`）；Edge 路径 `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`。
+- 浏览器验收可用本机 Edge + puppeteer-core（临时脚本放仓库外，不入库）；Edge 默认安装路径一般为 `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`。
 - 验收前先 `npm run build`；vite preview 会读新 dist。
-- 已登录浏览器 localStorage 可注入 `gbq_access_token`；页面路由：`/stats`, `/qso`, `/qsl`, `/lotw`, `/qsl-email`, `/admin`。
+- 已登录浏览器 localStorage 可注入 `gbq_access_token`；页面路由：`/stats`、`/qso`、`/qsl`、`/lotw`、`/qsl-email`、`/admin`。
 - 浏览器强刷/清 cache 才能看到新 `index-*.js`；不要误判“后端没生效”。
 
 ### 3.3 Docker / 生产
 
 ```bash
-cd /opt/gbqlog/docker   # 生产服务器（内网）
+cd /opt/gbqlog/docker   # 生产服务器（部署机）
 docker compose ps
 docker compose logs -f backend
 docker compose up -d --build
@@ -158,7 +148,7 @@ docker compose up -d --build
 - 生产三容器：`gbqlog-mysql` / `gbqlog-backend` / `gbqlog-web`；入口 **8088**（前置 443 反代公网）；后端只 expose 8080、MySQL 只 expose 3306。
 - 运行 jar 走 `/app/runtime/app.jar`（命名卷 `gbqlog-app-runtime`）；前端走 `gbqlog-web-data` 卷；`docker cp ...:/app/app.jar` 是历史手动部署方式（仅在没有 runtime 种子/临时验证时用；优先系统内置更新或运行卷）。
 - 升级后检查 `GET /api/meta/config` 的 `data.version`；CDN/浏览器缓存是常见“版本没变”的假象。
-- 内网宿主机 `192.168.242.128` 近期连接不稳定/离线；公网 `ham.mlxkj.xyz` 由用户通过系统更新部署，当前已是 1.78.0。不要假设 LAN 永远在线。
+- 公网部署由管理员通过系统内置更新完成；部署机连接状态、账号凭据等只写在仓库外的本地运维文档中，不要假设任何主机恒在线。
 
 ---
 
@@ -223,7 +213,7 @@ docker compose up -d --build
 
 ### 4.5 审计
 
-- `AuditService.log`: 无当前用户 → `username=System`；无请求 IP → `ip=local`, `ip_location=本机`；请求 IP 存在时保留 IP + GeoIP。
+- `AuditService.log`：无当前用户 → `username=System`；无请求 IP → `ip=local`、`ip_location=本机`；请求 IP 存在时保留 IP + GeoIP。
 - 列表 IP 列：`title` 完整 IP（归属地），hover 可看全；CSS `.ip-cell` 省略。
 - 导出：`GET /api/admin/audit/export?format=txt|json&limit=N&days=N`；UI 支持最近 N 条 / N 天；TXT 含归属地；保留 5 天/1000 条。
 - `AsyncJobService` 设 SecurityContext 还原；手工后台任务显示用户，看门狗/定时无 JWT 显示 System。
@@ -236,7 +226,7 @@ docker compose up -d --build
 - 1.71：移除 QLog SQLite 导入；只保留 ADIF/CSV；审计保留策略；SMTP/模板分离；运行状态纯文本；地图台站聚合；登录失败限流。
 - 1.70：全平台响应式；此后的页面/弹窗都要求 390/1440 检查。
 - 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号。**下一个新迁移是 V47**。
-- V45/V46 在 1.78.0 中已应用；公网 1.78.0；LAN 宿主机当前不可达，若部署内网需先恢复连接。
+- V45/V46 已在 1.78.0 中应用；公网为 1.78.0。
 
 ---
 
@@ -248,7 +238,7 @@ docker compose up -d --build
 2. Controller 薄：参数校验 + `SecurityUtils.requireUser()` + 调用 Service；权限判断放 Service/AccessService。业务异常抛 `BizException(400/403/404, "中文可读消息")`，由 `GlobalExceptionHandler` 统一返回 `ApiResponse`（HTTP 200）。
 3. 写操作加 `@Transactional`；涉及多表/审计时用同一事务（审计写入放在业务之后）。
 4. 实体：`@TableId(type=IdType.AUTO)`；审计时间 `@TableField(fill=INSERT/INSERT_UPDATE)`；逻辑删除依赖全局 `deleted`；transient 展示字段用 `@TableField(exist=false)`。
-5. SQL：只新增迁移文件，不修改旧的；MySQL 8 与 H2(MySQL 模式)都要可执行；迁移后跑 `mvn test` 验证 Flyway。注意 H2 不支持 MySQL 特有语法时写跨库 SQL（V45/V46 已通过）。
+5. SQL：只新增迁移文件，不修改旧的；MySQL 8 与 H2（MySQL 模式）都要可执行；迁移后跑 `mvn test` 验证 Flyway。H2 不支持 MySQL 特有语法时要写跨库 SQL（V45/V46 已通过）。
 6. 时间用 `Times.now()`/`Times.today()`；不要使用 `LocalDateTime.now()` 写业务时间（除少数启动时间）。
 7. 审计：业务操作后 `auditService.log(action, entity, entityId, detail)`；改变台站/卡面等关键字段在 detail 写旧值/新值/依据。
 8. URL/图片：写库前 `QslImageService.validateUrlForWrite`；卡面/模板/图片库不可绕过；列表显示前用 `faceIssue` 校验并缓存。
@@ -262,12 +252,12 @@ docker compose up -d --build
 3. 涉及编号/名称：显示优先用户自定义名称（`name`），编号小字辅助；不要将系统编号作为主要编辑字段。
 4. 修改字段要同步 `blankForm/openEdit/save`、列表/移动卡片/详情、后端 `QsoView` 和 `toViews`。
 5. 添加静态测试 `frontend/tests/admin-tabs-static.test.mjs` 或新 `.test.mjs`；`npm run test:smoke`。
-6. 不修改 `frontend/dist`（构建产物，gitignore）；不提交 node_modules。
-7. 新页面/弹窗截图验收可用 `_audit` 下的 puppeteer 脚本模板；测试临时数据要清理。
+6. 不修改 `frontend/dist`（构建产物，gitignore）；不提交 `node_modules`。
+7. 新页面/弹窗截图验收用仓库外的临时 puppeteer 脚本；测试临时数据要清理。
 
 ### 变更检查清单
 
-- [ ] 读 `CHANGELOG.md` 顶部 + 相关 docs/本指南章节
+- [ ] 读 `CHANGELOG.md` 顶部 + 相关 `docs/` 与本指南章节
 - [ ] 数据库需要迁移吗？新 `V47__*.sql`；不改老文件
 - [ ] 权限是否只走 AccessService；管理员判定是否符合“管理员入口”
 - [ ] 时间/URL/审计/错误码是否符合约定
@@ -286,8 +276,8 @@ docker compose up -d --build
 | 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 140 通过；多个 Spring 上下文启动 |
 | 定向 | `mvn -B -q "-Dtest=QslFaceIntegrationTest,LotwMismatchFixTest" test` | PowerShell 必须引号 |
 | 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 16 通过 |
-| 构建 | `mvn -B -q -DskipTests package`; `npm run build` | 产物：jar / dist |
-| 浏览器 | `_audit/*.js` puppeteer-core + Edge | 需先本地/内网启动 preview；390/1440 宽度；验证版本、无 console error |
+| 构建 | `mvn -B -q -DskipTests package`；`npm run build` | 产物：jar / dist |
+| 浏览器 | puppeteer-core + Edge（临时脚本放仓库外） | 需先本地启动 preview；390/1440 宽度；验证版本、无 console error |
 
 关键测试类：
 - `QslFaceIntegrationTest`：实体卡无图 400、模板无背景图 400、电子卡自动带模板背景、发送电子卡 DB 校验、巡检 MISSING/INVALID、逐条补图、旧外链本地迁移、`hideCardSent` 过滤、系统编号/名称自定义（1.78 扩展）。
@@ -301,7 +291,7 @@ docker compose up -d --build
 测试数据约定：
 - 临时呼号使用唯一值（历史用过 `BG2TST/BG2ARC/BG2UID/BG2MIS/BG2FACE`），结束后 SQL 删 `qso/logbook/logbook_operator/station/device/callsign/qsl_card/qsl_card_qso/lotw_station_mismatch` 等；不要删真实数据。
 - 本机 `MailService` 在 `QslFaceIntegrationTest` 用 `@MockBean`，避免实际 SMTP；公开/集成测试上传目录用 `gbqlog.upload-dir=target/test-uploads-*`。
-- 生产验收：LAN 管理员 `liujitong/admin123`（LAN 通时）；测试完清理并确认 `lotw_station_mismatch=0`/临时呼号不存在。
+- 生产验收需使用管理员账号，测试完清理并确认 `lotw_station_mismatch=0` / 临时呼号不存在（管理员账号与主机信息只在仓库外本地文档中）。
 - 生产库为 MySQL 8，SQL 输出中文可能乱码（终端 charset），断言用 ASCII 字段或用 API JSON。
 
 ---
@@ -322,13 +312,12 @@ docker compose up -d --build
 - **QTH 显示**：1.76.3 后仅 `网格 · 距离`，不含经纬度；空值为 `—`；列宽 160；不要把经纬度加回去。
 - **日志/审计**：自动任务 `System/local`；不要恢复空白操作人；IP 列表 `title` 悬停完整；审计导出 limit/days 参数。
 - **前端缓存**：构建成功不等于用户看到新 UI；强刷新/确认 `index-*.js` hash，检查 `/api/meta/config` version。
-- **发布配额**：Gitee 免费额度小；发布前删除旧 release 再上传，上传失败重试（连接 reset）；GitHub/Gitee 凭据仅在本机 `../Agents/AGENT.MD`，不要写进仓库。
-- **外链/主机不稳**：LAN 192.168.242.128 经常不可达；公网可访问但管理员凭据未知（用户自行升级）；不要伪造“已部署”，先 `Test-Connection` / `/api/meta/config`。
-- **旧 CODEBUDDY.md/.codebuddy**：包含 1.7 时代描述，部分已过时（如旧 QLog、直连老库）；以本文件和代码/最近 CHANGELOG 为准。
+- **发布配额**：Gitee 免费额度小；发布前删除旧 release 再上传，上传失败重试（连接 reset）；发布凭据只在仓库外保存，不要写进仓库。
+- **外链/主机不稳**：部署机可能离线；公网可访问但管理员凭据不在此文件；不要伪造“已部署”，先探测网络 / `/api/meta/config`。
 - **QLog 导入已移除**（1.71）：不要恢复；导入只接受 ADIF/CSV。
 - **数据迁移**：`V44` 审计 System 回填、`V45` 卡面、`V46` 图片名称已发布；生产 1.78 已有；新增迁移从 V47 起。
 - **测试 flake**：`DashboardOverviewTest` 系统 CPU 指标可能环境抖动；先单跑确认；另有前端测试断言必须转义 `/`。
-- **Java 进程/端口**：mvn package 前若 java 锁 jar 先杀 jdk-21 进程；preview 残留 8088 会占用；完成后清理。
+- **Java 进程/端口**：`mvn package` 前若 java 锁 jar 先结束对应 jdk-21 进程；preview 残留 8088 会占用；完成后清理。
 
 ---
 
@@ -337,7 +326,7 @@ docker compose up -d --build
 | 需求 | 读什么 |
 | --- | --- |
 | 总体架构/模块 | `docs/技术/系统架构.md`、`docs/技术/数据库设计.md` |
-| API/兼容 | `docs/技术/API与集成.md`、`Wavelog兼容API.md` |
+| API/兼容 | `docs/技术/API与集成.md`、`docs/技术/Wavelog兼容API.md` |
 | 权限 | `docs/技术/权限模型.md` |
 | 迁移/升级 | `docs/维护/迁移指南.md`、`docs/维护/软件更新.md` |
 | 部署运维 | `docs/维护/部署运维.md` |
@@ -345,12 +334,10 @@ docker compose up -d --build
 | 历史变更 | `CHANGELOG.md` 顶部 ~100 行；`git log --oneline -20` |
 | QSO 台站质量审计 | `docs/技术/QSO台站选择与质量审计-2026-12-11.md` |
 | LoTW 中国省份/分区 | `docs/技术/LoTW中国省份与分区.md` |
-| 旧工作记忆 | `.workbuddy/memory/`（仅背景，可能过时） |
-| 角色提示词 | `.codebuddy/agents/*.md`（旧角色分工参考，AGENTS.md 优先） |
 
 ---
 
-## 9. 发布流程（实测）
+## 9. 发布流程
 
 1. 改版本号：`backend/pom.xml`、`frontend/package.json`、`docker/.env.example`、`docker/docker-compose.yml`；更新 `CHANGELOG.md` 顶部（日期/版本）。
 2. 测试/构建：
@@ -362,19 +349,18 @@ docker compose up -d --build
    - `gbqlog-server-<版本>.jar` ← `backend/target/gbqlog-server.jar`
    - `gbqlog-dist-<版本>.tar.gz` ← `frontend/dist/` 打包
    - `gbqlog-src-<版本>.tar.gz` ← 源码树（排除 target/node_modules/dist）
-   - 本地放 `_audit/release-<版本>/`。
-4. 提交：`git add -A; git commit -m "fix(x.y.z): 中文摘要"`；`git tag -a v<版本> -m "<版本>"`；push `master` + tag（本机 git 远端 `origin`=Gitee、`github`=GitHub；历史上推 `origin` 为 Gitee；推 GitHub 可用 API 或 remote）。
+   - 资产临时放仓库外目录，勿提交。
+4. 提交：`git add -A; git commit -m "fix(x.y.z): 中文摘要"`；`git tag -a v<版本> -m "<版本>"`；推送 `master` + tag 到 GitHub 与 Gitee。
 5. 发布 Release：
-   - GitHub：`https://github.com/liujitong/GBQlog/releases/tag/v<版本>`；上传 3 资产；token（本地）。
-   - Gitee：`https://gitee.com/liujitong/gbqlog/releases/tag/v<版本>`；先查旧 release 删除（配额），再上传 3 资产；token（本地）。
-   - 本机 `_audit/` 有历史发布脚本可参考（凭据仅本地，勿提交）。
+   - GitHub：`https://github.com/liujitong/GBQlog/releases/tag/v<版本>`；上传 3 资产。
+   - Gitee：`https://gitee.com/liujitong/gbqlog/releases/tag/v<版本>`；先查旧 release 删除（配额），再上传 3 资产。
+   - 访问令牌只存本机仓库外，禁止写入仓库或回复正文。
 6. 部署：
-   - 公网 `ham.mlxkj.xyz`：用户/管理员在系统管理→系统更新；更新器会下载 GitHub/Gitee 的 jar+dist，写入运行卷；检查 `/api/meta/config` version。
-   - 内网 `192.168.242.128`：SSH `root`（本地凭据见 `../Agents/AGENT.MD`）；三容器 `gbqlog-mysql`/`gbqlog-backend`/`gbqlog-web`；手动可将 jar 放 `/app/runtime/app.jar` 或 `docker cp` 后 restart，dist 解到 `./usr/share/nginx/html` 后 reload；优先自动更新/运行卷方案（不要 `down -v`）。
+   - 公网站点：管理员在系统管理→系统更新；更新器下载 Release 的 jar+dist 写入运行卷；检查 `/api/meta/config` version。
+   - 内网/自建部署：优先自动更新/运行卷方案；手动可写 `/app/runtime/app.jar` 或 `docker cp` 后 restart，dist 解到 nginx 静态目录后 reload；不要 `down -v`。
 7. 生产验证：登录、`meta/config` 版本、关键 API、浏览器强刷、临时数据清理；数据库迁移 Vxx 成功日志。
-8. **当前状态（2026-12-28）**：公网 **1.78.0**；内网当前不可达；功能提交 `4fc2ee4`（tag `v1.78.0`）；最新 tag `v1.78.0`。
 
-> 发布/部署前先问用户是否要发布；不要无请求地改版本或上传 Release。用户明确要求测试时再跑生产验收。
+> 发布/部署前先确认需要发布；不要无请求地改版本或上传 Release。部署账号、主机地址与当前线上状态保存在仓库外的运维/本机文档中。
 
 ---
 
@@ -382,42 +368,42 @@ docker compose up -d --build
 
 **原则：先定位、再读、最后改；能读一小段就别读整个文件；能跑定向测试就别重复全量。**
 
-1. **启动只读**：本文件 §0（30 秒速览）→ 对应任务章节（如 QSL §4.3 / LoTW §4.4）→ 相关文件。除非排障，不读 `docs/` 全文、`CHANGELOG.md` 全文、`_audit` 脚本全文；用 `Select-String`/grep 定位行号再用 `read offset/limit`。
+1. **启动只读**：本文件 §0（30 秒速览）→ 对应任务章节（如 QSL §4.3 / LoTW §4.4）→ 相关文件。除非排障，不读 `docs/` 全文、`CHANGELOG.md` 全文；用 `Select-String`/grep 定位行号再按偏移读取。
 2. **禁止无脑全量输出**：命令输出用 `Select-Object -Last 10` / `Select-String -Pattern`；不 `cat` 大文件、不打印全部测试栈；`mvn -q` 只取摘要；失败再看 surefire report。
 3. **先搜索**：`git grep -n "关键词" -- path` / `rg`；改多文件前先列出命中；不要凭记忆猜函数名。
 4. **改前确认**：已有约定优先；不要顺手重构无关模块；不要改已发布迁移/已有测试契约（除非用户要求）。
 5. **测试预算**：改完先定向 `-Dtest=...`；最终最多一次全量 `mvn -B test`；前端 build + `test:smoke` 各一次。不要每次小改都跑全量。
 6. **浏览器验收**：先检查服务/版本，再写短脚本验证关键文字/宽度/错误；不做无目的全站截图。测试完清理临时数据与后台任务（java / preview）。
-7. **发布预算**：只有用户要求发布/部署时才做；Gitee 上传失败先查配额、删旧 release；不要在每次提交都重复上传 3 个资产。
-8. **上下文交接**：完成任务回复只写结果/验证/部署状态/遗留；把新学到的事实补进 `AGENTS.md` 相关小节（或本地 `Agent` 文档），不要依赖聊天记录。
-9. **子 Agent**：独立且大块的任务才分派；给子 Agent 的 prompt 必须含：目标、验收、范围、禁止项、验证命令、输出格式；避免让其重读全仓库。当前会话默认并发容量有限，不要无意义并行。
-10. **安全**：本地凭据只在 `../Agents/AGENT.MD` 或本机 `_audit`；不要在公开文档、commit、curl 日志或回复中输出完整 token。
+7. **发布预算**：只有要求发布/部署时才做；Gitee 上传失败先查配额、删旧 release；不要在每次提交都重复上传 3 个资产。
+8. **上下文交接**：完成任务回复只写结果/验证/部署状态/遗留；把新学到的事实补进本文件相关小节，不要依赖聊天记录。
+9. **子 Agent**：独立且大块的任务才分派；给子 Agent 的 prompt 必须含：目标、验收、范围、禁止项、验证命令、输出格式；避免让其重读全仓库。
+10. **安全**：凭据不写入本文件；不要在公开文档、commit、curl 日志或回复中输出完整 token。
 
 ### 给下一位 Agent 的启动提示词（可直接复用）
 
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
-先读 E:\日志软件（GBQ)\Agents\AGENT.MD 的 §0/§4 相关章节；公开指南是 gbqlog/AGENTS.md。
-代码在 E:\日志软件（GBQ)\gbqlog，当前 1.78.0，tag v1.78.0；公网 ham.mlxkj.xyz=1.78.0，内网 192.168.242.128 可能离线。
+先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
+代码在当前仓库（1.78.0，tag v1.78.0）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
 约束：不改已发布迁移、只走 AccessService、时间 UTC、业务错误 HTTP200+code、不提交凭据、不改无关模块。
 先定位相关文件与现有约定；给最小改动；跑定向测试 + 全量 mvn test + npm run build + npm run test:smoke；
 需要浏览器/生产验证时先检查服务版本并清理临时数据；最后报告改动、验证证据、部署状态和未完成项。
-注意省 token：读本指南后只读相关片段，不 dump 大文件；输出用摘要。
+注意省 token：读指南后只读相关片段，不 dump 大文件；输出用摘要。
 ```
 
 ---
 
 ## 11. 文档维护规则
 
-- 本文件 = 项目总入口；每次重要版本/新硬约束/踩坑后更新对应章节（至少 §0 当前版本、§9 当前状态、§10 测试基线）。
-- 本文件是**公开版**（无凭据，随仓库提交）；本地完整版 + 凭据在 `../Agents/AGENT.MD`，不要把凭据复制进仓库。
-- 修改本文件时，同步本地完整版的结构性内容；若只改本地凭据/服务器状态，只改本地版即可。
-- 旧 `CODEBUDDY.md` / `.codebuddy/agents/*.md` / `.workbuddy/memory/*` 保留作历史；发现与当前代码冲突时以代码 + `CHANGELOG.md` + 本文件为准，并在本文件注明。
+- 本文件 = 仓库内开发入口；每次重要版本/新硬约束/踩坑后更新对应章节（至少 §0 当前版本、§9 当前状态、§6 测试基线）。
+- 本文件是**公开版**（无凭据、无主机地址、无本机路径，随仓库提交）。
+- 本机环境、凭据、线上部署状态等敏感信息只写在仓库外的本地 Agent 文档中；修改本文件的结构性内容后，如需同步本地版，只同步结构性章节，**不要把凭据复制进仓库**。
+- 发现文档与代码冲突时，以代码 + `CHANGELOG.md` + 本文件为准，并在本文件注明。
 - 更新本文件不需要发版；若与代码一同提交，commit 可用 `docs: 更新 AGENTS.md`。
 
 ---
 
-*最后核对：2026-12-28；功能提交 `4fc2ee4`（tag `v1.78.0`）；公网 1.78.0；内网离线；后端 140 测试 / 前端 16 项 smoke 通过。*
+*最后核对：2026-12-28；版本 1.78.0（tag `v1.78.0`）；公网 1.78.0；后端 140 测试 / 前端 16 项 smoke。*
