@@ -130,6 +130,12 @@ const routes = [
         meta: { title: 'Wavelog 兼容' }
       },
       {
+        path: 'import-export',
+        name: 'import-export',
+        component: () => import('@/views/ImportExportView.vue'),
+        meta: { title: '导入/导出' }
+      },
+      {
         path: 'profile',
         name: 'profile',
         component: () => import('@/views/ProfileView.vue'),

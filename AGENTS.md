@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.79.0**（2026-12-28 核对）
+> - 适用版本：**1.79.1**（2026-12-28 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -22,7 +22,7 @@
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
 | 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src 三件套资产上传 Release；详见 §9 |
-| 当前测试基线 | 后端 **144** 项、前端 smoke **16** 项（1.79.0 时实测） |
+| 当前测试基线 | 后端 **144** 项、前端 smoke **17** 项（1.79.1 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -72,7 +72,7 @@ gbqlog/
 - 公开接口：`PublicController`、`PublicQslImageController`、`PublicCardService`、`PublicLogService`；公开链接由后端 `gbqlog.public-base-url` 拼完整地址。
 - 兼容接口：`WavelogApiController`、`WavelogV2Controller`、`WavelogAuthService`、`WavelogService`；nginx 显式反代 `/index.php/`、`/wavelog/`、`/api/v2/`；CORS 由 `config/CorsOrigins` 控制（Wavelog 路径允许第三方来源，如 `https://wrapped.ham.moe`）。
 - 数据导入导出：`DataMigrationService`（完整 JSON 迁移包）；`AdifService`（ADIF/CSV，已移除 QLog SQLite 导入）；`LegacyDumpService`（老 mysqldump 兼容）。
-- ADIF 按字段导出（1.79）：`GET /api/logbooks/{id}/adif/export-fields` 返回字段目录（10 组 67 字段 + 6 预设：`all/lotw/wavelog/awards/contest/minimal`）；`GET /api/logbooks/{id}/adif/export` 增加可选 `preset`、`fields`（逗号分隔 ADIF 标签；未知字段/预设返回 400；都不传 = 全量）。`AdifService.REQUIRED_EXPORT_FIELDS`（`CALL`/`QSO_DATE`/`TIME_ON`）始终写入。**修改 `adifRecord` 输出字段时必须同步 `EXPORT_GROUP_FIELDS` 目录，测试 `AdifExportFieldIntegrationTest` 会校验全量标签都在目录内**。前端 `QsoListView` 的「导出 ADIF」弹窗按预设/分组勾选。
+- ADIF 按字段导出（1.79）：`GET /api/logbooks/{id}/adif/export-fields` 返回字段目录（10 组 67 字段 + 6 预设：`all/lotw/wavelog/awards/contest/minimal`）；`GET /api/logbooks/{id}/adif/export` 增加可选 `preset`、`fields`（逗号分隔 ADIF 标签；未知字段/预设返回 400；都不传 = 全量）。`AdifService.REQUIRED_EXPORT_FIELDS`（`CALL`/`QSO_DATE`/`TIME_ON`）始终写入。**修改 `adifRecord` 输出字段时必须同步 `EXPORT_GROUP_FIELDS` 目录，测试 `AdifExportFieldIntegrationTest` 会校验全量标签都在目录内**。前端 `ImportExportView`（`/import-export`，第三方数据管理 → 导入/导出）按预设/分组勾选；ADIF 导入与 CSV 导出同页。
 - 通联实验室（1.79）：`GET /api/stats/lab`（`StatService.labStats`）返回 365 天活动热力图、连续天数、12 项成就、DXCC 首通时间线、10 项奖项、波段×UTC 时段、各波段 DXCC；全部实时聚合现有表，**不新增表/迁移**。
 - 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 用批量 `in` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
 - 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
@@ -81,7 +81,7 @@ gbqlog/
 
 - Vue 3 `<script setup>`、Pinia（`store/app.js`、`store/auth.js`）、Vue Router（`router/index.js`）、Element Plus、`@element-plus/icons-vue`、i18n `zh/en`、ECharts 封装 `components/ChartBox.vue`；三球 `GlobeView` 懒加载 three.js。无 TypeScript、无 axe 等额外测试依赖。
 - 入口：`src/main.js`，布局 `layouts/AppLayout.vue`，页面在 `src/views/`：
-  `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`LabView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
+  `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`LabView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`ImportExportView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
 - `src/api/index.js`：axios 实例；**响应拦截器已经解包 `data`**，组件里 `await api.get()` 得到的是业务对象，不是 `{code,data}`；401 自动 refresh 一次；token 存 `localStorage`：`gbq_access_token` / `gbq_refresh_token` / `gbq_user`。
 - 响应式（1.70）：桌面侧栏、平板折叠、手机抽屉 + 底部导航；QSO 手机卡片流；表格/弹窗/抽屉适配 360–1920。新增页面必须测 390 / 1440 宽度无横向溢出。
 - 响应式（1.79）：QSO 手机卡片统一高度、筛选面板在 ≤640 默认折叠为「筛选条件」条；QSL 寄卡/收卡在 ≤640 使用卡片流，桌面表操作列改为「主操作 + 更多」下拉并隐藏窄屏次要列（<1680 隐藏邮寄方式/寄卡方式/备注）；统计概览/仪表盘/通联实验室卡片统一等高（桌面 4/6/5 列、手机 2 列）。
@@ -230,7 +230,7 @@ docker compose up -d --build
 - 1.71：移除 QLog SQLite 导入；只保留 ADIF/CSV；审计保留策略；SMTP/模板分离；运行状态纯文本；地图台站聚合；登录失败限流。
 - 1.70：全平台响应式；此后的页面/弹窗都要求 390/1440 检查。
 - 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号。**下一个新迁移是 V47**。
-- V45/V46 已在 1.78.0 中应用；1.79.0 无新迁移（已发布 GitHub/Gitee）；公网仍为 1.78.0。
+- V45/V46 已在 1.78.0 中应用；1.79.x 无新迁移（1.79.0 已发布 GitHub/Gitee，1.79.1 为导入/导出页面迁移）；公网仍为 1.78.0。
 
 ---
 
@@ -388,7 +388,7 @@ docker compose up -d --build
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
-代码在当前仓库（1.79.0，tag v1.79.0）。
+代码在当前仓库（1.79.1，tag v1.79.1）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -410,4 +410,4 @@ docker compose up -d --build
 
 ---
 
-*最后核对：2026-12-28；版本 1.79.0（已发布 GitHub/Gitee，tag v1.79.0）；公网 1.78.0；后端 144 测试 / 前端 16 项 smoke。*
+*最后核对：2026-12-28；版本 1.79.1（已构建，待发布）；公网 1.78.0；后端 144 测试 / 前端 17 项 smoke。*

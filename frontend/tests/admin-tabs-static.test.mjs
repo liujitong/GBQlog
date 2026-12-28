@@ -9,6 +9,9 @@ const admin = fs.readFileSync(path.join(root, 'src/views/AdminView.vue'), 'utf8'
 const resources = fs.readFileSync(path.join(root, 'src/views/ResourcesView.vue'), 'utf8')
 const eqsl = fs.readFileSync(path.join(root, 'src/views/QslEmailView.vue'), 'utf8')
 const qsoList = fs.readFileSync(path.join(root, 'src/views/QsoListView.vue'), 'utf8')
+const importExport = fs.readFileSync(path.join(root, 'src/views/ImportExportView.vue'), 'utf8')
+const router = fs.readFileSync(path.join(root, 'src/router/index.js'), 'utf8')
+const layout = fs.readFileSync(path.join(root, 'src/layouts/AppLayout.vue'), 'utf8')
 const qslView = fs.readFileSync(path.join(root, 'src/views/QslView.vue'), 'utf8')
 const publicLog = fs.readFileSync(path.join(root, 'src/views/PublicLogView.vue'), 'utf8')
 
@@ -106,8 +109,19 @@ test('1.71 配置迁移、审计导出与页面拆分', () => {
   assert.match(admin, /audit\/export/, '缺少审计导出')
   assert.match(admin, /邮件模板/, '缺少邮件模板独立页')
   assert.match(admin, /运行状态/, '缺少运行状态页')
-  assert.match(qsoList, /accept="\.adi,\.adif,\.txt"/, '导入应只接受 ADIF')
-  assert.doesNotMatch(qsoList, /qlog\.db|QLog/, '不应再支持 QLog')
+  assert.match(importExport, /accept="\.adi,\.adif,\.txt"/, '导入应只接受 ADIF')
+  assert.doesNotMatch(importExport, /qlog\.db|QLog/, '不应再支持 QLog')
+})
+
+test('1.79.1 ADIF 导入导出迁移至第三方数据管理 → 导入/导出', () => {
+  assert.match(layout, /index="\/import-export"[^>]*>导入\/导出</, '第三方数据管理缺少导入/导出菜单')
+  assert.match(router, /path: 'import-export'/, '缺少导入/导出路由')
+  assert.match(importExport, /adif\/export-fields/, '缺少 ADIF 字段目录加载')
+  assert.match(importExport, /adif\/export/, '缺少 ADIF 导出请求')
+  assert.match(importExport, /qso\/export/, '缺少 CSV 导出请求')
+  assert.match(importExport, /adif\/import/, '缺少 ADIF 导入请求')
+  assert.doesNotMatch(qsoList, /importVisible/, 'QSO 页不应再保留导入弹窗')
+  assert.doesNotMatch(qsoList, /exportVisible/, 'QSO 页不应再保留导出弹窗')
 })
 
 

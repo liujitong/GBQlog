@@ -67,6 +67,7 @@
           </template>
           <el-menu-item v-if="auth.isAdmin || app.canManage" index="/lotw">LoTW 同步</el-menu-item>
           <el-menu-item index="/wavelog-compat">Wavelog 兼容</el-menu-item>
+          <el-menu-item index="/import-export">导入/导出</el-menu-item>
           <el-menu-item index="/qrz" disabled>QRZ（即将支持）</el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/profile">

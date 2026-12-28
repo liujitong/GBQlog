@@ -6,9 +6,6 @@
         <p class="page-sub">{{ logbook ? logbook.name : '请先创建日志簿' }}</p>
       </div>
       <div class="toolbar">
-        <el-button :icon="Upload" @click="importVisible = true" :disabled="!canWrite">导入 ADIF</el-button>
-        <el-button :icon="Download" @click="exportAdif">导出 ADIF</el-button>
-        <el-button :icon="Document" @click="exportCsv">导出 CSV</el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate" :disabled="!canWrite">新增 QSO</el-button>
       </div>
     </div>
@@ -398,116 +395,6 @@
       </div>
     </el-drawer>
 
-    <!-- ADIF 导入 -->
-    <el-dialog v-model="importVisible" title="导入 ADIF" width="640px" destroy-on-close>
-      <el-upload drag :auto-upload="false" :limit="1" accept=".adi,.adif,.txt"
-                 :on-change="onFileChange" :on-remove="() => (importFile = null)">
-        <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-        <div class="el-upload__text">拖拽 ADIF 文件到此处，或 <em>点击选择</em></div>
-        <template #tip>
-          <div class="el-upload__tip">
-            ADIF：.adi / .adif / .txt（UTF-8），仅支持 ADIF 导入
-          </div>
-        </template>
-      </el-upload>
-      <el-divider>或粘贴 ADIF 内容</el-divider>
-      <el-input v-model="importText" type="textarea" :rows="6" placeholder="<call:5>BG5IOW <band:3>40m ..."
-                />
-      <el-divider>导入时统一套用（可选）</el-divider>
-      <p class="muted import-tip">
-        选择台站、设备、呼号等默认值；文件中的值优先。
-      </p>
-      <div class="grid-2">
-        <el-form-item label="台站地址">
-          <el-select v-model="importStationId" clearable filterable placeholder="默认使用日志簿的台站"
-                     style="width: 100%">
-            <el-option v-for="s in importStations" :key="s.id"
-                       :label="`${s.name}${s.callsign ? ' · ' + s.callsign : ''}`" :value="s.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="设备">
-          <el-select v-model="importDeviceId" clearable filterable placeholder="不指定" style="width: 100%">
-            <el-option v-for="d in importDevices" :key="d.id" :label="`${d.dno} · ${d.name}`" :value="d.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="本台呼号">
-          <el-input v-model="importStationCallsign" class="mono" placeholder="留空则用台站上的呼号" />
-        </el-form-item>
-        <el-form-item label="操作呼号">
-          <el-input v-model="importOperatorCallsign" class="mono" placeholder="留空则用本台呼号" />
-        </el-form-item>
-        <el-form-item label="天线">
-          <el-input v-model="importAntenna" placeholder="例如：DP 20m" />
-        </el-form-item>
-        <el-form-item label="功率 (W)">
-          <!-- 数字输入框：以前是普通文本框，填「100W」也能提交，后端 BigDecimal 转换失败只会报
-               「服务器内部错误」，用户根本看不出是自己多打了一个 W。 -->
-          <el-input-number v-model="importTxPower" :min="0" :max="100000" :precision="2"
-                           :controls="false" placeholder="只填数字，例如 100" style="width: 100%" />
-        </el-form-item>
-      </div>
-      <div class="import-options">
-        <el-switch v-model="skipDuplicates" active-text="跳过 1 分钟内重复记录" />
-      </div>
-      <div v-if="importResult" class="import-result">
-        <el-alert :title="importResult.messages?.[0]" :type="importResult.failed ? 'warning' : 'success'" :closable="false" />
-        <div class="import-stats">
-          <span>成功 <b>{{ importResult.imported }}</b></span>
-          <span>重复 <b>{{ importResult.duplicated }}</b></span>
-          <span>失败 <b>{{ importResult.failed }}</b></span>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="importVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="importing" @click="doImport">开始导入</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 导出 ADIF：按字段分类/预设选择导出内容 -->
-    <el-dialog v-model="exportVisible" title="导出 ADIF" width="min(720px, 94vw)" destroy-on-close>
-      <div v-if="adifCatalogLoading" class="muted adif-loading">正在加载字段目录…</div>
-      <template v-else-if="adifCatalog">
-        <p class="muted adif-tip">
-          可按预设或自定义勾选导出字段；<b>CALL / QSO_DATE / TIME_ON</b> 为通联核心标识，始终包含。
-        </p>
-        <div class="adif-presets">
-          <span class="adif-label">导出预设</span>
-          <el-radio-group v-model="adifPreset" size="small" @change="applyAdifPreset">
-            <el-radio-button v-for="p in adifCatalog.presets || []" :key="p.key" :value="p.key">
-              {{ p.label }}
-            </el-radio-button>
-          </el-radio-group>
-          <span v-if="adifPreset === 'custom'" class="adif-custom-tag">自定义</span>
-        </div>
-        <p class="muted adif-preset-desc">{{ adifPresetDesc }}</p>
-        <div class="adif-field-groups">
-          <div v-for="g in adifCatalog.groups || []" :key="g.key" class="adif-group">
-            <div class="adif-group-head">
-              <el-checkbox :model-value="groupAllChecked(g)" :indeterminate="groupIndeterminate(g)"
-                           @change="toggleAdifGroup(g, $event)">{{ g.label }}</el-checkbox>
-              <span class="muted">{{ groupSelectedCount(g) }} / {{ g.fields.length }}</span>
-            </div>
-            <div class="adif-field-grid">
-              <el-checkbox v-for="f in g.fields" :key="f.tag" :model-value="adifSelected.includes(f.tag)"
-                           :disabled="f.required" @change="toggleAdifField(f.tag, $event)">
-                <span class="adif-field-label">{{ f.label }}</span>
-                <span class="adif-tag mono">{{ f.tag }}</span>
-                <span v-if="f.required" class="adif-req">必选</span>
-              </el-checkbox>
-            </div>
-          </div>
-        </div>
-      </template>
-      <template #footer>
-        <span class="adif-selected-count muted">
-          已选 <b>{{ adifSelected.length }}</b> / {{ adifCatalog?.allFields?.length || 0 }} 个字段
-        </span>
-        <el-button @click="exportVisible = false">取消</el-button>
-        <el-button type="primary" :icon="Download" :loading="exportingAdif"
-                   :disabled="!adifCatalog || adifCatalogLoading" @click="doExportAdif">导出 .adi</el-button>
-      </template>
-    </el-dialog>
-
     <!-- 通联确认二维码 -->
     <el-dialog v-model="qrVisible" title="通联确认链接" width="480px" destroy-on-close>
       <div class="print-area qr-box">
@@ -543,12 +430,12 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Upload, Download, Search, Refresh, UploadFilled, Document, Edit, Picture, Delete } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Picture, Delete } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
-import api, { downloadFile } from '@/api'
+import api from '@/api'
 import { useAppStore } from '@/store/app'
 import { localToUtc, utcToLocal, nowLocalInput } from '@/utils/format'
 import { countryName } from '@/utils/dxcc'
@@ -558,6 +445,7 @@ import GridCoordInput from '@/components/GridCoordInput.vue'
 const { t, locale } = useI18n()
 const app = useAppStore()
 const route = useRoute()
+const router = useRouter()
 
 const logbook = computed(() => app.currentLogbook)
 const canWrite = computed(() => app.canWrite)
@@ -622,35 +510,6 @@ function warnArchived(kind) {
 }
 const form = reactive(blankForm())
 const satellites = ref([])
-const importVisible = ref(false)
-const importing = ref(false)
-const importFile = ref(null)
-const importText = ref('')
-const importResult = ref(null)
-// 导入时统一套用的默认值：台站地址、设备、本台/操作呼号、天线、功率
-const importStations = ref([])
-const importDevices = ref([])
-const importStationId = ref(null)
-const importDeviceId = ref(null)
-const importStationCallsign = ref('')
-const importOperatorCallsign = ref('')
-const importAntenna = ref('')
-const importTxPower = ref(null)
-
-watch(importVisible, async (open) => {
-  if (!open) return
-  if (importStations.value.length === 0) {
-    try {
-      importStations.value = await api.get('/stations')
-    } catch { /* 列表拿不到也能导入，只是没有可选项 */ }
-  }
-  if (importDevices.value.length === 0) {
-    try {
-      importDevices.value = await api.get('/devices')
-    } catch { /* 同上 */ }
-  }
-})
-const skipDuplicates = ref(true)
 const qrVisible = ref(false)
 const qrImage = ref('')
 const qrUrl = ref('')
@@ -739,6 +598,10 @@ async function loadStations() {
 }
 
 onMounted(async () => {
+  if (route.query.import === '1') {
+    router.replace({ path: '/import-export', query: { tab: 'import' } })
+    return
+  }
   api.get('/meta/satellites').then((d) => { satellites.value = Array.isArray(d) ? d : [] }).catch(() => {})
   await app.loadMeta()
   if (!app.logbooks.length) await app.loadLogbooks()
@@ -746,7 +609,6 @@ onMounted(async () => {
   await loadStations()
   await load()
   if (route.query.new === '1') openCreate()
-  if (route.query.import === '1') importVisible.value = true
 })
 
 watch(() => app.currentLogbook?.id, () => {
@@ -1015,181 +877,6 @@ async function sendQrLink(kind) {
 function printQr() {
   window.print()
 }
-
-function onFileChange(file) {
-  importFile.value = file.raw
-}
-
-
-async function doImport() {
-  if (!logbook.value) return
-  if (!importFile.value && !importText.value.trim()) {
-    ElMessage.warning('请选择文件或粘贴 ADIF 内容')
-    return
-  }
-  importing.value = true
-  try {
-    const data = new FormData()
-    if (importFile.value) data.append('file', importFile.value)
-    if (importText.value.trim()) data.append('content', importText.value)
-    data.append('skipDuplicates', String(skipDuplicates.value))
-    // 缺失字段的默认值；文件里已有值的不覆盖
-    if (importStationId.value) data.append('stationId', String(importStationId.value))
-    if (importDeviceId.value) data.append('deviceId', String(importDeviceId.value))
-    if (importStationCallsign.value.trim()) data.append('stationCallsign', importStationCallsign.value.trim())
-    if (importOperatorCallsign.value.trim()) data.append('operatorCallsign', importOperatorCallsign.value.trim())
-    if (importAntenna.value.trim()) data.append('antenna', importAntenna.value.trim())
-    if (importTxPower.value !== null && importTxPower.value !== undefined && importTxPower.value !== '') {
-      data.append('txPower', String(importTxPower.value).trim())
-    }
-    importResult.value = await api.post(
-      `/logbooks/${logbook.value.id}/adif/import`, data,
-      { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300000 }
-    )
-    ElMessage.success(`导入完成，共 ${importResult.value.imported} 条`)
-    await load()
-    await app.loadLogbooks()
-  } finally {
-    importing.value = false
-  }
-}
-
-async function exportAdif() {
-  if (!logbook.value) return
-  exportVisible.value = true
-  try {
-    const cat = await ensureAdifCatalog()
-    if (!adifSelected.value.length) {
-      adifPreset.value = 'all'
-      adifSelected.value = [...(cat?.allFields || [])]
-    }
-  } catch (e) {
-    exportVisible.value = false
-    if (!e?._notified) ElMessage.error(e?.message || t('qso.exportFailed'))
-  }
-}
-
-const exportVisible = ref(false)
-const adifCatalog = ref(null)
-const adifCatalogLoading = ref(false)
-const adifPreset = ref('all')
-const adifSelected = ref([])
-const exportingAdif = ref(false)
-
-function ensureAdifCatalog() {
-  if (!logbook.value) return Promise.resolve(null)
-  if (adifCatalog.value) return Promise.resolve(adifCatalog.value)
-  adifCatalogLoading.value = true
-  return api.get(`/logbooks/${logbook.value.id}/adif/export-fields`)
-    .then((data) => {
-      adifCatalog.value = data || { groups: [], presets: [], allFields: [], requiredFields: [] }
-      return adifCatalog.value
-    })
-    .finally(() => { adifCatalogLoading.value = false })
-}
-
-function applyAdifPreset(key) {
-  const p = (adifCatalog.value?.presets || []).find((x) => x.key === key)
-  if (!p) return
-  adifSelected.value = [...(p.fields || [])]
-}
-
-const adifPresetDesc = computed(() => {
-  const p = (adifCatalog.value?.presets || []).find((x) => x.key === adifPreset.value)
-  return p?.desc || '自定义字段：在下方分组中勾选要导出的字段（核心标识字段始终包含）。'
-})
-
-function syncAdifPresetFromSelection() {
-  const sel = new Set(adifSelected.value)
-  const match = (adifCatalog.value?.presets || []).find((p) =>
-    p.fields?.length === sel.size && p.fields.every((tag) => sel.has(tag)))
-  adifPreset.value = match ? match.key : 'custom'
-}
-
-function toggleAdifField(tag, checked) {
-  const set = new Set(adifSelected.value)
-  if (checked) set.add(tag)
-  else set.delete(tag)
-  for (const req of adifCatalog.value?.requiredFields || []) set.add(req)
-  adifSelected.value = [...set]
-  syncAdifPresetFromSelection()
-}
-
-function groupSelectedCount(g) {
-  const sel = new Set(adifSelected.value)
-  return (g.fields || []).filter((f) => sel.has(f.tag)).length
-}
-function groupAllChecked(g) {
-  return (g.fields || []).length > 0 && groupSelectedCount(g) === g.fields.length
-}
-function groupIndeterminate(g) {
-  const n = groupSelectedCount(g)
-  return n > 0 && n < (g.fields || []).length
-}
-function toggleAdifGroup(g, checked) {
-  const set = new Set(adifSelected.value)
-  for (const f of g.fields || []) {
-    if (checked) set.add(f.tag)
-    else if (!f.required) set.delete(f.tag)
-  }
-  for (const req of adifCatalog.value?.requiredFields || []) set.add(req)
-  adifSelected.value = [...set]
-  syncAdifPresetFromSelection()
-}
-
-async function doExportAdif() {
-  if (!logbook.value || !adifCatalog.value) return
-  if (!adifSelected.value.length) {
-    ElMessage.warning('请至少选择一个导出字段')
-    return
-  }
-  const all = adifCatalog.value.allFields || []
-  const selected = adifSelected.value
-  const isAll = selected.length === all.length && all.every((tag) => selected.includes(tag))
-  const params = new URLSearchParams()
-  const preset = adifPreset.value
-  if (preset && preset !== 'custom' && preset !== 'all') {
-    params.set('preset', preset)
-  } else if (!isAll) {
-    params.set('fields', selected.join(','))
-  }
-  const qs = params.toString()
-  const suffix = preset && preset !== 'custom' ? `-${preset}` : ''
-  exportingAdif.value = true
-  try {
-    await downloadFile(`/logbooks/${logbook.value.id}/adif/export${qs ? '?' + qs : ''}`,
-      `gbqlog-${logbook.value.id}${suffix}.adi`)
-    ElMessage.success(t('qso.exportAdifDone'))
-    exportVisible.value = false
-  } catch (e) {
-    // 拦截器弹过的（401/网络）不再重复弹；只有业务错误 JSON 由这里提示
-    if (!e?._notified) ElMessage.error(e?.message || t('qso.exportFailed'))
-  } finally {
-    exportingAdif.value = false
-  }
-}
-
-async function exportCsv() {
-  if (!logbook.value) return
-  const q = new URLSearchParams()
-  if (filters.callsign) q.set('callsign', filters.callsign)
-  if (filters.band) q.set('band', filters.band)
-  if (filters.mode) q.set('mode', filters.mode)
-  if (filters.qslSent) q.set('qslSent', filters.qslSent)
-  if (filters.qslRcvd) q.set('qslRcvd', filters.qslRcvd)
-  if (filters.keyword) q.set('keyword', filters.keyword)
-  if (filters.dateRange?.length === 2) {
-    q.set('start', localToUtc(`${filters.dateRange[0]}T00:00:00`))
-    q.set('end', localToUtc(`${filters.dateRange[1]}T23:59:59`))
-  }
-  const suffix = q.toString() ? `?${q}` : ''
-  try {
-    await downloadFile(`/logbooks/${logbook.value.id}/qso/export${suffix}`, `gbqlog-${logbook.value.id}.csv`)
-    ElMessage.success(t('qso.exportCsvDone'))
-  } catch (e) {
-    if (!e?._notified) ElMessage.error(e?.message || t('qso.exportFailed'))
-  }
-}
 </script>
 
 <style scoped>
@@ -1422,27 +1109,6 @@ async function exportCsv() {
   justify-content: flex-end;
   gap: 10px;
 }
-.import-options {
-  margin-top: 14px;
-}
-.import-tip {
-  font-size: 12px;
-  margin: -6px 0 12px;
-  line-height: 1.6;
-}
-.import-result {
-  margin-top: 14px;
-}
-.import-stats {
-  display: flex;
-  gap: 18px;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.import-stats b {
-  color: var(--text);
-}
 .qr-box {
   text-align: center;
   padding: 8px 0 4px;
@@ -1513,49 +1179,5 @@ async function exportCsv() {
   .filter-panel .toolbar :deep(.el-date-editor) {
     width: 100% !important;
   }
-}
-/* 导出 ADIF 字段选择弹窗 */
-.adif-loading { padding: 24px 0; text-align: center; }
-.adif-tip { margin: 0 0 12px; font-size: 12.5px; line-height: 1.6; }
-.adif-presets { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.adif-label { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
-.adif-custom-tag {
-  font-size: 11px;
-  color: #d46b08;
-  background: #fff7e6;
-  border: 1px solid #ffd591;
-  border-radius: 999px;
-  padding: 1px 8px;
-  white-space: nowrap;
-}
-.adif-preset-desc { margin: 8px 0 10px; font-size: 12px; min-height: 18px; }
-.adif-field-groups {
-  max-height: 48vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-right: 4px;
-}
-.adif-group { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 10px; background: #f8fafc; }
-.adif-group-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.adif-group-head .muted { font-size: 11.5px; }
-.adif-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; }
-.adif-field-grid .el-checkbox { margin-right: 0; height: 28px; }
-.adif-field-grid :deep(.el-checkbox__label) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12.5px;
-}
-.adif-field-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.adif-tag { font-size: 10.5px; color: var(--muted); }
-.adif-req { font-size: 10px; color: #0f766e; background: #ccfbf1; border-radius: 4px; padding: 0 4px; }
-.adif-selected-count { float: left; font-size: 12.5px; line-height: 32px; }
-@media (max-width: 640px) {
-  .adif-field-grid { grid-template-columns: 1fr; }
-  .adif-presets :deep(.el-radio-group) { display: flex; flex-wrap: wrap; row-gap: 6px; }
-  .adif-field-groups { max-height: 42vh; }
 }
 </style>
