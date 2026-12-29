@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.81.0**（2026-12-29 核对）
+> - 适用版本：**1.82.0**（2026-12-29 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -20,12 +20,12 @@
 | 前端构建 | `frontend/npm run build` → `frontend/dist/`；smoke：`npm run test:smoke` |
 | 小程序测试 | `cd wx_miniprogram && node --test tests/miniprogram.test.mjs` |
 | Android 构建 | `cd android && ./gradlew testDebugUnitTest assembleDebug`（Release 签名见 `docs/维护/多端部署与签名.md`） |
-| 数据库迁移 | 只能新增 `backend/src/main/resources/db/migration/V{n}__*.sql`，**已发布脚本严禁修改**；当前最新 **V47**，下一条 **V48** |
+| 数据库迁移 | 只能新增 `backend/src/main/resources/db/migration/V{n}__*.sql`，**已发布脚本严禁修改**；当前最新 **V48（audit_actor_client）**，下一条 **V49** |
 | API 包格式 | `ApiResponse{code,message,data,timestamp}`；业务错误为 **HTTP 200 + body.code=400/403/404**（不要只看 HTTP 状态） |
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
 | 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → 推送 GitHub/Gitee，上传 jar / dist / src + APK + 小程序源码包；自 1.80.2 起 Android/Web 更新默认执行；Web 系统更新与 Android 端内更新均显示下载详细进度（阶段/百分比/字节/速度/ETA/当前操作）；详见 §9 |
-| 当前测试基线 | 后端 **148** 项、前端 smoke **22** 项、小程序 **8** 项、Android **15** 项单测（1.81.0 时实测） |
+| 当前测试基线 | 后端 **149** 项、前端 smoke **23** 项、小程序 **9** 项、Android **15** 项单测（1.82.0 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -37,7 +37,7 @@
 6. `qsl_image.code` 从 1.78.0 起由系统生成（`IMG`+时间+随机），名称 `name` 用户自定义；编号不可编辑；旧编号保留兼容。
 7. LoTW 自动下载后**不能**用旧 `LotwAccount` 对象 `updateById` 整行回写，会覆盖 `last_download`；只更新自动任务字段。
 8. 前端 `npm run build` 后必须让用户强刷/清缓存；旧 `index-*.js` 会表现为“部署了但界面没变”。
-9. 审计保留 5 天 / 最多 1000 条；自动任务无 JWT 时操作人记 `System`、来源 `local / 本机`。
+9. 审计保留 5 天 / 最多 1000 条；自动任务无 JWT 时操作人记 `System`（`actor_type=SYSTEM`、`client_type=SYSTEM`）；第三方 API 令牌 / Wavelog 兼容接口统一 `username=OUT`、`actor_type=EXTERNAL`，真实账号在 `actor_account`；`client_type` 区分 `WEB / ANDROID / MINIPROGRAM / API / WAVELOG / SYSTEM / UNKNOWN`，官方三端必须随请求发送 `X-GBQ-Client` 与 `X-GBQ-Client-Version`。
 10. 不要把 GitHub/Gitee/SSH/MySQL 凭据写进本文件或任何会提交的文件。
 
 ---
@@ -83,7 +83,7 @@ gbqlog/
 - 更新（1.80.2）：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist 写入运行卷 `/app/runtime/app.jar`；`GET /api/admin/update/progress` 返回细粒度进度（`stage/phase/percent/assetName/downloadedBytes/totalBytes/speedBps/etaSeconds/error/logs`），前端系统管理弹窗实时显示；`GET /api/meta/update?force=true` 额外返回 `apkUrl/apkName/apkSize/serverName/distName` 供 Android 端更新（从 Release 的 `gbqlog-android-*.apk` 资产提取）；见 `docs/维护/软件更新.md`。
 - 多端（1.80）：`WechatMiniProgramClient`（微信 access_token / 不限量小程序码接口）、`MiniProgramCodeService`（短码 `mp_link`、解析 scene、缓存 token 与重试）、`MpLink` / `MpLinkMapper`；接口 `POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`、`GET /api/public/mp/resolve?scene=`；`/api/meta/config` 新增 `miniprogramEnabled`；配置 `gbqlog.wechat.mini-program.*`（`GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`，缺省回退网页二维码）；审计 `QSO_MP_CODE_GENERATE` / `QSL_MP_CODE_GENERATE`。
 - 小程序（`wx_miniprogram/`）：游客专用，无登录、只调 `/api/public/**`；`config.js` 的 `apiBase` 与 `project.config.json` 的 `appid` 由各部署者修改（源码占位 `touristappid`）；`tests/miniprogram.test.mjs` 可在 Node 下运行。
-- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.81.0（versionCode 18100），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包、`SettingsStore`（主题模式/主题色/默认功率/自动同步/按波段频率）、`OfflineStore`（草稿、待同步队列、日志簿/台站/最近通联缓存与 `OfflineSync`）、`QuickQsoLogic` 与 `AppUpdate`（检查 `/meta/update`、流式下载、包名/签名校验、FileProvider 安装），`ui/` 五个底部页签（活动/概览/日志/QSL/我的）：活动页为参考 N1MM/Wavelog 的快速 QSO 录入（自动聚焦呼号、波段/模式/频率/RST、预校验/本地查重、草稿与离线队列），「我的」内含日志簿管理、系统设置（深色模式/6 种主题色/默认功率/自动同步/离线队列）与应用更新（阶段/百分比/字节/速度/ETA/当前操作）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
+- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.82.0（versionCode 18200），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包、`SettingsStore`（主题模式/主题色/默认功率/自动同步/按波段频率）、`OfflineStore`（草稿、待同步队列、日志簿/台站/最近通联缓存与 `OfflineSync`）、`QuickQsoLogic` 与 `AppUpdate`（检查 `/meta/update`、流式下载、包名/签名校验、FileProvider 安装）；`ApiClient` 所有请求携带 `X-GBQ-Client: android`、`X-GBQ-Client-Version: BuildConfig.VERSION_NAME` 与 `User-Agent: GBQlog-Android/<版本>`；`ui/` 五个底部页签（活动/概览/日志/QSL/我的）：活动页为参考 N1MM/Wavelog 的快速 QSO 录入（自动聚焦呼号、波段/模式/频率/RST、预校验/本地查重、草稿与离线队列），「我的」内含日志簿管理、系统设置（深色模式/6 种主题色/默认功率/自动同步/离线队列）与应用更新（阶段/百分比/字节/速度/ETA/当前操作）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
 - 手机端呼号徽标（1.80.3）：小程序公开日志 / 确认 / 签收、Web 手机端 QSO / QSL / 公开日志 / 确认 / 卡片签收，以及 Android 概览 / QSO / QSL，均在呼号右侧统一展示「旗帜 + DXCC 实体 + 下一级地区」；后端公开日志与公开 QSO / 卡片接口提供 `flag / flagIso2 / country / countryZh / countryEn / subdivision / subdivisionEn / state`，无 QSO 独立来卡按收件呼号解析 DXCC；长文本截断，不挤压时间与状态，港澳台同值不重复显示。
 
 ### 前端
@@ -92,7 +92,7 @@ gbqlog/
 - 入口：`src/main.js`，布局 `layouts/AppLayout.vue`，页面在 `src/views/`：
   `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`LabView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`ImportExportView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
 - `src/api/index.js`：axios 实例；**响应拦截器已经解包 `data`**，组件里 `await api.get()` 得到的是业务对象，不是 `{code,data}`；401 自动 refresh 一次；token 存 `localStorage`：`gbq_access_token` / `gbq_refresh_token` / `gbq_user`。
-- 小程序码接入（1.80）：`src/utils/miniprogram.js` 读取 `/meta/config` 的 `miniprogramEnabled` 并静默申请小程序码；`QsoListView` 确认链接弹窗与 `QslView` 签收确认弹窗新增「小程序码 / 网页二维码」切换（启用时默认小程序码，失败回退网页二维码，复制链接保留，打印隐藏切换按钮）。
+- 小程序码接入（1.80 / 1.82）：`src/utils/miniprogram.js` 读取 `/meta/config` 的 `miniprogramEnabled` 并静默申请小程序码；`QsoListView` 确认链接弹窗与 `QslView` 签收确认弹窗新增「小程序码 / 网页二维码」切换（启用时默认小程序码，失败回退网页二维码，复制链接保留）；1.82 起打印改用页面根下的独立打印区域 `.qr-print-sheet`（按当前选择输出小程序码或网页二维码，未配置小程序时回退网页二维码），按钮文案随选择显示「打印小程序码 / 打印网页二维码」，QSL 签收弹窗也提供打印。
 - 响应式（1.70）：桌面侧栏、平板折叠、手机抽屉 + 底部导航；QSO 手机卡片流；表格/弹窗/抽屉适配 360–1920。新增页面必须测 390 / 1440 宽度无横向溢出。
 - 响应式（1.79）：QSO 手机卡片统一高度、筛选面板在 ≤640 默认折叠为「筛选条件」条；QSL 寄卡/收卡在 ≤640 使用卡片流，桌面表自 1.79.2 起改为 QSO 日志同款表格（时间/呼号/波段·模式/RST/台站/DXCC/QTH + 卡片号/状态/卡面缩略图 + 固定右侧圆形图标操作列），1440 宽单屏完整显示、不再隐藏次要列或用「主操作 + 更多」；统计概览/仪表盘/通联实验室卡片统一等高（桌面 4/6/5 列、手机 2 列）。
 - 构建：Vite 6；`npm run dev`（5173，代理 `/api`→8080）；`npm run build`；`npm run preview`（8088，代理同 Docker 入口，用于本地/内网验收）。
@@ -247,10 +247,12 @@ cd android
 
 ### 4.5 审计
 
-- `AuditService.log`：无当前用户 → `username=System`；无请求 IP → `ip=local`、`ip_location=本机`；请求 IP 存在时保留 IP + GeoIP。
-- 列表 IP 列：`title` 完整 IP（归属地），hover 可看全；CSS `.ip-cell` 省略。
-- 导出：`GET /api/admin/audit/export?format=txt|json&limit=N&days=N`；UI 支持最近 N 条 / N 天；TXT 含归属地；保留 5 天/1000 条。
-- `AsyncJobService` 设 SecurityContext 还原；手工后台任务显示用户，看门狗/定时无 JWT 显示 System。
+- 字段（V48）：`actor_type`（`USER` 登录用户 / `EXTERNAL` 第三方接口 / `SYSTEM` 后台任务 / `PUBLIC` 公开页游客）、`actor_account`（第三方操作人显示 `OUT` 时保留真实账号）、`client_type`（`WEB / ANDROID / MINIPROGRAM / API / WAVELOG / SYSTEM / UNKNOWN`）、`client_version`。
+- 操作人：普通会话为 `username`；API Token 与 Wavelog 兼容接口为 `username=OUT`、`actor_type=EXTERNAL`、`actor_account=<真实账号>`；公开确认/签收为 `username=PUBLIC`、`actor_type=PUBLIC`；定时任务/看门狗无请求时为 `System`、`actor_type=SYSTEM`。
+- 使用端识别 (`security/AuditRequestContext`)：优先 `X-GBQ-Client`（Web=`web`、Android=`android`、小程序=`miniprogram`）与 `X-GBQ-Client-Version`；缺失时按 User-Agent（`GBQlog-Android/`、`miniProgram`、`Mozilla/`）与路径（`/index.php/api/**`、`/wavelog/api/**`、`/api/v2/**` → `WAVELOG`；`/api/public/**` → 公开页）回退；`AsyncJobService` 把触发客户端存入 Job 并通过 `AuditRequestContext` 的线程上下文传入后台线程与任务审计。
+- 无请求 IP → `ip=local`、`ip_location=本机`；请求 IP 存在时保留 IP + GeoIP；`title` 悬停完整 IP，CSS `.ip-cell` 省略。
+- 查询/导出：`GET /api/admin/audit?action=&clientType=&actorType=&page=&size=`；`GET /api/admin/audit/export?format=txt|json&limit=N&days=N&clientType=&actorType=`；TXT 末尾追加 `client_type[ 版本]`、`actor_type`、`actor_account`；保留 5 天/1000 条。
+- `AsyncJobService` 设 SecurityContext 还原；手工后台任务显示用户与实际触发端，看门狗/定时无 JWT 显示 System。
 - 不记录敏感数据；detail 长度上限 900（`log` 截断）。
 
 ### 4.6 其他重要历史
@@ -259,13 +261,14 @@ cd android
 - 1.72：Wavelog CORS（`/index.php/api/**`、`/wavelog/api/**` 允许第三方来源，不带 Cookie；普通 `/api/**` 仍严格）；审计 IP GeoIP（ip-api 主、IPinfo 备）。
 - 1.71：移除 QLog SQLite 导入；只保留 ADIF/CSV；审计保留策略；SMTP/模板分离；运行状态纯文本；地图台站聚合；登录失败限流。
 - 1.70：全平台响应式；此后的页面/弹窗都要求 390/1440 检查。
-- 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号、V47 微信小程序短码 `mp_link`。**下一个新迁移是 V48**。
-- V45/V46 在 1.78.0 应用；V47 在 1.80.0 应用（`mp_link`，MySQL 8 与 H2 均验证）；1.79.x 无新迁移。
+- 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号、V47 微信小程序短码 `mp_link`、V48 审计操作人类型/真实账号/使用端。**下一个新迁移是 V49**。
+- V45/V46 在 1.78.0 应用；V47 在 1.80.0 应用（`mp_link`，MySQL 8 与 H2 均验证）；V48 在 1.82.0 应用（`audit_log` 新增 `actor_type / actor_account / client_type / client_version`，历史 `System` 回填为 `SYSTEM`，其余回填 `USER`、使用端 `UNKNOWN`）。
 - 1.80.0：新增 `wx_miniprogram/` 游客端与 `android/` 管理端；后端新增小程序码生成/短码解析；Web 端 QSO 确认与 QSL 签收弹窗支持切换小程序码（未配置时回退网页二维码）。
 - 1.80.1：手机端 Web 通联日志卡片在呼号旁展示国旗与 DXCC 实体名，过长名称截断且不挤压时间；Android 版本同步至 1.80.1（versionCode 18001）。
 - 1.80.2：Web 系统更新弹窗实时显示阶段、百分比、已下载/总字节、速度、剩余时间、步骤条与日志；Android「我的 → 应用更新」通过当前服务器 `/api/meta/update?force=true` 获取 Git Release APK，流式下载并显示详细进度，校验大小/包名/签名后经 FileProvider 安装（不绑定作者服务器）；微信小程序与 Android 版本同步至 1.80.2（versionCode 18002）。
 - 1.80.3：手机端所有呼号右侧统一展示旗帜、DXCC 与下一级地区（中国省份 / 日本呼号区 / 其他回落 ADIF STATE）；公开日志与公开确认/签收接口补齐地区与旗帜字段，独立来卡按收件呼号解析 DXCC；Web 公开日志新增手机卡片流；微信小程序与 Android 版本同步至 1.80.3（versionCode 18003）。
 - 1.81.0：Android 新增「活动/快速 QSO」页与离线草稿/待同步队列/自动与手动同步，底部导航改为活动/概览/日志/QSL/我的，日志簿迁入「我的」并新增主题模式/主题色/默认功率/自动同步等系统设置，QSL 寄卡/收卡详情与呼号 DXCC 徽标补齐；后端新增需登录的 `GET /api/logbooks/{id}/qso/precheck` 预校验接口，收敛公开元数据白名单（`/api/meta/update` 需登录）、安装状态隐藏管理员名、初始化后 `setup/checks` 仅管理员、邮箱验证码限流、H2 控制台按配置放行；全端品牌图标替换为蓝色电台塔图标；微信小程序与 Android 版本同步至 1.81.0（versionCode 18100）。
+- 1.82.0：操作审计升级（V48）：第三方 API 令牌 / Wavelog 接口操作人统一显示 `OUT`（`actor_type=EXTERNAL`）并在 `actor_account` 保留真实账号；新增 `client_type / client_version` 区分 Web、Android、微信小程序、第三方 API、Wavelog、后台任务与未识别，管理端审计列表新增使用端标签与筛选，导出同步；Web/Android/小程序请求统一携带 `X-GBQ-Client` 与 `X-GBQ-Client-Version`，异步任务沿用触发端；公开确认/签收记为 `PUBLIC`。二维码打印改为页面根下独立打印区域，QSO 确认弹窗与 QSL 签收弹窗在配置小程序后可直接打印小程序码（默认按当前选择，失败/未配置回退网页二维码），按钮文案随选择切换。
 
 ---
 
@@ -364,12 +367,12 @@ cd android
 - **网格口径**：`my_grid` 前缀匹配 `station.grid`；`OL78VO` 与 `OL78WO` 不匹配；`PN47`/`PN47LR` 匹配。VUCC UI 已移除，不要恢复。
 - **导出**：CSV 必须 43 列且每行 43；ADIF 标签长度必须等于字节长度（UTF-8）；坐标 ADIF 格式 `N 29 12.500`。
 - **QTH 显示**：1.76.3 后仅 `网格 · 距离`，不含经纬度；空值为 `—`；列宽 160；不要把经纬度加回去。
-- **日志/审计**：自动任务 `System/local`；不要恢复空白操作人；IP 列表 `title` 悬停完整；审计导出 limit/days 参数。
+- **日志/审计**：自动任务 `System / actor_type=SYSTEM / client_type=SYSTEM`；第三方 API/Wavelog 操作人 `OUT / actor_type=EXTERNAL`，真实账号写 `actor_account`；不要恢复空白操作人；IP 列表 `title` 悬停完整；审计查询/导出支持 `clientType`、`actorType` 参数。
 - **前端缓存**：构建成功不等于用户看到新 UI；强刷新/确认 `index-*.js` hash，检查 `/api/meta/config` version。
 - **发布配额**：Gitee 免费额度小；发布前删除旧 release 再上传，上传失败重试（连接 reset）；发布凭据只在仓库外保存，不要写进仓库。
 - **外链/主机不稳**：部署机可能离线；公网可访问但管理员凭据不在此文件；不要伪造“已部署”，先探测网络 / `/api/meta/config`。
 - **QLog 导入已移除**（1.71）：不要恢复；导入只接受 ADIF/CSV。
-- **数据迁移**：`V44` 审计 System 回填、`V45` 卡面、`V46` 图片名称、`V47` 小程序短码已发布/已落地；新增迁移从 V48 起。
+- **数据迁移**：`V44` 审计 System 回填、`V45` 卡面、`V46` 图片名称、`V47` 小程序短码、`V48` 审计操作人/使用端已发布/已落地；新增迁移从 V49 起。
 - **小程序码**：`mp_link` 短码仅做 scene 映射，不替代公开令牌验签；未配置 `GBQLOG_WX_MP_APP_ID/SECRET` 时必须返回业务 400「改用网页二维码」，前端回退网页码；Docker 部署已通过 compose 透传这 4 个环境变量。
 - **Android 签名**：keystore/properties 放仓库外，`android/.gitignore` 已忽略；不要提交 APK/keystore；发布资产必须是使用正式 release keystore 签名并通过 `apksigner verify` 的 APK。自 1.80.2 起，正式 Release 的 APK 必须使用部署 Agent 预先写入仓库外的正式 keystore 签名；禁止用 debug 签名、临时签名或未签名包替代，缺少正式 key 时应暂停发布并告知用户。
 - **Android 通用性**：不写死服务器地址；登录页支持 http/https、IP/端口/子路径/局域网 http；`ApiClient` 只为空 token 的 login/refresh 走公开请求，其他 401 自动刷新重试一次。
@@ -398,7 +401,7 @@ cd android
 
 ## 9. 发布流程
 
-1. 改版本号：`backend/pom.xml`、`frontend/package.json`、`frontend/package-lock.json`、`docker/.env.example`、`docker/docker-compose.yml`、`android/app/build.gradle.kts`；更新 `CHANGELOG.md` 顶部（日期/版本）与相关文档。
+1. 改版本号：`backend/pom.xml`、`frontend/package.json`、`frontend/package-lock.json`、`docker/.env.example`、`docker/docker-compose.yml`、`android/app/build.gradle.kts`、`wx_miniprogram/config.js`（`clientVersion`）；更新 `CHANGELOG.md` 顶部（日期/版本）与相关文档。
 2. 测试/构建：
    ```powershell
    cd backend; mvn -B test; mvn -B -q -DskipTests package
@@ -448,7 +451,7 @@ cd android
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
-代码在当前仓库（1.81.0，tag v1.81.0）。
+代码在当前仓库（1.82.0，tag v1.82.0）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -470,4 +473,4 @@ cd android
 
 ---
 
-*最后核对：2026-12-29；版本 1.81.0（GitHub/Gitee）；后端 148 测试 / 前端 22 项 smoke / 小程序 8 项 / Android 15 项单测；公网部署状态以仓库外运维文档为准。*
+*最后核对：2026-12-29；版本 1.82.0（GitHub/Gitee）；后端 149 测试 / 前端 23 项 smoke / 小程序 9 项 / Android 15 项单测；公网部署状态以仓库外运维文档为准。*

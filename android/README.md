@@ -13,6 +13,7 @@
 - **底部导航**：活动 / 概览 / 日志 / QSL / 我的。
 - **我的**：账号信息、日志簿管理（子页面，带返回栏）、系统设置（主题模式：跟随系统 / 浅色 / 深色；6 种主题色；快速通联默认功率；恢复网络自动同步；离线待同步队列管理与清空；版本/服务器信息）、应用更新（检查更新、下载并安装、实时显示阶段 / 百分比 / 已下载与总字节 / 速度 / 剩余时间 / 当前操作；下载后校验包名与签名并调起系统安装器）、退出登录。
 - **品牌图标**：启动图标为自适应蓝色电台塔图标（`mipmap-anydpi-v26` + 各密度 PNG），登录页与「我的」使用 `res/drawable-nodpi/ic_brand.png`。
+- **审计使用端（1.82.0）**：`ApiClient` 对所有请求附带 `X-GBQ-Client: android`、`X-GBQ-Client-Version: BuildConfig.VERSION_NAME` 与 `User-Agent: GBQlog-Android/<版本>`，管理端操作审计可区分 Android 端。
 
 ## 通用化约定
 
@@ -75,7 +76,7 @@ android/
 ├─ app/src/main/res/           自适应启动图标（mipmap-anydpi-v26 + mipmap-*）、drawable-nodpi/ic_brand.png、drawable/ic_launcher_foreground.png、values/colors.xml
 ├─ app/src/main/res/xml/       file_paths.xml（更新 APK 的 FileProvider 共享路径）
 ├─ app/src/test/java/...       UrlUtils / TimeUtils / Models / Update / QuickQsoLogic 单元测试（15 项）
-├─ app/build.gradle.kts        版本 1.81.0（versionCode 18100），签名读取逻辑
+├─ app/build.gradle.kts        版本 1.82.0（versionCode 18200），签名读取逻辑
 ├─ gradlew / gradlew.bat       Gradle Wrapper 9.5.0
 └─ keystore.properties.example
 ```
@@ -86,7 +87,7 @@ android/
 请为 GBQlog 当前发布版本完成以下部署（Git 公开仓库，凭据只在仓库外维护）：
 
 一、后端与 Web
-1. 部署 backend 新包与 frontend 新 dist；启动时确认 Flyway 迁移 V47__wx_miniprogram.sql 已执行。
+1. 部署 backend 新包与 frontend 新 dist；启动时确认 Flyway 迁移 V47__wx_miniprogram.sql 与 V48__audit_actor_client.sql 已执行。
 2. 后端环境变量（可选，不配也能运行，只是后台不显示小程序码，网页二维码仍可用）：
    GBQLOG_WX_MP_APP_ID=<微信小程序 AppID>
    GBQLOG_WX_MP_APP_SECRET=<微信小程序 AppSecret>

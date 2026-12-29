@@ -87,6 +87,8 @@ public class WavelogAuthService {
         if (level == 0) {
             return null;
         }
+        // 标记本次请求来自第三方 Wavelog 接口，审计操作人统一显示 OUT、真实账号写入 actorAccount
+        xyz.mlxkj.gbqlog.security.AuditRequestContext.markExternalAccount(user.getUsername());
         return new Credential(token.getId(), user.getId(), user.getUsername(), user.getRole(), level);
     }
 

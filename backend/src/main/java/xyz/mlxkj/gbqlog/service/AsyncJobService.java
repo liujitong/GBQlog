@@ -4,6 +4,7 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import xyz.mlxkj.gbqlog.security.AuditRequestContext;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -42,6 +43,9 @@ public class AsyncJobService {
         private Long userId;
         private String username;
         private String role;
+        /** 触发任务时的客户端（Web / Android / 小程序等），后台线程沿用到任务审计。 */
+        private String clientType;
+        private String clientVersion;
         private LocalDateTime createdAt;
         private LocalDateTime startedAt;
         private LocalDateTime finishedAt;
@@ -64,6 +68,8 @@ public class AsyncJobService {
         job.setUserId(user == null ? null : user.id());
         job.setUsername(user == null ? null : user.username());
         job.setRole(user == null ? null : user.role());
+        job.setClientType(auditService.currentClientType());
+        job.setClientVersion(auditService.currentClientVersion());
         job.setCreatedAt(LocalDateTime.now());
         jobs.put(job.getId(), job);
         cleanup();
@@ -74,6 +80,7 @@ public class AsyncJobService {
     private void run(Job job, Supplier<Map<String, Object>> task) {
         job.setStatus("RUNNING");
         job.setStartedAt(LocalDateTime.now());
+        AuditRequestContext.setBackgroundClient(job.getClientType(), job.getClientVersion());
         audit(job, "JOB_START", "开始执行 " + job.getType());
         var previous = SecurityContextHolder.getContext().getAuthentication();
         if (job.getUserId() != null && job.getUsername() != null) {
@@ -95,6 +102,7 @@ public class AsyncJobService {
             log.warn("后台任务 {} 失败", job.getType(), e);
             audit(job, "JOB_FAILED", "失败：" + job.getMessage());
         } finally {
+            AuditRequestContext.clearBackgroundClient();
             job.setFinishedAt(LocalDateTime.now());
             if (previous == null) SecurityContextHolder.clearContext();
             else SecurityContextHolder.getContext().setAuthentication(previous);
@@ -105,7 +113,7 @@ public class AsyncJobService {
         try {
             if (job.getUserId() != null) {
                 auditService.logAs(job.getUserId(), job.getUsername(), action, "job",
-                        job.getId(), job.getType() + " · " + detail);
+                        job.getId(), job.getType() + " · " + detail, job.getClientType(), job.getClientVersion());
             }
         } catch (Exception e) {
             log.warn("写任务审计失败：{}", e.getMessage());

@@ -802,10 +802,19 @@
       </el-form>
       <template #footer>
         <el-button @click="copyCardSignLink">复制链接</el-button>
+        <el-button :disabled="!cardPrintImage" @click="printCardQr">{{ cardPrintLabel }}</el-button>
         <el-button :loading="sendSignLoading" @click="doSendSign">发送到邮箱</el-button>
         <el-button type="primary" @click="sendSignVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <!-- 仅打印时显示的签收二维码纸张：配置小程序后可直接打印小程序码，否则打印网页二维码 -->
+    <div v-if="sendSignVisible && cardPrintImage" class="print-area qr-print-sheet">
+      <img :src="cardPrintImage" alt="卡片签收二维码" class="qr-print-img" />
+      <p class="qr-print-title mono">{{ sendSignRow?.contactCallsign || '—' }} · {{ sendSignRow?.qslNo || '' }}</p>
+      <p v-if="cardQrMode === 'mp'" class="qr-print-mode">微信小程序扫码签收</p>
+      <p v-else class="qr-print-url mono">{{ cardSignUrl }}</p>
+    </div>
   </div>
 </template>
 
@@ -1674,6 +1683,8 @@ const cardSignUrl = ref('')
 const cardSignImage = ref('')
 const cardQrMode = ref('web')
 const cardMpImage = ref('')
+const cardPrintImage = computed(() => (cardQrMode.value === 'mp' && cardMpImage.value ? cardMpImage.value : cardSignImage.value))
+const cardPrintLabel = computed(() => (cardQrMode.value === 'mp' && cardMpImage.value ? '打印小程序码' : '打印网页二维码'))
 const sendSignLang = ref('zh')
 
 async function openSendSign(row) {
@@ -1705,6 +1716,10 @@ async function openSendSign(row) {
       sendSignForm.email = q?.email || ''
     } catch { /* 拿不到就留空让用户填 */ }
   }
+}
+
+function printCardQr() {
+  window.print()
 }
 
 async function doSendSign() {
@@ -1974,4 +1989,32 @@ async function remove(row) {
 @media print { .print-hide { display: none !important; } }
 .sign-qr { width: 200px; height: 200px; border: 1px solid var(--line); border-radius: 10px; padding: 6px; background: #fff; }
 .sign-url { font-size: 11px; color: var(--muted); word-break: break-all; text-align: center; }
+/* 打印纸：屏幕上隐藏，打印时只输出这一块（配置小程序时按当前选择打印小程序码） */
+.qr-print-sheet { display: none; }
+@media print {
+  .qr-print-sheet {
+    display: block !important;
+    text-align: center;
+    padding: 16mm 0 0;
+  }
+  .qr-print-img {
+    width: 60mm;
+    height: 60mm;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+  }
+  .qr-print-sheet .qr-print-title {
+    font-size: 14pt;
+    font-weight: 650;
+    margin: 6mm 0 2mm;
+  }
+  .qr-print-mode { font-size: 10pt; margin: 0; }
+  .qr-print-url {
+    margin: 4mm 0 0;
+    font-size: 8pt;
+    color: #555;
+    word-break: break-all;
+  }
+}
 </style>

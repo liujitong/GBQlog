@@ -44,7 +44,14 @@ function request(method, path, data) {
     const options = {
       url,
       method,
-      header: { 'Content-Type': 'application/json' },
+      header: Object.assign(
+        {
+          'Content-Type': 'application/json',
+          // 操作审计识别端：小程序游客操作统一归为 MINIPROGRAM
+          'X-GBQ-Client': 'miniprogram'
+        },
+        config.clientVersion ? { 'X-GBQ-Client-Version': config.clientVersion } : {}
+      ),
       timeout: 20000,
       success(res) {
         const body = res.data

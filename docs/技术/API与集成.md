@@ -712,7 +712,9 @@ base64url("v2.<qsoId>.<签发秒>.<hmac>")
 | `PUT` | `/api/admin/users/{id}` | `{role, status}` |
 | `POST` | `/api/admin/users/{id}/reset-password` | `{password}` |
 | `DELETE` | `/api/admin/users/{id}` | 删除用户 |
-| `GET` | `/api/admin/audit?action=&page=&size=` | 审计日志 |
+| `GET` | `/api/admin/audit?action=&clientType=&actorType=&page=&size=` | 审计日志；`clientType` 可选 `WEB/ANDROID/MINIPROGRAM/API/WAVELOG/SYSTEM/UNKNOWN`，`actorType` 可选 `USER/EXTERNAL/SYSTEM/PUBLIC`。1.82.0 起请求头 `X-GBQ-Client` / `X-GBQ-Client-Version` 用于识别使用端（Web `web`、Android `android`、小程序 `miniprogram`）；API 令牌与 Wavelog 操作人统一 `OUT`，真实账号见 `actorAccount` |
+| `GET` | `/api/admin/audit/export?format=txt\|json&limit=&days=&clientType=&actorType=` | 导出审计；JSON 含新字段，TXT 末尾追加使用端[版本]、操作人类型与真实账号 |
+| `GET` | `/api/admin/audit` 返回字段（1.82.0 起） | `actorType`（`USER/EXTERNAL/SYSTEM/PUBLIC`）、`actorAccount`（第三方真实账号）、`clientType`（`WEB/ANDROID/MINIPROGRAM/API/WAVELOG/SYSTEM/UNKNOWN`）、`clientVersion`；第三方 API 令牌与 Wavelog 操作人的 `username` 固定为 `OUT` |
 | `GET` | `/api/admin/stats` | 全局统计 |
 | `GET` | `/api/admin/mail-settings` | 当前生效的 SMTP 配置（密码只回显「已设置」）；`source` = DB / ENV / NONE |
 | `PUT` | `/api/admin/mail-settings` | `{host, port, username, password, from, ssl}`，存 `app_setting` 立即生效；host 留空=清除回落到环境变量；password 留空=保持不变、传 `-`=清除 |

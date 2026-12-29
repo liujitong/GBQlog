@@ -107,3 +107,11 @@ test('小程序工程结构完整且配置合法 AppID', () => {
   const configText = readFileSync(path.join(root, 'config.js'), 'utf8')
   assert.match(configText, /apiBase:\s*'https:\/\//)
 })
+
+test('小程序请求携带操作审计使用端标识与版本', () => {
+  const source = readFileSync(path.join(root, 'utils/api.js'), 'utf8')
+  assert.match(source, /'X-GBQ-Client': 'miniprogram'/)
+  assert.match(source, /'X-GBQ-Client-Version': config\.clientVersion/)
+  const config = require('../config.js')
+  assert.match(config.clientVersion, /^\d+\.\d+\.\d+$/)
+})

@@ -28,12 +28,13 @@ wx_miniprogram/
 - `config.js` 的 `apiBase` 改成自己的 GBQlog 站点地址（必须 HTTPS，并在微信公众平台「开发管理 → 开发设置 → 服务器域名」登记 request 合法域名）。
 - `project.config.json` 的 `appid` 换成自己的小程序 AppID（导入微信开发者工具时选择对应小程序，工具会自动写入）；源码内不含任何 AppSecret，本地 `project.private.config.json` 不入库。
 - 调试时可临时在 Storage 写入 `gbq_api_base` 覆盖地址，或在微信开发者工具勾选「不校验合法域名」。
+- 审计使用端（1.82.0）：`utils/api.js` 的所有请求携带 `X-GBQ-Client: miniprogram` 与 `X-GBQ-Client-Version: config.clientVersion`；其他部署者升级小程序时同步修改 `config.js` 的 `clientVersion` 即可。
 - 本地校验（无需微信开发者工具）：`node --test tests/miniprogram.test.mjs`。
 
 ## 小程序码（可选）
 
 - 不配置也能用：小程序自带「扫码/粘贴链接」，可以识别现有网页二维码。
-- 配置后后台二维码弹窗可显示小程序码：
+- 配置后后台二维码弹窗默认展示小程序码，配置开关与相关凭据启用且生成成功时，通联确认/QSL 签收弹窗的打印按钮可直接打印小程序码（按钮显示「打印小程序码」）；未配置或生成失败时回退网页二维码（按钮显示「打印网页二维码」）。
   - 后端配置项：`GBQLOG_WX_MP_APP_ID`、`GBQLOG_WX_MP_APP_SECRET`（也可写 `gbqlog.wechat.mini-program.*`），落地页默认 `pages/gateway/gateway`，默认环境 `release`（体验版调试可设 `GBQLOG_WX_MP_ENV_VERSION=trial`）。
   - 后台接口：`POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`；解析接口：`GET /api/public/mp/resolve?scene=...`。
   - 部署前需确认小程序已发布且包含 `pages/gateway/gateway` 页面，否则微信接口会拒绝生成（`check_path=false` 仅跳过路径校验，扫码后仍需线上版本存在该页面）。

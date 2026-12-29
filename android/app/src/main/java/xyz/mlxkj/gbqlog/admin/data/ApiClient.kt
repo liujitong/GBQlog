@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import xyz.mlxkj.gbqlog.admin.BuildConfig
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -171,6 +172,9 @@ object ApiClient {
                 readTimeout = 30000
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-GBQ-Client", "android")
+                setRequestProperty("X-GBQ-Client-Version", BuildConfig.VERSION_NAME)
+                setRequestProperty("User-Agent", "GBQlog-Android/${BuildConfig.VERSION_NAME}")
                 if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
                 if (bodyText != null) {
                     doOutput = true

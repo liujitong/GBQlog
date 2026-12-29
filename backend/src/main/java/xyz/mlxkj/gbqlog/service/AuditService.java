@@ -9,6 +9,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import xyz.mlxkj.gbqlog.domain.entity.AuditLog;
 import xyz.mlxkj.gbqlog.mapper.AuditLogMapper;
+import xyz.mlxkj.gbqlog.security.AuditRequestContext;
 import xyz.mlxkj.gbqlog.security.AuthUser;
 import xyz.mlxkj.gbqlog.security.SecurityUtils;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -16,12 +17,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
-
+import java.util.Locale;
 
 
 @Service
 @RequiredArgsConstructor
 public class AuditService {
+
+    public static final String ACTOR_USER = "USER";
+    public static final String ACTOR_EXTERNAL = "EXTERNAL";
+    public static final String ACTOR_SYSTEM = "SYSTEM";
+    public static final String ACTOR_PUBLIC = "PUBLIC";
+
+    /** 第三方操作人统一标识；真实账号保存在 actor_account。 */
+    public static final String EXTERNAL_OPERATOR = "OUT";
+    public static final String PUBLIC_OPERATOR = "PUBLIC";
+    public static final String SYSTEM_OPERATOR = "System";
 
     private final AuditLogMapper auditLogMapper;
     private final ObjectMapper json;
@@ -29,15 +40,32 @@ public class AuditService {
 
     public void log(String action, String entity, Object entityId, String detail) {
         AuditLog log = new AuditLog();
+        HttpServletRequest request = AuditRequestContext.currentRequest();
         AuthUser user = SecurityUtils.currentUser();
-        if (user != null) {
-            log.setUserId(user.id());
-            log.setUsername(user.username());
+        String client = AuditRequestContext.resolveClient(request);
+        String version = AuditRequestContext.resolveClientVersion(request);
+        String externalAccount = AuditRequestContext.externalAccount(request);
+        boolean wavelog = AuditRequestContext.isWavelogPath(request);
+
+        if (user != null && user.isApiToken()) {
+            // API 令牌：第三方程序调用，统一显示 OUT，真实账号保留在 actorAccount
+            applyExternal(log, user.id(), user.username(),
+                    wavelog ? AuditRequestContext.CLIENT_WAVELOG : AuditRequestContext.CLIENT_API, version);
+        } else if (wavelog) {
+            // Wavelog 兼容接口：密钥在请求体/请求头里，SecurityContext 可能为空
+            String account = externalAccount != null ? externalAccount : (user == null ? null : user.username());
+            applyExternal(log, user == null ? null : user.id(), account,
+                    AuditRequestContext.CLIENT_WAVELOG, version);
+        } else if (user != null) {
+            String resolvedClient = client != null ? client
+                    : (request == null ? AuditRequestContext.CLIENT_SYSTEM : AuditRequestContext.CLIENT_UNKNOWN);
+            applyUser(log, user.id(), user.username(), resolvedClient, version);
+        } else if (request != null && AuditRequestContext.isPublicPath(request)) {
+            applyPublic(log, client != null ? client : AuditRequestContext.CLIENT_UNKNOWN, version);
         } else {
-            // 定时任务/后台线程/API 令牌没有 JWT 上下文：操作人统一标为 System，
-            // 来源写 local，避免审计表出现空白操作人和 “—”。
-            log.setUsername("System");
+            applySystem(log);
         }
+
         log.setAction(action);
         log.setEntity(entity);
         log.setEntityId(entityId == null ? null : String.valueOf(entityId));
@@ -49,9 +77,29 @@ public class AuditService {
     }
 
     public void logAs(Long userId, String username, String action, String entity, Object entityId, String detail) {
+        logAs(userId, username, action, entity, entityId, detail, null, null);
+    }
+
+    public void logAs(Long userId, String username, String action, String entity, Object entityId, String detail,
+                      String clientType, String clientVersion) {
         AuditLog log = new AuditLog();
-        log.setUserId(userId);
-        log.setUsername(username == null || username.isBlank() ? "System" : username);
+        HttpServletRequest request = AuditRequestContext.currentRequest();
+        String account = username == null || username.isBlank() ? SYSTEM_OPERATOR : username;
+        String resolvedClient = clientType != null && !clientType.isBlank()
+                ? clientType
+                : AuditRequestContext.resolveClient(request);
+        String resolvedVersion = clientVersion != null && !clientVersion.isBlank()
+                ? clientVersion
+                : AuditRequestContext.resolveClientVersion(request);
+
+        if (userId == null && SYSTEM_OPERATOR.equals(account)) {
+            applySystem(log);
+        } else {
+            String finalClient = resolvedClient != null ? resolvedClient
+                    : (request == null ? AuditRequestContext.CLIENT_SYSTEM : AuditRequestContext.CLIENT_UNKNOWN);
+            applyUser(log, userId, account, finalClient, resolvedVersion);
+        }
+
         log.setAction(action);
         log.setEntity(entity);
         log.setEntityId(entityId == null ? null : String.valueOf(entityId));
@@ -60,6 +108,48 @@ public class AuditService {
         log.setCreatedAt(Times.now());
         auditLogMapper.insert(log);
         trim();
+    }
+
+    private void applyUser(AuditLog log, Long userId, String username, String clientType, String clientVersion) {
+        log.setUserId(userId);
+        log.setUsername(username);
+        log.setActorType(ACTOR_USER);
+        log.setActorAccount(username);
+        log.setClientType(clientType);
+        log.setClientVersion(clientVersion);
+    }
+
+    private void applyExternal(AuditLog log, Long userId, String account, String clientType, String clientVersion) {
+        log.setUserId(userId);
+        log.setUsername(EXTERNAL_OPERATOR);
+        log.setActorType(ACTOR_EXTERNAL);
+        log.setActorAccount(account);
+        log.setClientType(clientType);
+        log.setClientVersion(clientVersion);
+    }
+
+    private void applyPublic(AuditLog log, String clientType, String clientVersion) {
+        log.setUsername(PUBLIC_OPERATOR);
+        log.setActorType(ACTOR_PUBLIC);
+        log.setActorAccount(null);
+        log.setClientType(clientType);
+        log.setClientVersion(clientVersion);
+    }
+
+    private void applySystem(AuditLog log) {
+        log.setUsername(SYSTEM_OPERATOR);
+        log.setActorType(ACTOR_SYSTEM);
+        log.setActorAccount(null);
+        log.setClientType(AuditRequestContext.CLIENT_SYSTEM);
+        log.setClientVersion(null);
+    }
+
+    public String currentClientType() {
+        return AuditRequestContext.resolveClient(AuditRequestContext.currentRequest());
+    }
+
+    public String currentClientVersion() {
+        return AuditRequestContext.resolveClientVersion(AuditRequestContext.currentRequest());
     }
 
     /**
@@ -91,15 +181,25 @@ public class AuditService {
     }
 
     public byte[] export(String format) {
-        return export(format, 5000, null);
+        return export(format, 5000, null, null, null);
     }
 
     public byte[] export(String format, Integer limit, Integer days) {
+        return export(format, limit, days, null, null);
+    }
+
+    public byte[] export(String format, Integer limit, Integer days, String clientType, String actorType) {
         int max = limit == null || limit <= 0 ? 5000 : Math.min(limit, 5000);
         var query = Wrappers.<AuditLog>lambdaQuery()
                 .orderByDesc(AuditLog::getCreatedAt).orderByDesc(AuditLog::getId);
         if (days != null && days > 0) {
             query.ge(AuditLog::getCreatedAt, Times.now().minusDays(Math.min(days, 3650)));
+        }
+        if (clientType != null && !clientType.isBlank()) {
+            query.eq(AuditLog::getClientType, clientType.trim().toUpperCase(Locale.ROOT));
+        }
+        if (actorType != null && !actorType.isBlank()) {
+            query.eq(AuditLog::getActorType, actorType.trim().toUpperCase(Locale.ROOT));
         }
         query.last("LIMIT " + max);
         List<AuditLog> logs = auditLogMapper.selectList(query);
@@ -114,6 +214,14 @@ public class AuditService {
                         .append(l.getDetail() == null ? "" : l.getDetail()).append('\t')
                         .append(l.getIp() == null ? "-" : l.getIp())
                         .append(l.getIpLocation() == null ? "" : "（" + l.getIpLocation() + "）")
+                        .append('\t')
+                        .append(l.getClientType() == null ? AuditRequestContext.CLIENT_UNKNOWN : l.getClientType())
+                        .append(l.getClientVersion() == null || l.getClientVersion().isBlank()
+                                ? "" : " " + l.getClientVersion())
+                        .append('\t')
+                        .append(l.getActorType() == null ? "" : l.getActorType())
+                        .append('\t')
+                        .append(l.getActorAccount() == null ? "" : l.getActorAccount())
                         .append('\n');
             }
             return sb.toString().getBytes(StandardCharsets.UTF_8);

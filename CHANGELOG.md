@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.82.0] - 2026-12-29
+
+- 操作审计升级（迁移 `V48__audit_actor_client.sql`）：`audit_log` 新增 `actor_type`（`USER` / `EXTERNAL` / `SYSTEM` / `PUBLIC`）、`actor_account`、`client_type`、`client_version`。API 令牌与 Wavelog 兼容接口等第三方操作人的 `username` 统一记录为 `OUT`，真实账号保留在 `actor_account`；后台任务为 `System`，公开页确认/签收为 `PUBLIC`；历史 `System` 记录回填 `SYSTEM`，其余历史记录回填 `USER` 与 `UNKNOWN`。
+- 使用端识别：新增 `security/AuditRequestContext`，按 `X-GBQ-Client` / `X-GBQ-Client-Version` 请求头识别 `WEB`、`ANDROID`、`MINIPROGRAM`，结合 User-Agent 与路径回退识别旧客户端、第三方 `API`、`WAVELOG`、`SYSTEM` 与 `UNKNOWN`；Wavelog 鉴权成功后在请求上下文记录真实密钥账号；`AsyncJobService` 保存触发端并传入后台线程与任务审计。
+- 三端请求头：Web axios 拦截器携带 `X-GBQ-Client: web` 与 package 版本，Android `ApiClient` 携带 `X-GBQ-Client: android`、`X-GBQ-Client-Version: BuildConfig.VERSION_NAME` 与 `User-Agent: GBQlog-Android/<版本>`，微信小程序 `utils/api.js` 携带 `X-GBQ-Client: miniprogram` 与 `config.clientVersion`。
+- 管理端操作审计：操作人列对 `EXTERNAL` 显示 `OUT` 徽标并在下方显示真实账号，`SYSTEM` 显示 System、`PUBLIC` 显示公开页；新增「使用端」列（带版本号）与使用端筛选；`GET /api/admin/audit` 增加 `clientType`、`actorType` 查询参数，`GET /api/admin/audit/export` 支持按 `clientType`、`actorType` 过滤，TXT 导出末尾追加使用端、版本、操作人类型与真实账号列，JSON 导出包含全部新字段。
+- 二维码打印：`QsoListView` 确认弹窗与 `QslView` 签收弹窗改用页面根下独立打印区域 `.qr-print-sheet`，屏幕上隐藏、打印时只输出二维码纸张；配置小程序开关与相关凭据后，若已生成小程序码则默认/按当前选择直接打印小程序码（按钮显示「打印小程序码」），未配置或生成失败回退网页二维码（按钮显示「打印网页二维码」）；QSL 签收弹窗补充打印按钮。
+- 测试：后端 149 项（新增 `AuditActorClientIntegrationTest` 覆盖 Web/Android 请求头、API 令牌 OUT、小程序公开确认、Wavelog 导入、管理端按端筛选）、前端静态测试 23 项、小程序 9 项、Android 15 项单测通过；Android 版本同步至 1.82.0（versionCode 18200）。
+
 ## [1.81.0] - 2026-12-29
 
 - Android 管理端新增「活动 / 快速 QSO」页签（参考 N1MM Entry Window 与 Wavelog 快速录入）：大号呼号自动聚焦输入、回车/完成直接记录并清空呼号，保留波段/模式/频率；波段与模式下拉 + 常用波段芯片；按波段记忆频率；模式切换自动带出默认频率与 RST；功率默认值可配置；网格 / POTA / SOTA / WWFF / 备注可展开填写；联网实时预校验（DXCC、地区、DUPE、历史次数、最近一次），离线时使用本地最近通联与待同步队列查重。

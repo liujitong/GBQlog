@@ -6,6 +6,16 @@ const api = axios.create({
   timeout: 60000
 })
 
+const clientVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
+
+function withClientHeaders(config) {
+  if (config.headers) {
+    config.headers['X-GBQ-Client'] = 'web'
+    if (clientVersion) config.headers['X-GBQ-Client-Version'] = clientVersion
+  }
+  return config
+}
+
 let refreshing = null
 
 /**
@@ -46,6 +56,7 @@ async function clearAuth() {
 }
 
 api.interceptors.request.use((config) => {
+  withClientHeaders(config)
   if (isPublicRequest(config.url)) {
     // 公开页不带令牌：不清也不会被过期令牌干扰
     if (config.headers) {
@@ -94,7 +105,8 @@ api.interceptors.response.use(
           try {
             refreshing = refreshing || axios.post(
               `${api.defaults.baseURL}/auth/refresh`,
-              { refreshToken }
+              { refreshToken },
+              { headers: { 'X-GBQ-Client': 'web', ...(clientVersion ? { 'X-GBQ-Client-Version': clientVersion } : {}) } }
             )
             const data = await refreshing
             refreshing = null

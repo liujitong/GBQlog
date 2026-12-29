@@ -391,6 +391,9 @@
               <el-option v-for="a in actions" :key="a" :label="a" :value="a" />
             </el-select>
             <el-button :icon="Search" @click="searchAudit">查询</el-button>
+            <el-select v-model="auditClient" placeholder="使用端" clearable style="width: 132px" @change="searchAudit">
+              <el-option v-for="c in auditClientOptions" :key="c.value" :label="c.label" :value="c.value" />
+            </el-select>
             <el-input-number v-model="auditExportLimit" :min="1" :max="5000" size="small"
                              controls-position="right" style="width: 110px" />
             <span class="muted">条</span>
@@ -404,8 +407,28 @@
             <el-table-column label="时间" width="160">
               <template #default="{ row }"><span class="muted">{{ utcToLocal(row.createdAt) }}</span></template>
             </el-table-column>
-            <el-table-column prop="username" label="操作人" width="130" />
-            <el-table-column prop="action" label="动作" width="160">
+            <el-table-column label="操作人" width="140">
+              <template #default="{ row }">
+                <div v-if="row.actorType === 'EXTERNAL'" class="audit-actor">
+                  <el-tag size="small" type="warning" effect="dark" class="mono">OUT</el-tag>
+                  <span v-if="row.actorAccount" class="audit-account muted">{{ row.actorAccount }}</span>
+                </div>
+                <el-tag v-else-if="row.actorType === 'SYSTEM'" size="small" type="info" effect="plain">System</el-tag>
+                <el-tag v-else-if="row.actorType === 'PUBLIC'" size="small" type="success" effect="plain">公开页</el-tag>
+                <span v-else>{{ row.username || row.actorAccount || '—' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="使用端" width="132">
+              <template #default="{ row }">
+                <div class="audit-client">
+                  <el-tag size="small" :type="auditClientTagType(row.clientType)" effect="plain">
+                    {{ auditClientLabel(row.clientType) }}
+                  </el-tag>
+                  <span v-if="row.clientVersion" class="audit-version muted mono">v{{ row.clientVersion }}</span>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="action" label="动作" width="150">
               <template #default="{ row }">
                 <el-tag size="small" effect="plain">{{ row.action }}</el-tag>
               </template>
@@ -1015,12 +1038,34 @@ async function downloadAudit(format) {
   const params = new URLSearchParams({ format })
   if (auditExportLimit.value) params.set('limit', String(auditExportLimit.value))
   if (auditExportDays.value) params.set('days', String(auditExportDays.value))
+  if (auditClient.value) params.set('clientType', auditClient.value)
   await downloadFile(`/admin/audit/export?${params.toString()}`,
     `gbqlog-audit-${new Date().toISOString().slice(0, 10)}.${format}`)
 }
 
 const auditExportLimit = ref(500)
 const auditExportDays = ref(0)
+const auditClientOptions = [
+  { value: 'WEB', label: '网页端' },
+  { value: 'ANDROID', label: '安卓端' },
+  { value: 'MINIPROGRAM', label: '微信小程序' },
+  { value: 'API', label: '第三方 API' },
+  { value: 'WAVELOG', label: 'Wavelog 接口' },
+  { value: 'SYSTEM', label: '后台任务' },
+  { value: 'UNKNOWN', label: '未识别' }
+]
+
+function auditClientLabel(type) {
+  return auditClientOptions.find(c => c.value === type)?.label || '未识别'
+}
+
+function auditClientTagType(type) {
+  if (type === 'WEB') return 'primary'
+  if (type === 'ANDROID') return 'success'
+  if (type === 'MINIPROGRAM') return 'success'
+  if (type === 'API' || type === 'WAVELOG') return 'warning'
+  return 'info'
+}
 
 function auditIpFull(row) {
   if (!row) return '—'
@@ -1117,6 +1162,7 @@ const loadingUsers = ref(false)
 
 const audits = ref([])
 const auditAction = ref('')
+const auditClient = ref('')
 const auditPage = ref(1)
 const auditSize = ref(20)
 const auditTotal = ref(0)
@@ -1533,7 +1579,12 @@ async function loadAudit() {
   loadingAudit.value = true
   try {
     const data = await api.get('/admin/audit', {
-      params: { action: auditAction.value || undefined, page: auditPage.value, size: auditSize.value }
+      params: {
+        action: auditAction.value || undefined,
+        clientType: auditClient.value || undefined,
+        page: auditPage.value,
+        size: auditSize.value
+      }
     })
     audits.value = data.records
     auditTotal.value = data.total
@@ -1575,6 +1626,22 @@ function searchAudit() {
 .ip-location {
   color: var(--muted);
   font-size: 12px;
+}
+.audit-actor,
+.audit-client {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.audit-account,
+.audit-version {
+  font-size: 11px;
+  max-width: 82px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ip-cell {
   display: inline-block;

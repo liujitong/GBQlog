@@ -403,7 +403,7 @@
 
     <!-- 通联确认二维码 -->
     <el-dialog v-model="qrVisible" title="通联确认链接" width="480px" destroy-on-close>
-      <div class="print-area qr-box">
+      <div class="qr-box">
         <el-radio-group v-if="qrMpImage" v-model="qrMode" size="small" class="qr-switch print-hide">
           <el-radio-button value="mp">小程序码</el-radio-button>
           <el-radio-button value="web">网页二维码</el-radio-button>
@@ -432,10 +432,21 @@
       </el-form>
       <template #footer>
         <el-button @click="copyQrLink">复制确认链接</el-button>
-        <el-button @click="printQr">打印</el-button>
+        <el-button :disabled="!qrPrintImage" @click="printQr">{{ qrPrintLabel }}</el-button>
         <el-button type="primary" @click="qrVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <!-- 仅打印时显示的二维码纸张：挂在页面根下，避免弹窗布局影响打印；按当前选择打印小程序码或网页二维码 -->
+    <div v-if="qrVisible && qrPrintImage" class="print-area qr-print-sheet">
+      <img :src="qrPrintImage" alt="QSO 确认二维码" class="qr-print-img" />
+      <p class="qr-call mono">{{ qrRow?.stationCallsign }} ⇄ {{ qrRow?.callsign }}</p>
+      <p class="qr-meta muted">
+        {{ qrRow ? utcToLocal(qrRow.qsoTimeUtc) : '' }} · {{ qrRow?.band || '—' }} · {{ qrRow?.mode || '—' }}
+      </p>
+      <p v-if="qrMode === 'mp'" class="qr-print-mode">微信小程序扫码确认</p>
+      <p v-else class="qr-url mono">{{ qrUrl }}</p>
+    </div>
   </div>
 </template>
 
@@ -528,6 +539,8 @@ const qrUrl = ref('')
 const qrRow = ref(null)
 const qrMode = ref('web')
 const qrMpImage = ref('')
+const qrPrintImage = computed(() => (qrMode.value === 'mp' && qrMpImage.value ? qrMpImage.value : qrImage.value))
+const qrPrintLabel = computed(() => (qrMode.value === 'mp' && qrMpImage.value ? '打印小程序码' : '打印网页二维码'))
 const qrMail = reactive({ email: '' })
 const qrMailing = ref(false)
 const qrLang = ref('zh')
@@ -1198,6 +1211,37 @@ function printQr() {
   font-size: 10.5px;
   color: var(--muted);
   word-break: break-all;
+}
+/* 打印纸：屏幕上隐藏，打印时只输出这一块（小程序码或网页二维码由当前选择决定） */
+.qr-print-sheet {
+  display: none;
+}
+@media print {
+  .qr-print-sheet {
+    display: block !important;
+    text-align: center;
+    padding: 16mm 0 0;
+  }
+  .qr-print-img {
+    width: 60mm;
+    height: 60mm;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+  }
+  .qr-print-sheet .qr-call {
+    font-size: 14pt;
+    margin: 6mm 0 2mm;
+  }
+  .qr-print-sheet .qr-meta,
+  .qr-print-mode {
+    font-size: 10pt;
+    margin: 0;
+  }
+  .qr-print-sheet .qr-url {
+    margin-top: 4mm;
+    font-size: 8pt;
+  }
 }
 .qr-tip {
   font-size: 12px;

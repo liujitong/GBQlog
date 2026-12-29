@@ -97,8 +97,16 @@ public class AdminService {
     }
 
     public PageResult<AuditLog> auditLogs(String action, int page, int size) {
+        return auditLogs(action, null, null, page, size);
+    }
+
+    public PageResult<AuditLog> auditLogs(String action, String clientType, String actorType, int page, int size) {
+        String client = clientType == null || clientType.isBlank() ? null : clientType.trim().toUpperCase(Locale.ROOT);
+        String actor = actorType == null || actorType.isBlank() ? null : actorType.trim().toUpperCase(Locale.ROOT);
         var w = Wrappers.<AuditLog>lambdaQuery()
                 .eq(action != null && !action.isBlank(), AuditLog::getAction, action)
+                .eq(client != null, AuditLog::getClientType, client)
+                .eq(actor != null, AuditLog::getActorType, actor)
                 .orderByDesc(AuditLog::getId);
         Page<AuditLog> result = auditLogMapper.selectPage(new Page<>(Math.max(page, 1), Math.min(size, 200)), w);
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
