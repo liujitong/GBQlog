@@ -223,3 +223,17 @@ test('1.80.1 手机端 QSO 卡片呼号旁展示国旗与 DXCC', () => {
   assert.match(qsoList, /\.mobile-qso-country\s*\{/, '缺少手机端 DXCC 展示样式')
   assert.match(qsoList, /\.mobile-qso-country :deep\(\.country-text\)/, '缺少长实体名截断样式')
 })
+
+test('1.80.2 管理端系统更新弹窗展示下载进度与当前操作', () => {
+  assert.match(admin, /<el-dialog\s+v-model="updateDialog"[\s\S]*?title="系统更新"/, '缺少系统更新进度弹窗')
+  assert.match(admin, /update-progress-head/, '缺少更新进度头部')
+  assert.match(admin, /updatePercent/, '缺少更新百分比')
+  assert.match(admin, /updateSteps/, '缺少更新步骤条')
+  assert.match(admin, /updatePhase/, '缺少当前操作展示')
+  assert.match(admin, /formatBytes\(updateDownloadedBytes/, '缺少已下载/总字节展示')
+  assert.match(admin, /formatSpeed\(updateSpeedBps/, '缺少下载速度展示')
+  assert.match(admin, /formatEta\(updateEtaSeconds/, '缺少剩余时间展示')
+  assert.match(admin, /downloadedBytes/, '未读取后端 downloadedBytes')
+  assert.match(admin, /speedBps/, '未读取后端 speedBps')
+  assert.match(admin, /etaSeconds/, '未读取后端 etaSeconds')
+})

@@ -33,8 +33,8 @@ android {
         applicationId = "xyz.mlxkj.gbqlog.admin"
         minSdk = 24
         targetSdk = 37
-        versionCode = 18001
-        versionName = "1.80.1"
+        versionCode = 18002
+        versionName = "1.80.2"
     }
 
     signingConfigs {

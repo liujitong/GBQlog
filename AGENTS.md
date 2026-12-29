@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.80.1**（2026-12-29 核对）
+> - 适用版本：**1.80.2**（2026-12-29 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -24,8 +24,8 @@
 | API 包格式 | `ApiResponse{code,message,data,timestamp}`；业务错误为 **HTTP 200 + body.code=400/403/404**（不要只看 HTTP 状态） |
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
-| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → 推送 GitHub/Gitee，上传 jar / dist / src + APK + 小程序源码包；自 1.80.2 起 Android/Web 更新默认执行并汇报详细进度；详见 §9 |
-| 当前测试基线 | 后端 **145** 项、前端 smoke **20** 项（1.80.1 时实测） |
+| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → 推送 GitHub/Gitee，上传 jar / dist / src + APK + 小程序源码包；自 1.80.2 起 Android/Web 更新默认执行；Web 系统更新与 Android 端内更新均显示下载详细进度（阶段/百分比/字节/速度/ETA/当前操作）；详见 §9 |
+| 当前测试基线 | 后端 **146** 项、前端 smoke **21** 项、小程序 **6** 项、Android **9** 项单测（1.80.2 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -80,10 +80,10 @@ gbqlog/
 - ADIF 按字段导出（1.79）：`GET /api/logbooks/{id}/adif/export-fields` 返回字段目录（10 组 67 字段 + 6 预设：`all/lotw/wavelog/awards/contest/minimal`）；`GET /api/logbooks/{id}/adif/export` 增加可选 `preset`、`fields`（逗号分隔 ADIF 标签；未知字段/预设返回 400；都不传 = 全量）。`AdifService.REQUIRED_EXPORT_FIELDS`（`CALL`/`QSO_DATE`/`TIME_ON`）始终写入。**修改 `adifRecord` 输出字段时必须同步 `EXPORT_GROUP_FIELDS` 目录，测试 `AdifExportFieldIntegrationTest` 会校验全量标签都在目录内**。前端 `ImportExportView`（`/import-export`，第三方数据管理 → 导入/导出）按预设/分组勾选；ADIF 导入与 CSV 导出同页。
 - 通联实验室（1.79）：`GET /api/stats/lab`（`StatService.labStats`）返回 365 天活动热力图、连续天数、12 项成就、DXCC 首通时间线、10 项奖项、波段×UTC 时段、各波段 DXCC；全部实时聚合现有表，**不新增表/迁移**。
 - 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 与首条 QSO 摘要（`QslCard.qso`）用批量 `in`/`selectBatchIds` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
-- 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
+- 更新（1.80.2）：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist 写入运行卷 `/app/runtime/app.jar`；`GET /api/admin/update/progress` 返回细粒度进度（`stage/phase/percent/assetName/downloadedBytes/totalBytes/speedBps/etaSeconds/error/logs`），前端系统管理弹窗实时显示；`GET /api/meta/update?force=true` 额外返回 `apkUrl/apkName/apkSize/serverName/distName` 供 Android 端更新（从 Release 的 `gbqlog-android-*.apk` 资产提取）；见 `docs/维护/软件更新.md`。
 - 多端（1.80）：`WechatMiniProgramClient`（微信 access_token / 不限量小程序码接口）、`MiniProgramCodeService`（短码 `mp_link`、解析 scene、缓存 token 与重试）、`MpLink` / `MpLinkMapper`；接口 `POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`、`GET /api/public/mp/resolve?scene=`；`/api/meta/config` 新增 `miniprogramEnabled`；配置 `gbqlog.wechat.mini-program.*`（`GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`，缺省回退网页二维码）；审计 `QSO_MP_CODE_GENERATE` / `QSL_MP_CODE_GENERATE`。
 - 小程序（`wx_miniprogram/`）：游客专用，无登录、只调 `/api/public/**`；`config.js` 的 `apiBase` 与 `project.config.json` 的 `appid` 由各部署者修改（源码占位 `touristappid`）；`tests/miniprogram.test.mjs` 可在 Node 下运行。
-- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.80.1（versionCode 18001），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包，`ui/` 五个底部页签（概览/日志/QSL/日志簿/我的）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
+- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.80.2（versionCode 18002），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包与 `AppUpdate`（检查 `/meta/update`、流式下载、包名/签名校验、FileProvider 安装），`ui/` 五个底部页签（概览/日志/QSL/日志簿/我的），「我的 → 应用更新」显示阶段/百分比/字节/速度/ETA/当前操作；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
 
 ### 前端
 
@@ -262,6 +262,7 @@ cd android
 - V45/V46 在 1.78.0 应用；V47 在 1.80.0 应用（`mp_link`，MySQL 8 与 H2 均验证）；1.79.x 无新迁移。
 - 1.80.0：新增 `wx_miniprogram/` 游客端与 `android/` 管理端；后端新增小程序码生成/短码解析；Web 端 QSO 确认与 QSL 签收弹窗支持切换小程序码（未配置时回退网页二维码）。
 - 1.80.1：手机端 Web 通联日志卡片在呼号旁展示国旗与 DXCC 实体名，过长名称截断且不挤压时间；Android 版本同步至 1.80.1（versionCode 18001）。
+- 1.80.2：Web 系统更新弹窗实时显示阶段、百分比、已下载/总字节、速度、剩余时间、步骤条与日志；Android「我的 → 应用更新」通过当前服务器 `/api/meta/update?force=true` 获取 Git Release APK，流式下载并显示详细进度，校验大小/包名/签名后经 FileProvider 安装（不绑定作者服务器）；微信小程序与 Android 版本同步至 1.80.2（versionCode 18002）。
 
 ---
 
@@ -299,6 +300,7 @@ cd android
 5. Android QSO 编辑必须合并 `Qso.toRequestMap()`，避免未展示字段（LoTW/eQSL/坐标/确认来源等）被清空；QSO 时间本地选择后经 `TimeUtils.pickerToUtc` 转 UTC。
 6. 签名材料只在仓库外：`android/keystore.properties`、`android/app/keystore.properties`、`*.jks/keystore` 均已 gitignore；环境变量 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 优先。缺失密钥时 release 只能产出未签名包。
 7. 小程序 `config.js` 与 `project.config.json` 只放占位/可改配置；真实 AppID/AppSecret 由部署环境变量注入，不写进仓库。
+8. 更新体验（1.80.2）：凡下载/安装更新的界面必须展示详细进度——阶段或当前操作、百分比、已下载/总字节、速度、剩余时间（ETA）；Web 系统更新走后端 `/api/admin/update/progress` 轮询，Android 端内更新走当前服务器 `/api/meta/update?force=true` + 流式下载。不得硬编码作者 Git 地址，其他部署者通过自己的服务器与 Release 提供更新。
 
 ### 变更检查清单
 
@@ -417,7 +419,7 @@ cd android
    - 公网站点：管理员在系统管理→系统更新；更新器下载 Release 的 jar+dist 写入运行卷；检查 `/api/meta/config` version。
    - 内网/自建部署：优先自动更新/运行卷方案；手动可写 `/app/runtime/app.jar` 或 `docker cp` 后 restart，dist 解到 nginx 静态目录后 reload；不要 `down -v`。
 7. 生产验证：登录、`meta/config` 版本、关键 API、浏览器强刷、临时数据清理；数据库迁移 Vxx 成功日志。
-8. 进度汇报（1.80.2 起，Android/Web 更新必须提供）：按阶段向用户报告详细进度与结果——① 改动文件与文档更新；② 测试与构建（后端/前端/小程序/Android 测试数量、构建结果、APK 包名/versionName/签名证书校验）；③ Git 提交 hash、tag、GitHub/Gitee 推送结果；④ Release 链接与各资产上传/校验结果；⑤ 线上部署状态与未完成项。只写实际验证过的结果，失败或阻塞如实列出并说明下一步。
+8. 发布流程汇报（1.80.2 起，Android/Web 更新默认提供）：按阶段向用户报告详细进度与结果——① 改动文件与文档更新；② 测试与构建（后端/前端/小程序/Android 测试数量、构建结果、APK 包名/versionName/签名证书校验）；③ Git 提交 hash、tag、GitHub/Gitee 推送结果；④ Release 链接与各资产上传/校验结果；⑤ 线上部署状态与未完成项。只写实际验证过的结果，失败或阻塞如实列出并说明下一步。**注意：应用内「详细更新进度」指下载/更新界面展示的阶段、进度条、字节、速度、ETA 与当前操作，不要只做发布文字汇报。**
 
 > 发布/部署范围约定：自 1.80.2 起，涉及 Android 或 Web 的更新默认按本节经 Git 提交、双远端推送并发布 Release，同时汇报详细进度，无需再次确认；纯后端或纯文档变更仍先确认是否需要发布。部署账号、主机地址与当前线上状态保存在仓库外的运维/本机文档中。
 
@@ -443,7 +445,7 @@ cd android
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
-代码在当前仓库（1.80.1，tag v1.80.1）。
+代码在当前仓库（1.80.2，tag v1.80.2）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -465,4 +467,4 @@ cd android
 
 ---
 
-*最后核对：2026-12-29；版本 1.80.1（GitHub/Gitee）；后端 145 测试 / 前端 20 项 smoke / 小程序 6 项 / Android 6 项单测；公网部署状态以仓库外运维文档为准。*
+*最后核对：2026-12-29；版本 1.80.2（GitHub/Gitee）；后端 146 测试 / 前端 21 项 smoke / 小程序 6 项 / Android 9 项单测；公网部署状态以仓库外运维文档为准。*

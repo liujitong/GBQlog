@@ -155,7 +155,12 @@ public class UpdateService {
         m.put("publishedAt", n.path("published_at").asText(""));
         java.util.List<Map<String, Object>> assets = new java.util.ArrayList<>();
         String serverUrl = null;
+        String serverName = null;
         String distUrl = null;
+        String distName = null;
+        String apkUrl = null;
+        String apkName = null;
+        long apkSize = 0;
         for (JsonNode a : n.path("assets")) {
             String name = a.path("name").asText("");
             String url = a.path("browser_download_url").asText("");
@@ -163,13 +168,31 @@ public class UpdateService {
             Map<String, Object> am = new LinkedHashMap<>();
             am.put("name", name);
             am.put("url", url);
+            am.put("size", a.path("size").asLong(0));
             assets.add(am);
-            if (name.contains("gbqlog-server") && name.endsWith(".jar")) serverUrl = url;
-            if (name.contains("gbqlog-dist") && (name.endsWith(".tar.gz") || name.endsWith(".tgz"))) distUrl = url;
+            if (name.contains("gbqlog-server") && name.endsWith(".jar")) {
+                serverUrl = url;
+                serverName = name;
+            }
+            if (name.contains("gbqlog-dist") && (name.endsWith(".tar.gz") || name.endsWith(".tgz"))) {
+                distUrl = url;
+                distName = name;
+            }
+            // Android 端更新包：从 Git Release 资产下载正式签名 APK
+            if (name.contains("gbqlog-android") && name.endsWith(".apk")) {
+                apkUrl = url;
+                apkName = name;
+                apkSize = a.path("size").asLong(0);
+            }
         }
         m.put("assets", assets);
         m.put("serverUrl", serverUrl);
+        m.put("serverName", serverName);
         m.put("distUrl", distUrl);
+        m.put("distName", distName);
+        m.put("apkUrl", apkUrl);
+        m.put("apkName", apkName);
+        m.put("apkSize", apkSize);
         return m;
     }
 

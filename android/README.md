@@ -9,7 +9,7 @@
 - **通联日志**：按呼号 / 波段 / 模式检索与分页；新增、编辑、删除；通联时间按本地时区选择并转 UTC 保存；编辑时保留 LoTW / eQSL / 坐标 / 确认来源等未展示字段。
 - **QSL 收发**：寄卡列表（新增寄卡，排期 / 已寄出 / 忽略 / 标记签收 / 删除）、收卡列表（QSO 收卡标记收到 / 撤销，独立来卡展示）。
 - **日志簿**：查看日志簿列表，切换 `PUBLIC / PRIVATE` 公开状态。
-- **我的**：账号信息、当前服务器、应用版本、退出登录。
+- **我的**：账号信息、当前服务器、应用版本、应用更新（检查更新、下载并安装、实时显示阶段 / 百分比 / 已下载与总字节 / 速度 / 剩余时间 / 当前操作；下载后校验包名与签名并调起系统安装器）、退出登录。
 
 ## 通用化约定
 
@@ -67,10 +67,11 @@ properties 字段（示例见 `keystore.properties.example`）：
 android/
 ├─ app/src/main/java/xyz/mlxkj/gbqlog/admin/
 │  ├─ MainActivity.kt          入口与登录态切换
-│  ├─ data/                    ApiClient / GbqRepository / Models / SessionStore / UrlUtils / TimeUtils
-│  └─ ui/                      Theme / Components / Login / Main / Dashboard / Qso / Qsl / Logbooks / Profile
-├─ app/src/test/java/...       UrlUtils / TimeUtils / Models 单元测试
-├─ app/build.gradle.kts        版本 1.80.1（versionCode 18001），签名读取逻辑
+│  ├─ data/                    ApiClient / GbqRepository / Models / SessionStore / UrlUtils / TimeUtils / AppUpdate（更新检查、下载、校验、安装）
+│  └─ ui/                      Theme / Components / Login / Main / Dashboard / Qso / Qsl / Logbooks / Profile（含应用更新进度）
+├─ app/src/main/res/xml/       file_paths.xml（更新 APK 的 FileProvider 共享路径）
+├─ app/src/test/java/...       UrlUtils / TimeUtils / Models / Update 单元测试
+├─ app/build.gradle.kts        版本 1.80.2（versionCode 18002），签名读取逻辑
 ├─ gradlew / gradlew.bat       Gradle Wrapper 9.5.0
 └─ keystore.properties.example
 ```

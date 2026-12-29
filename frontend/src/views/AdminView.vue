@@ -569,6 +569,43 @@
             </el-tab-pane>
 
     </el-tabs>
+
+    <el-dialog v-model="updateDialog" title="系统更新" width="min(560px, 92vw)" :close-on-click-modal="false"
+               :show-close="!updateRunning && !updateRestarting" class="update-dialog">
+      <div class="update-progress-head">
+        <div class="update-progress-title">
+          <div class="update-version">v{{ updateInfo?.current || '—' }} → v{{ updateTargetVersion || updateInfo?.latest || '—' }}</div>
+          <div class="update-operation">{{ updatePhase || '准备更新' }}</div>
+        </div>
+        <div class="update-percent">{{ updatePercent }}<span>%</span></div>
+      </div>
+      <el-progress :percentage="updatePercent" :stroke-width="10" :show-text="false"
+                   :status="updateError ? 'exception' : (updatePercent >= 100 ? 'success' : undefined)" />
+      <div v-if="updateTotalBytes > 0" class="update-transfer">
+        <span class="mono update-transfer-name">{{ updateAssetName || '更新文件' }}</span>
+        <span>{{ formatBytes(updateDownloadedBytes) }} / {{ formatBytes(updateTotalBytes) }}</span>
+        <span v-if="updateSpeedBps > 0">速度 {{ formatSpeed(updateSpeedBps) }}</span>
+        <span v-if="updateEtaSeconds >= 0">剩余 {{ formatEta(updateEtaSeconds) }}</span>
+      </div>
+      <div v-else-if="updateAssetName" class="update-transfer">
+        <span class="mono update-transfer-name">{{ updateAssetName }}</span>
+      </div>
+      <div class="update-steps">
+        <div v-for="(s, idx) in updateSteps" :key="s.key" class="update-step" :class="updateStepClass(idx)">
+          <span class="update-step-dot">{{ updateStepClass(idx) === 'done' ? '✓' : idx + 1 }}</span>
+          <span>{{ s.label }}</span>
+        </div>
+      </div>
+      <div v-if="updateRestarting" class="update-restart-hint">
+        <span class="update-spinner"></span>
+        <span>服务正在重启，已等待 {{ updateRestartSeconds }} 秒…</span>
+      </div>
+      <div v-if="updateError" class="update-error">{{ updateError }}</div>
+      <pre v-if="updateLogs.length" class="update-terminal">{{ updateLogs.join('\n') }}</pre>
+      <template #footer>
+        <el-button :disabled="updateRunning || updateRestarting" @click="updateDialog = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -664,11 +701,76 @@ const updatePhase = ref('')
 const updateLogs = ref([])
 const updateError = ref('')
 const updateRestartSeconds = ref(0)
+const updateStage = ref('idle')
+const updateTargetVersion = ref('')
+const updateAssetName = ref('')
+const updateDownloadedBytes = ref(0)
+const updateTotalBytes = ref(0)
+const updateSpeedBps = ref(0)
+const updateEtaSeconds = ref(-1)
 let restartTimer = null
 const updateRestarting = ref(false)
 let updateTimer = null
 const updateLoading = ref(false)
 const updateSource = ref('auto')
+
+const updateSteps = [
+  { key: 'prepare', label: '准备更新' },
+  { key: 'download_jar', label: '下载后端 JAR' },
+  { key: 'download_dist', label: '下载前端资源' },
+  { key: 'extract_web', label: '解压前端资源' },
+  { key: 'replace_web', label: '替换前端文件' },
+  { key: 'backup_jar', label: '备份后端 JAR' },
+  { key: 'write_jar', label: '替换后端 JAR' },
+  { key: 'done', label: '等待服务重启' },
+]
+const updateStepOrder = updateSteps.map(s => s.key)
+const updateStepIndex = computed(() => {
+  const idx = updateStepOrder.indexOf(updateStage.value)
+  if (idx >= 0) return idx
+  return updateRestarting.value ? updateStepOrder.length - 1 : 0
+})
+function updateStepClass(idx) {
+  if (updateStage.value === 'error') return ''
+  if (updateRestarting.value) return 'done'
+  if (idx < updateStepIndex.value) return 'done'
+  if (idx === updateStepIndex.value) return updateStage.value === 'done' ? 'done' : 'active'
+  return ''
+}
+function resetUpdateProgress() {
+  updatePercent.value = 0
+  updatePhase.value = '准备更新'
+  updateLogs.value = []
+  updateError.value = ''
+  updateStage.value = 'prepare'
+  updateAssetName.value = ''
+  updateDownloadedBytes.value = 0
+  updateTotalBytes.value = 0
+  updateSpeedBps.value = 0
+  updateEtaSeconds.value = -1
+  updateRestartSeconds.value = 0
+  updateRestarting.value = false
+  updateTargetVersion.value = updateInfo.value?.latest || ''
+}
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
+}
+function formatSpeed(bps) {
+  const n = Number(bps) || 0
+  return n > 0 ? `${formatBytes(n)}/s` : '—'
+}
+function formatEta(sec) {
+  const n = Number(sec)
+  if (!Number.isFinite(n) || n < 0) return '—'
+  if (n < 60) return `${Math.round(n)} 秒`
+  const m = Math.floor(n / 60)
+  const s = Math.round(n % 60)
+  return `${m} 分 ${s} 秒`
+}
 const runtimeText = ref('')
 const runtimeLoading = ref(false)
 
@@ -728,10 +830,8 @@ async function applyUpdate() {
       return
     }
     updateDialog.value = true
-    updateLogs.value = []
-    updatePercent.value = 0
-    updatePhase.value = '准备更新'
-    updateRestarting.value = false
+    resetUpdateProgress()
+    updateTargetVersion.value = r.latest || updateInfo.value?.latest || ''
     updateRunning.value = true
     pollUpdate()
   } catch (e) {
@@ -739,8 +839,10 @@ async function applyUpdate() {
     if (!status || status >= 500) {
       // 更新过程中后端会重启，网关短暂 502/503 是正常现象，不要弹红色报错吓人
       updateDialog.value = true
+      resetUpdateProgress()
       updateRunning.value = true
       updateRestarting.value = true
+      updateStage.value = 'done'
       updateLogs.value = ['更新请求已发出，服务正在重启…', '通常需要 20–60 秒，请不要重复点击。']
       updatePhase.value = '等待服务重启'
       setTimeout(() => watchRestart(), 3000)
@@ -760,9 +862,11 @@ function beginRestartWait() {
   }
   updateRestarting.value = true
   updateRunning.value = false
+  updateStage.value = 'done'
   if (!updatePhase.value || updatePhase.value === 'idle') {
     updatePhase.value = '服务正在重启'
   }
+  updateRestartSeconds.value = 0
   if (!restartTimer) watchRestart()
 }
 
@@ -778,6 +882,11 @@ function watchRestart() {
         if (!current || cfg.version !== current) {
           clearInterval(restartTimer)
           restartTimer = null
+          updatePercent.value = 100
+          updateDownloadedBytes.value = updateTotalBytes.value
+          updateSpeedBps.value = 0
+          updateEtaSeconds.value = 0
+          updateAssetName.value = ''
           updateRestarting.value = false
           updateRunning.value = false
           ElMessage.success('服务已更新，正在刷新页面')
@@ -813,11 +922,17 @@ function pollUpdate() {
   updateTimer = setInterval(async () => {
     try {
       const p = await api.get('/admin/update/progress', { silent: true })
-      updatePercent.value = p.percent || 0
+      updatePercent.value = Number(p.percent || 0)
+      updateStage.value = p.stage || ''
       updatePhase.value = p.phase || ''
       updateLogs.value = p.logs || []
       updateRunning.value = !!p.running
       updateError.value = p.error || ''
+      updateAssetName.value = p.assetName || ''
+      updateDownloadedBytes.value = Number(p.downloadedBytes || 0)
+      updateTotalBytes.value = Number(p.totalBytes || 0)
+      updateSpeedBps.value = Number(p.speedBps || 0)
+      updateEtaSeconds.value = p.etaSeconds == null ? -1 : Number(p.etaSeconds)
       // 新进程的进度状态是 idle/0%；如果界面已经在等重启，直接转入恢复探测
       if (!p.running && !p.error && updateRestarting.value && p.percent === 0) {
         beginRestartWait()
@@ -828,7 +943,9 @@ function pollUpdate() {
         updateTimer = null
       }
       if (!p.running && !p.error && p.percent >= 100) {
+        updateStage.value = 'done'
         updatePhase.value = '更新完成，等待服务重启'
+        updateSpeedBps.value = 0
         beginRestartWait()
       }
     } catch (e) {
@@ -837,7 +954,7 @@ function pollUpdate() {
         beginRestartWait()
       }
     }
-  }, 1000)
+  }, 500)
 }
 
 // ---- 数据迁移 ----
@@ -1564,6 +1681,89 @@ function searchAudit() {
 .migrate-form { display: grid; grid-template-columns: 240px 1fr; gap: 10px; margin-bottom: 10px; }
 @media (max-width: 720px) { .migrate-form { grid-template-columns: 1fr; } }
 
+.update-progress-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.update-progress-title { min-width: 0; }
+.update-version { color: var(--muted); font-size: 13px; font-weight: 500; }
+.update-operation {
+  margin-top: 4px;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-percent {
+  flex: none;
+  color: #0f766e;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.update-percent span { margin-left: 1px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.update-transfer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.update-transfer-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: #0f172a;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px 10px;
+  margin-top: 14px;
+}
+.update-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.update-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+}
+.update-step.active { color: #0f172a; font-weight: 600; }
+.update-step.active .update-step-dot { background: #ccfbf1; color: #0f766e; }
+.update-step.done { color: #475569; }
+.update-step.done .update-step-dot { background: #dcfce7; color: #15803d; }
+@media (max-width: 560px) { .update-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .update-terminal-head {
   display: flex;
   justify-content: space-between;
@@ -1577,7 +1777,7 @@ function searchAudit() {
   color: #cbd5e1;
   border-radius: 8px;
   padding: 14px;
-  max-height: 320px;
+  max-height: 220px;
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;

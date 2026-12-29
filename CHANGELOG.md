@@ -2,6 +2,13 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.80.2] - 2026-12-29
+
+- Web 系统更新（系统管理 → 系统更新）：新增详细更新进度弹窗，实时展示当前阶段/操作、百分比进度条、已下载 / 总字节、下载速度、预计剩余时间、步骤条（准备 → 下载服务端 jar → 下载前端包 → 解压 → 替换前端 → 备份旧 jar → 写入新 jar → 完成）与终端日志；`UpdateApplyService` 进度接口扩展为细粒度结构化字段，每 150ms 上报下载速度/ETA，并记录文件替换计数。
+- Android 管理端「我的 → 应用更新」：通过当前服务器 `GET /api/meta/update?force=true` 获取该服务器维护者配置的 Git Release 更新信息（不绑定作者服务器），支持检查更新、流式下载 APK、实时显示阶段/百分比/已下载与总字节/速度/剩余时间/当前操作，下载完成后校验大小、包名与签名证书摘要并通过 FileProvider 调起系统安装器（新增 `REQUEST_INSTALL_PACKAGES` 权限与 `file_paths.xml`）；`/api/meta/update` 新增 `apkUrl/apkName/apkSize/serverName/distName` 字段。
+- 发布规范：自本版本起 Android/Web 更新统一通过 Git（commit → tag → 双远端推送 → Release）交付，Release 同时上传服务端 jar、Web dist、源码包、Android 正式签名 APK 与微信小程序源码包；文档补充 Web/Android 更新进度接口、阶段说明与客户端安装流程。
+- 测试：后端 146 项（新增 Git Release APK 资产提取测试）、前端静态测试 21 项（新增更新进度弹窗契约）、小程序 6 项、Android 9 项单测（新增 `UpdateInfo` / `UpdateFormat` 测试）。
+
 ## [1.80.1] - 2026-12-29
 
 - 手机端 Web 通联日志卡片：呼号旁展示对应 DXCC 实体的国旗与实体名（沿用 `CountryTag`，无实体数据时不显示占位），长实体名自动截断，不挤压右侧时间。
