@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.79.2**（2026-12-29 核对）
+> - 适用版本：**1.80.0**（2026-12-29 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -15,13 +15,16 @@
 | 项目 | GBQlog 业余无线电通联日志（QSO 日志、QSL 卡片、LoTW、eQSL、统计、公开页、Wavelog API 兼容） |
 | 后端 | **Spring Boot 3.3.5 + Java 21 + MyBatis-Plus 3.5.9 + Flyway + MySQL 8.4 / H2**，包根 `xyz.mlxkj.gbqlog` |
 | 前端 | **Vue 3.5 + Vite 6 + Element Plus 2.9 + Pinia + Vue Router + vue-i18n + ECharts 5 + Leaflet + three.js** |
+| 多端（1.80） | `wx_miniprogram/` 微信小程序游客端（原生 WXML/WXSS/JS，无依赖）；`android/` 原生 Kotlin + Jetpack Compose 管理端（任意自建服务器地址） |
 | 后端构建 | `backend/mvn test` / `mvn -DskipTests package` → `backend/target/gbqlog-server.jar` |
 | 前端构建 | `frontend/npm run build` → `frontend/dist/`；smoke：`npm run test:smoke` |
-| 数据库迁移 | 只能新增 `backend/src/main/resources/db/migration/V{n}__*.sql`，**已发布脚本严禁修改**；当前最新 **V46**，下一条 **V47** |
+| 小程序测试 | `cd wx_miniprogram && node --test tests/miniprogram.test.mjs` |
+| Android 构建 | `cd android && ./gradlew testDebugUnitTest assembleDebug`（Release 签名见 `docs/维护/多端部署与签名.md`） |
+| 数据库迁移 | 只能新增 `backend/src/main/resources/db/migration/V{n}__*.sql`，**已发布脚本严禁修改**；当前最新 **V47**，下一条 **V48** |
 | API 包格式 | `ApiResponse{code,message,data,timestamp}`；业务错误为 **HTTP 200 + body.code=400/403/404**（不要只看 HTTP 状态） |
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
-| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src 三件套资产上传 Release；详见 §9 |
+| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src + APK + 小程序源码包上传 Release；详见 §9 |
 | 当前测试基线 | 后端 **144** 项、前端 smoke **18** 项（1.79.2 时实测） |
 
 **最容易踩的坑（详见 §7）**：
@@ -45,9 +48,11 @@
 gbqlog/
 ├─ backend/                  Spring Boot 3：src/main、src/test、pom.xml、Dockerfile、entrypoint.sh
 ├─ frontend/                 Vue 3 + Vite：src/、public/、tests/、package.json、vite.config.js、nginx.conf、Dockerfile
+├─ wx_miniprogram/           微信小程序游客端：公开日志 / 扫码 / 网关 / 确认 / 卡片签收；config.js 改 apiBase
+├─ android/                  Android 管理端：Kotlin + Compose；登录页任意服务器地址；keystore 仓库外
 ├─ docker/                   compose、环境模板、mysql 初始化、windows 本地栈
 ├─ deploy/                   release.sh、prebuilt 容器、运行卷迁移脚本
-├─ docs/                     架构 / 数据库 / API / 权限 / 迁移 / 运维 / 响应式等（索引见 docs/README.md）
+├─ docs/                     架构 / 数据库 / API / 权限 / 迁移 / 运维 / 多端 / 响应式等（索引见 docs/README.md）
 ├─ AGENTS.md                 本文件（公开 Agent 指南，随仓库提交）
 ├─ CHANGELOG.md              每版变更；改代码前先读顶部 50~100 行
 ├─ README.md / README.en.md / LICENSE
@@ -76,6 +81,9 @@ gbqlog/
 - 通联实验室（1.79）：`GET /api/stats/lab`（`StatService.labStats`）返回 365 天活动热力图、连续天数、12 项成就、DXCC 首通时间线、10 项奖项、波段×UTC 时段、各波段 DXCC；全部实时聚合现有表，**不新增表/迁移**。
 - 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 与首条 QSO 摘要（`QslCard.qso`）用批量 `in`/`selectBatchIds` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
 - 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
+- 多端（1.80）：`WechatMiniProgramClient`（微信 access_token / 不限量小程序码接口）、`MiniProgramCodeService`（短码 `mp_link`、解析 scene、缓存 token 与重试）、`MpLink` / `MpLinkMapper`；接口 `POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`、`GET /api/public/mp/resolve?scene=`；`/api/meta/config` 新增 `miniprogramEnabled`；配置 `gbqlog.wechat.mini-program.*`（`GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`，缺省回退网页二维码）；审计 `QSO_MP_CODE_GENERATE` / `QSL_MP_CODE_GENERATE`。
+- 小程序（`wx_miniprogram/`）：游客专用，无登录、只调 `/api/public/**`；`config.js` 的 `apiBase` 与 `project.config.json` 的 `appid` 由各部署者修改（源码占位 `touristappid`）；`tests/miniprogram.test.mjs` 可在 Node 下运行。
+- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.80.0（versionCode 18000），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包，`ui/` 五个底部页签（概览/日志/QSL/日志簿/我的）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
 
 ### 前端
 
@@ -83,6 +91,7 @@ gbqlog/
 - 入口：`src/main.js`，布局 `layouts/AppLayout.vue`，页面在 `src/views/`：
   `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`LabView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`ImportExportView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
 - `src/api/index.js`：axios 实例；**响应拦截器已经解包 `data`**，组件里 `await api.get()` 得到的是业务对象，不是 `{code,data}`；401 自动 refresh 一次；token 存 `localStorage`：`gbq_access_token` / `gbq_refresh_token` / `gbq_user`。
+- 小程序码接入（1.80）：`src/utils/miniprogram.js` 读取 `/meta/config` 的 `miniprogramEnabled` 并静默申请小程序码；`QsoListView` 确认链接弹窗与 `QslView` 签收确认弹窗新增「小程序码 / 网页二维码」切换（启用时默认小程序码，失败回退网页二维码，复制链接保留，打印隐藏切换按钮）。
 - 响应式（1.70）：桌面侧栏、平板折叠、手机抽屉 + 底部导航；QSO 手机卡片流；表格/弹窗/抽屉适配 360–1920。新增页面必须测 390 / 1440 宽度无横向溢出。
 - 响应式（1.79）：QSO 手机卡片统一高度、筛选面板在 ≤640 默认折叠为「筛选条件」条；QSL 寄卡/收卡在 ≤640 使用卡片流，桌面表自 1.79.2 起改为 QSO 日志同款表格（时间/呼号/波段·模式/RST/台站/DXCC/QTH + 卡片号/状态/卡面缩略图 + 固定右侧圆形图标操作列），1440 宽单屏完整显示、不再隐藏次要列或用「主操作 + 更多」；统计概览/仪表盘/通联实验室卡片统一等高（桌面 4/6/5 列、手机 2 列）。
 - 构建：Vite 6；`npm run dev`（5173，代理 `/api`→8080）；`npm run build`；`npm run preview`（8088，代理同 Docker 入口，用于本地/内网验收）。
@@ -100,6 +109,7 @@ gbqlog/
 - `lotw_account`：`last_download`（增量游标，失败不能推进）、`auto_*`；`lotw_cert`；`lotw_run_log`；`lotw_station_mismatch`（处理成功删除）。
 - `audit_log`：`username`、`action`、`entity`、`entity_id`、`detail`、`ip`、`ip_location`（V42）、`created_at`；只保留 5 天 / 最多 1000 条；IP 归属地用 GeoIpService（ip-api 主、IPinfo 备，局域网→局域网）。
 - `app_setting`：站点设置（如 `homeStats`）、SMTP、地图、公开站配置；`homeStats` 历史 `vucc` 会在读取时映射为 `grids4`。
+- `mp_link`（V47）：微信小程序码 10 位短码 → `target_type`（`QSO_CONFIRM`/`QSO_CARD`/`CARD_SIGN`）+ `target_token`，带 `expires_at` 索引；目标令牌仍由 `QsoTokenService` 验签与过期控制。
 - 其他：`callsign`、`device`、`card_exchange`、`api_token`、`spot`、参考表（`ref_band/mode/pota/satellite`）、`dxcc_prefix`、`app_user`、`user_setting`。
 
 ---
@@ -153,6 +163,24 @@ docker compose up -d --build
 - 运行 jar 走 `/app/runtime/app.jar`（命名卷 `gbqlog-app-runtime`）；前端走 `gbqlog-web-data` 卷；`docker cp ...:/app/app.jar` 是历史手动部署方式（仅在没有 runtime 种子/临时验证时用；优先系统内置更新或运行卷）。
 - 升级后检查 `GET /api/meta/config` 的 `data.version`；CDN/浏览器缓存是常见“版本没变”的假象。
 - 公网部署由管理员通过系统内置更新完成；部署机连接状态、账号凭据等只写在仓库外的本地运维文档中，不要假设任何主机恒在线。
+
+### 3.4 多端客户端（1.80 起）
+
+```powershell
+# 微信小程序：纯 Node 逻辑测试（无需微信开发者工具）
+cd wx_miniprogram
+node --test tests/miniprogram.test.mjs
+
+# Android：JDK 17+（本机 JDK 21）与 Android SDK 37；Windows 用 gradlew.bat
+cd android
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+./gradlew assembleRelease   # 签名由仓库外 keystore.properties / GBQLOG_ANDROID_KEYSTORE_PROPERTIES 提供
+```
+
+- Android 签名、小程序 AppID/AppSecret 与环境变量字段见 `android/README.md`、`docs/维护/多端部署与签名.md`；源码不带真实凭据。
+- Windows 仓库路径含中文/括号时，Gradle 单测可能因 argfile 路径编码报 `ClassNotFoundException`；可把项目放纯 ASCII 路径或用 `--init-script` 把 `layout.buildDirectory` 指到 ASCII 目录再测（APK 构建不受影响）。
+- 小程序 `config.js` 默认地址只是占位默认值，部署者必须改成自己的 HTTPS 站点；不要向页面加登录/后台管理入口。
 
 ---
 
@@ -230,8 +258,9 @@ docker compose up -d --build
 - 1.72：Wavelog CORS（`/index.php/api/**`、`/wavelog/api/**` 允许第三方来源，不带 Cookie；普通 `/api/**` 仍严格）；审计 IP GeoIP（ip-api 主、IPinfo 备）。
 - 1.71：移除 QLog SQLite 导入；只保留 ADIF/CSV；审计保留策略；SMTP/模板分离；运行状态纯文本；地图台站聚合；登录失败限流。
 - 1.70：全平台响应式；此后的页面/弹窗都要求 390/1440 检查。
-- 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号。**下一个新迁移是 V47**。
-- V45/V46 已在 1.78.0 中应用；1.79.x 无新迁移（1.79.0、1.79.1、1.79.2 均已发布 GitHub/Gitee，1.79.1 为导入/导出页面迁移，1.79.2 为 QSL 收发管理表格改版）；公网仍为 1.78.0。
+- 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号、V47 微信小程序短码 `mp_link`。**下一个新迁移是 V48**。
+- V45/V46 在 1.78.0 应用；V47 在 1.80.0 应用（`mp_link`，MySQL 8 与 H2 均验证）；1.79.x 无新迁移。
+- 1.80.0：新增 `wx_miniprogram/` 游客端与 `android/` 管理端；后端新增小程序码生成/短码解析；Web 端 QSO 确认与 QSL 签收弹窗支持切换小程序码（未配置时回退网页二维码）。
 
 ---
 
@@ -260,16 +289,27 @@ docker compose up -d --build
 6. 不修改 `frontend/dist`（构建产物，gitignore）；不提交 `node_modules`。
 7. 新页面/弹窗截图验收用仓库外的临时 puppeteer 脚本；测试临时数据要清理。
 
+### 多端（小程序 / Android）
+
+1. 小程序只面向游客：不要加登录、管理页或后台写接口；仅使用 `/api/public/**`；新增公开字段先确认不泄露邮箱/地址/精确坐标。
+2. 小程序码链路：`MiniProgramCodeService.generate/resolve` 短码存 `mp_link`（10 位），scene 参数传给 `/api/public/mp/resolve`；修改目标类型或页面对应关系时同步 `WechatMiniProgramClient`、`wx_miniprogram/utils/link.js`、`wx_miniprogram/pages/gateway` 与前端弹窗。
+3. 未配置微信 AppID/AppSecret 必须走可读业务错误（400）并让 Web 端回退网页二维码，不要抛 500 或让前端空白。
+4. Android 通用性：不得硬编码服务器地址或作者域名；所有请求走 `ApiClient` 动态 `serverUrl`；`UrlUtils.normalizeServerUrl` 保持 http/https、IP、端口、子路径与 `/api` 去除规则。
+5. Android QSO 编辑必须合并 `Qso.toRequestMap()`，避免未展示字段（LoTW/eQSL/坐标/确认来源等）被清空；QSO 时间本地选择后经 `TimeUtils.pickerToUtc` 转 UTC。
+6. 签名材料只在仓库外：`android/keystore.properties`、`android/app/keystore.properties`、`*.jks/keystore` 均已 gitignore；环境变量 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 优先。缺失密钥时 release 只能产出未签名包。
+7. 小程序 `config.js` 与 `project.config.json` 只放占位/可改配置；真实 AppID/AppSecret 由部署环境变量注入，不写进仓库。
+
 ### 变更检查清单
 
 - [ ] 读 `CHANGELOG.md` 顶部 + 相关 `docs/` 与本指南章节
-- [ ] 数据库需要迁移吗？新 `V47__*.sql`；不改老文件
+- [ ] 数据库需要迁移吗？新 `V48__*.sql`；不改老文件
 - [ ] 权限是否只走 AccessService；管理员判定是否符合“管理员入口”
 - [ ] 时间/URL/审计/错误码是否符合约定
 - [ ] 前后端契约字段同步；老 body 兼容（如 LoTW 旧批量）
-- [ ] 定向测试 → 全量 `mvn test`；`npm run build` + `npm run test:smoke`
+- [ ] 如涉及多端：小程序仅公开接口；Android 动态服务器地址与编辑保留字段；微信/签名配置仍为仓库外注入
+- [ ] 定向测试 → 全量 `mvn test`；`npm run build` + `npm run test:smoke`；小程序 `node --test`；Android `testDebugUnitTest` + `assembleDebug/Release`
 - [ ] 390 / 1440 UI 无横向溢出、无 console error；验证 `data.version`
-- [ ] CHANGELOG + 版本号（`backend/pom.xml`、`frontend/package.json`、`docker/.env.example`、`docker-compose.yml`）
+- [ ] CHANGELOG + 版本号（`backend/pom.xml`、`frontend/package.json`、`frontend/package-lock.json`、`docker/.env.example`、`docker-compose.yml`、`android/app/build.gradle.kts`）
 - [ ] 清理临时数据/任务/本地 java/preview；提交/标记/发布
 
 ---
@@ -278,10 +318,12 @@ docker compose up -d --build
 
 | 层 | 命令 | 覆盖/注意 |
 | --- | --- | --- |
-| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 144 通过；多个 Spring 上下文启动 |
+| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 **145** 通过；多个 Spring 上下文启动 |
 | 定向 | `mvn -B -q "-Dtest=QslFaceIntegrationTest,LotwMismatchFixTest" test` | PowerShell 必须引号 |
-| 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 16 通过 |
-| 构建 | `mvn -B -q -DskipTests package`；`npm run build` | 产物：jar / dist |
+| 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 **19** 通过 |
+| 小程序 | `node --test wx_miniprogram/tests/miniprogram.test.mjs` | 纯 Node 静态逻辑测试，当前 **6** 通过 |
+| Android 单测 | `cd android && ./gradlew testDebugUnitTest` | `UrlUtilsTest` / `TimeAndModelsTest`，当前 **6** 通过；Windows 中文路径注意事项见 §3.4 |
+| 构建 | `mvn -B -q -DskipTests package`；`npm run build`；`./gradlew assembleDebug/Release` | 产物：jar / dist / APK |
 | 浏览器 | puppeteer-core + Edge（临时脚本放仓库外） | 需先本地启动 preview；390/1440 宽度；验证版本、无 console error |
 
 关键测试类：
@@ -292,6 +334,7 @@ docker compose up -d --build
 - `GeoMathTest`：Haversine、网格匹配/边界。
 - `SubdivisionIntegrationTest`：CSV 43 列、ADIF 等。
 - `DashboardOverviewTest`：系统资源断言偶尔在机器资源指标异常时抖动；非本次改动失败时先单独重跑。
+- `MiniProgramCodeApiTest`（1.80）：未配置拒绝、QSO 确认码、QSO 卡片签收码、独立 QSL 卡签收码、短码解析、无效/过期短码。
 
 测试数据约定：
 - 临时呼号使用唯一值（历史用过 `BG2TST/BG2ARC/BG2UID/BG2MIS/BG2FACE`），结束后 SQL 删 `qso/logbook/logbook_operator/station/device/callsign/qsl_card/qsl_card_qso/lotw_station_mismatch` 等；不要删真实数据。
@@ -320,7 +363,10 @@ docker compose up -d --build
 - **发布配额**：Gitee 免费额度小；发布前删除旧 release 再上传，上传失败重试（连接 reset）；发布凭据只在仓库外保存，不要写进仓库。
 - **外链/主机不稳**：部署机可能离线；公网可访问但管理员凭据不在此文件；不要伪造“已部署”，先探测网络 / `/api/meta/config`。
 - **QLog 导入已移除**（1.71）：不要恢复；导入只接受 ADIF/CSV。
-- **数据迁移**：`V44` 审计 System 回填、`V45` 卡面、`V46` 图片名称已发布；生产 1.78 已有；新增迁移从 V47 起。
+- **数据迁移**：`V44` 审计 System 回填、`V45` 卡面、`V46` 图片名称、`V47` 小程序短码已发布/已落地；新增迁移从 V48 起。
+- **小程序码**：`mp_link` 短码仅做 scene 映射，不替代公开令牌验签；未配置 `GBQLOG_WX_MP_APP_ID/SECRET` 时必须返回业务 400「改用网页二维码」，前端回退网页码；Docker 部署已通过 compose 透传这 4 个环境变量。
+- **Android 签名**：keystore/properties 放仓库外，`android/.gitignore` 已忽略；不要提交 APK/keystore；release 构建无签名配置会产出 unsigned 包，发布资产必须是 `apksigner verify` 通过的签名包（或由部署 Agent 生成正式签名）。
+- **Android 通用性**：不写死服务器地址；登录页支持 http/https、IP/端口/子路径/局域网 http；`ApiClient` 只为空 token 的 login/refresh 走公开请求，其他 401 自动刷新重试一次。
 - **测试 flake**：`DashboardOverviewTest` 系统 CPU 指标可能环境抖动；先单跑确认；另有前端测试断言必须转义 `/`。
 - **Java 进程/端口**：`mvn package` 前若 java 锁 jar 先结束对应 jdk-21 进程；preview 残留 8088 会占用；完成后清理。
 
@@ -335,6 +381,8 @@ docker compose up -d --build
 | 权限 | `docs/技术/权限模型.md` |
 | 迁移/升级 | `docs/维护/迁移指南.md`、`docs/维护/软件更新.md` |
 | 部署运维 | `docs/维护/部署运维.md` |
+| 多端客户端/接口 | `docs/技术/多端客户端.md`、`wx_miniprogram/README.md`、`android/README.md` |
+| 多端部署/签名/提示词 | `docs/维护/多端部署与签名.md` |
 | 响应式 | `docs/技术/响应式与全平台设计-2026-12.md` |
 | 历史变更 | `CHANGELOG.md` 顶部 ~100 行；`git log --oneline -20` |
 | QSO 台站质量审计 | `docs/技术/QSO台站选择与质量审计-2026-12-11.md` |
@@ -344,21 +392,25 @@ docker compose up -d --build
 
 ## 9. 发布流程
 
-1. 改版本号：`backend/pom.xml`、`frontend/package.json`、`docker/.env.example`、`docker/docker-compose.yml`；更新 `CHANGELOG.md` 顶部（日期/版本）。
+1. 改版本号：`backend/pom.xml`、`frontend/package.json`、`frontend/package-lock.json`、`docker/.env.example`、`docker/docker-compose.yml`、`android/app/build.gradle.kts`；更新 `CHANGELOG.md` 顶部（日期/版本）与相关文档。
 2. 测试/构建：
    ```powershell
    cd backend; mvn -B test; mvn -B -q -DskipTests package
-   cd ../frontend; npm run build; npm run test:smoke
+   cd ../frontend; npm install; npm run build; npm run test:smoke
+   cd ../wx_miniprogram; node --test tests/miniprogram.test.mjs
+   cd ../android; ./gradlew testDebugUnitTest; ./gradlew assembleDebug; ./gradlew assembleRelease
    ```
-3. 组装发布资产（按 1.78.0 实测）：
+3. 组装发布资产（1.80.0 起）：
    - `gbqlog-server-<版本>.jar` ← `backend/target/gbqlog-server.jar`
-   - `gbqlog-dist-<版本>.tar.gz` ← `frontend/dist/` 打包
-   - `gbqlog-src-<版本>.tar.gz` ← 源码树（排除 target/node_modules/dist）
+   - `gbqlog-dist-<版本>.tar.gz` ← `frontend/dist/` 打包（根目录含 `index.html`）
+   - `gbqlog-src-<版本>.tar.gz` ← 源码树（排除 target/node_modules/dist/build/keystore/keystore.properties）
+   - `gbqlog-android-<版本>.apk` ← 已签名 `android/app/build/outputs/apk/release/app-release.apk`（如本地无正式签名，先由部署 Agent 生成正式签名包；可上传脚本构建的签名包并在说明中标注测试签名，但优先正式签名）
+   - `gbqlog-wx-miniprogram-<版本>.tar.gz` ← `wx_miniprogram/`（不含真实 AppID/AppSecret）
    - 资产临时放仓库外目录，勿提交。
-4. 提交：`git add -A; git commit -m "fix(x.y.z): 中文摘要"`；`git tag -a v<版本> -m "<版本>"`；推送 `master` + tag 到 GitHub 与 Gitee。
+4. 提交：`git add -A; git commit -m "feat(x.y.z): 中文摘要"`；`git tag -a v<版本> -m "<版本>"`；推送 `master` + tag 到 GitHub 与 Gitee。
 5. 发布 Release：
-   - GitHub：`https://github.com/liujitong/GBQlog/releases/tag/v<版本>`；上传 3 资产。
-   - Gitee：`https://gitee.com/liujitong/gbqlog/releases/tag/v<版本>`；先查旧 release 删除（配额），再上传 3 资产。
+   - GitHub：`https://github.com/liujitong/GBQlog/releases/tag/v<版本>`；上传全部资产（jar / dist / src / APK / 小程序源码包）。
+   - Gitee：`https://gitee.com/liujitong/gbqlog/releases/tag/v<版本>`；先查旧 release 删除（免费配额 15 个），再上传全部资产。
    - 访问令牌只存本机仓库外，禁止写入仓库或回复正文。
 6. 部署：
    - 公网站点：管理员在系统管理→系统更新；更新器下载 Release 的 jar+dist 写入运行卷；检查 `/api/meta/config` version。
@@ -389,7 +441,7 @@ docker compose up -d --build
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
-代码在当前仓库（1.79.2，tag v1.79.2）。
+代码在当前仓库（1.80.0，tag v1.80.0）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -411,4 +463,4 @@ docker compose up -d --build
 
 ---
 
-*最后核对：2026-12-29；版本 1.79.2（已发布 GitHub/Gitee）；公网 1.78.0；后端 144 测试 / 前端 18 项 smoke。*
+*最后核对：2026-12-29；版本 1.80.0（GitHub/Gitee）；后端 145 测试 / 前端 19 项 smoke / 小程序 6 项 / Android 6 项单测；公网部署状态以仓库外运维文档为准。*

@@ -48,6 +48,25 @@ public class AppProperties {
     private Lotw lotw = new Lotw();
     private MapConfig map = new MapConfig();
     private Subdivision subdivision = new Subdivision();
+    private Wechat wechat = new Wechat();
+
+    /** 微信小程序配置：AppID/AppSecret 留空时前端只展示网页二维码。 */
+    @Data
+    public static class Wechat {
+        private MiniProgram miniProgram = new MiniProgram();
+    }
+
+    @Data
+    public static class MiniProgram {
+        private String appId = "";
+        private String appSecret = "";
+        /** 小程序码落地页（需在 mini program app.json 的 pages 中注册） */
+        private String page = "pages/gateway/gateway";
+        /** release / trial / develop */
+        private String envVersion = "release";
+        private String apiBase = "https://api.weixin.qq.com";
+        private int width = 430;
+    }
 
     /**
      * QSO 地区（DXCC 下一级）回填开关。

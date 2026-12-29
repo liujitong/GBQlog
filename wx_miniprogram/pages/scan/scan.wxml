@@ -1,0 +1,24 @@
+<view class="page">
+  <view class="card scan-hero">
+    <view class="scan-button" bindtap="scan">
+      <view class="scan-frame">
+        <view class="scan-corner tl"></view>
+        <view class="scan-corner tr"></view>
+        <view class="scan-corner bl"></view>
+        <view class="scan-corner br"></view>
+        <view class="scan-line"></view>
+      </view>
+      <view class="scan-action">扫描二维码</view>
+    </view>
+    <view class="muted small scan-hint">通联确认 / QSL 卡片签收</view>
+  </view>
+
+  <view class="card">
+    <view class="field">
+      <text class="field-label">链接</text>
+      <textarea class="input textarea" placeholder="粘贴确认或签收链接" placeholder-class="input-placeholder"
+                value="{{linkText}}" bindinput="onInput" maxlength="600" auto-height />
+    </view>
+    <button class="btn-primary" bindtap="openLink">打开</button>
+  </view>
+</view>

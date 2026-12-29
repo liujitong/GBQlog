@@ -94,7 +94,7 @@ scope 取值按 Wavelog 口径解析：`*` / `wavelog:rw` / `xxx:write` / `write
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET /api/meta/config` | 版本、注册开关、RSA 开关、公开地址、波段列表、模式列表（**免认证，可作健康检查**） |
+| `GET /api/meta/config` | 版本、注册开关、RSA 开关、公开地址、`miniprogramEnabled`（微信小程序码是否已配置）、波段列表、模式列表（**免认证，可作健康检查**） |
 | `GET /api/meta/bands` | 波段参考表 |
 | `GET /api/meta/modes` | 模式参考表（含类别与默认 RST） |
 | `GET /api/meta/stats` | 全站公开统计（台站数、QSO 数等） |
@@ -407,6 +407,19 @@ CSV 导出在 `DXCC` 之后插入第 13 列 `SUBDIVISION`（中文值，即「�
 - 邮件正文使用「系统管理 → 邮件模板 → 电子 QSL 邮件」（`eqsl`，中英双语），默认模板为附件说明版式：列出附件文件名、卡片号并保留通联摘要、确认链接与自定义备注；新增占位符 `{{qslFileName}}`。
 - 若数据库里保存过旧版含 `cid:qslcard` 的 `eqsl` 正文，渲染时自动回退为新版默认模板，避免向收件人发出裂图。
 - 电子 QSL 的**图片模板**（`/api/qsl-email/templates`，决定卡片背景与文字排版）与**邮件模板**（`eqsl`，决定邮件正文）相互独立。
+
+### 10.2 微信小程序码（1.80.0）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| `POST` | `/api/qso/{id}/miniprogram-code` | 该 QSO 写权限 | body 可选 `{"kind":"confirm"}` 或 `{"kind":"sign"}`；`sign`/`card`/`qso-card` 生成 QSO 视角卡签收码（`QSO_CARD`），其余按通联确认（`QSO_CONFIRM`）；返回 `{scene,page,mimeType,imageBase64,dataUrl}` |
+| `POST` | `/api/qsl/{id}/miniprogram-code` | 该卡片写权限，仅 OUT 卡 | 生成独立卡片签收码（`CARD_SIGN`），返回结构同上 |
+| `GET` | `/api/public/mp/resolve?scene=<短码>` | 免认证 | 返回 `{scene,token,type,route}`；`type` 为 `confirm` / `qso-card` / `card`，`route` 为小程序页面路径；无效/过期返回业务 404 |
+
+- 短码存于 `mp_link` 表（`V47__wx_miniprogram.sql`），10 位随机字符，默认有效期 `qsoTokenTtlSeconds + 86400` 秒；解析后目标令牌仍走原有验签与过期校验。
+- 未配置 `GBQLOG_WX_MP_APP_ID` / `GBQLOG_WX_MP_APP_SECRET` 时生成接口返回业务 400「本站尚未配置微信小程序 AppID/AppSecret，请改用网页二维码」，不访问微信接口；Web 端自动回退网页二维码。
+- 微信接口异常返回业务 502；access_token 缓存并在 40001/40014/42001 时刷新重试一次。
+- 审计：`QSO_MP_CODE_GENERATE`、`QSL_MP_CODE_GENERATE`。
 
 ## 11. 统计
 

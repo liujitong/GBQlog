@@ -1,0 +1,87 @@
+<view class="page">
+  <view class="hero card">
+    <view class="brand-row">
+      <image wx:if="{{siteIcon}}" src="{{siteIcon}}" mode="aspectFill" class="brand-img" />
+      <view wx:else class="brand-mark">{{siteName.length ? siteName[0] : 'G'}}</view>
+      <view class="brand-text">
+        <view class="site-name">{{siteName}}</view>
+        <view class="muted small">公开通联日志</view>
+      </view>
+      <view wx:if="{{version}}" class="version mono">v{{version}}</view>
+    </view>
+  </view>
+
+  <scroll-view wx:if="{{books.length > 1}}" scroll-x class="book-scroll" enable-flex>
+    <view class="book-chips">
+      <view wx:for="{{books}}" wx:key="id"
+            class="book-chip {{item.id === currentId ? 'active' : ''}}"
+            data-id="{{item.id}}" bindtap="onBookTap">
+        <text>{{item.name}}</text>
+        <text class="book-count">{{item.qsoCount || 0}}</text>
+      </view>
+    </view>
+  </scroll-view>
+  <view wx:elif="{{books.length === 1}}" class="single-book">
+    <text class="strong">{{books[0].name}}</text>
+    <text class="muted small">{{books[0].qsoCount || 0}} 条</text>
+  </view>
+
+  <view wx:if="{{cardStats.length}}" class="stats-card card">
+    <view wx:for="{{cardStats}}" wx:key="label" class="stat-item">
+      <view class="stat-num mono">{{item.value}}</view>
+      <view class="stat-label">{{item.label}}</view>
+    </view>
+  </view>
+
+  <view class="filter-card card" wx:if="{{books.length}}">
+    <view class="search-row">
+      <input class="input search-input" placeholder="呼号前缀，如 JA" placeholder-class="input-placeholder"
+             value="{{callsign}}" confirm-type="search" bindinput="onCallsignInput" bindconfirm="applyFilter" />
+      <button class="btn-primary search-btn" bindtap="applyFilter">查询</button>
+    </view>
+    <view class="filter-row">
+      <picker class="filter-picker" range="{{bandOptions}}" value="{{bandIndex}}" bindchange="onBandChange">
+        <view class="select-box">{{bandOptions[bandIndex]}}</view>
+      </picker>
+      <picker class="filter-picker" range="{{modeOptions}}" value="{{modeIndex}}" bindchange="onModeChange">
+        <view class="select-box">{{modeOptions[modeIndex]}}</view>
+      </picker>
+      <view wx:if="{{hasFilter}}" class="reset-btn" bindtap="resetFilters">重置</view>
+    </view>
+    <view class="count-line muted small">共 {{total}} 条</view>
+  </view>
+
+  <view wx:if="{{loadingBooks}}" class="loading">加载中...</view>
+
+  <view wx:elif="{{!books.length}}" class="card empty">
+    <view>暂无公开日志</view>
+  </view>
+
+  <block wx:else>
+    <view wx:if="{{loadingRows}}" class="loading">加载中...</view>
+    <view wx:elif="{{!rows.length}}" class="card empty">没有符合条件的记录</view>
+
+    <view wx:for="{{rows}}" wx:key="id" class="qso-card card">
+      <view class="qso-top">
+        <view class="qso-call mono">{{item.callsign}}</view>
+        <view class="qso-time">{{item.timeText}}</view>
+      </view>
+      <view class="qso-sub">{{item.countryLabel}} · {{item.band}} · {{item.mode}}</view>
+      <view class="qso-meta">
+        <text class="mono">RST {{item.rstSent}} / {{item.rstRecv}}</text>
+        <text wx:if="{{item.grid}}" class="mono">网格 {{item.grid}}</text>
+      </view>
+      <view class="qso-tags">
+        <text class="tag {{item.confirmed ? 'ok' : ''}}">通联{{item.confirmed ? '已确认' : '待确认'}}</text>
+        <text class="tag {{item.signed ? 'ok' : ''}}">卡片{{item.signed ? '已签收' : '未签收'}}</text>
+        <text class="tag">发卡 {{item.qslSentText}}</text>
+        <text class="tag">收卡 {{item.qslRcvdText}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{rows.length < total}}" class="load-more" bindtap="loadMore">
+      {{loadingMore ? '加载中...' : '加载更多'}}
+    </view>
+    <view wx:elif="{{total > 0}}" class="end-line muted small">已显示全部 {{total}} 条</view>
+  </block>
+</view>

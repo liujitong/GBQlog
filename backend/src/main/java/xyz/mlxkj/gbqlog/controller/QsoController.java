@@ -107,6 +107,14 @@ public class QsoController {
         return ApiResponse.ok(qsoLinkService.links(id, SecurityUtils.requireUser()));
     }
 
+    /** 通联确认 / 卡片签收小程序码（body.kind = confirm | sign；需配置微信小程序 AppID/AppSecret）。 */
+    @PostMapping("/qso/{id}/miniprogram-code")
+    public ApiResponse<Map<String, Object>> miniProgramCode(@PathVariable Long id,
+                                                            @RequestBody(required = false) Map<String, String> body) {
+        String kind = body == null ? null : body.get("kind");
+        return ApiResponse.ok(qsoLinkService.qsoMiniProgramCode(id, kind, SecurityUtils.requireUser()));
+    }
+
     /** 把确认或签收链接发到对方邮箱（kind = confirm | sign）。 */
     @PostMapping("/qso/{id}/send-link")
     public ApiResponse<Map<String, Object>> sendLink(@PathVariable Long id,

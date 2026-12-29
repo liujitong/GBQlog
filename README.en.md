@@ -66,6 +66,7 @@ user ──┬── callsign ── station ── logbook ── members(role)
 | LoTW | Upload a `.p12` certificate, server-side `SHA1withRSA` signing, direct upload to ARRL (**no TQSL needed**), download confirmations |
 | Public confirm | Signed links let the other station confirm the QSO or sign the card — independent timestamps/sources — and request the station's mailing address by email |
 | Public log | Public logbooks are browsable at `/public/log` without login, without exposing emails, notes, addresses or exact coordinates |
+| Multi-client (1.80) | `wx_miniprogram/` WeChat mini-program for visitors (public log, QR/link entry, QSO confirmation, QSL card signing); `android/` native Kotlin + Compose admin app that connects to any self-hosted GBQlog server (server address is entered on the login screen, no hard-coded host); optional WeChat mini-program codes with web QR fallback |
 | Integration | `POST /api/v1/qso` for N1MM / Logger32 / scripts; **Wavelog-compatible API** (`/index.php/api` v1 and `/api/v2`) for WLGate, WSJT-X, N1MM; OpenAPI 3 / Swagger UI |
 | Ops | Flyway migrations, audit log, Docker Compose with health checks, backup & upgrade guides; **Admin → Data migration** imports new-schema scripts or a legacy hamlogbook dump directly |
 

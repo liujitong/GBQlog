@@ -398,12 +398,17 @@
     <!-- 通联确认二维码 -->
     <el-dialog v-model="qrVisible" title="通联确认链接" width="480px" destroy-on-close>
       <div class="print-area qr-box">
-        <img v-if="qrImage" :src="qrImage" alt="QSO QR" class="qr-img" />
+        <el-radio-group v-if="qrMpImage" v-model="qrMode" size="small" class="qr-switch print-hide">
+          <el-radio-button value="mp">小程序码</el-radio-button>
+          <el-radio-button value="web">网页二维码</el-radio-button>
+        </el-radio-group>
+        <img v-if="qrMode === 'mp' && qrMpImage" :src="qrMpImage" alt="小程序码" class="qr-img" />
+        <img v-else-if="qrImage" :src="qrImage" alt="QSO QR" class="qr-img" />
         <p class="qr-call mono">{{ qrRow?.stationCallsign }} ⇄ {{ qrRow?.callsign }}</p>
         <p class="qr-meta muted">
           {{ qrRow ? utcToLocal(qrRow.qsoTimeUtc) : '' }} · {{ qrRow?.band || '—' }} · {{ qrRow?.mode || '—' }}
         </p>
-        <p class="qr-url mono">{{ qrUrl }}</p>
+        <p v-if="qrMode !== 'mp'" class="qr-url mono">{{ qrUrl }}</p>
       </div>
       <el-form label-width="92px" class="qr-mail-form" @submit.prevent>
         <el-form-item label="对方邮箱">
@@ -436,6 +441,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh, Edit, Picture, Delete } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import api from '@/api'
+import { isMiniProgramEnabled, fetchMiniProgramCode } from '@/utils/miniprogram'
 import { useAppStore } from '@/store/app'
 import { localToUtc, utcToLocal, nowLocalInput } from '@/utils/format'
 import { countryName } from '@/utils/dxcc'
@@ -514,6 +520,8 @@ const qrVisible = ref(false)
 const qrImage = ref('')
 const qrUrl = ref('')
 const qrRow = ref(null)
+const qrMode = ref('web')
+const qrMpImage = ref('')
 const qrMail = reactive({ email: '' })
 const qrMailing = ref(false)
 const qrLang = ref('zh')
@@ -834,6 +842,8 @@ async function remove(row) {
 async function showQr(row) {
   qrRow.value = row
   qrMail.email = ''
+  qrMode.value = 'web'
+  qrMpImage.value = ''
   // 用后端拼好的完整地址：管理员在 localhost / 内网访问时，印出去的二维码
   // 和发出去的邮件链接才不会是 localhost
   try {
@@ -844,6 +854,13 @@ async function showQr(row) {
     return
   }
   qrImage.value = await QRCode.toDataURL(qrUrl.value, { width: 320, margin: 1 })
+  if (await isMiniProgramEnabled()) {
+    const mp = await fetchMiniProgramCode(`/qso/${row.id}/miniprogram-code`, { kind: 'confirm' })
+    if (mp) {
+      qrMpImage.value = mp
+      qrMode.value = 'mp'
+    }
+  }
   qrVisible.value = true
 }
 
@@ -1112,6 +1129,12 @@ function printQr() {
 .qr-box {
   text-align: center;
   padding: 8px 0 4px;
+}
+.qr-switch {
+  margin-bottom: 12px;
+}
+@media print {
+  .print-hide { display: none !important; }
 }
 .qr-img {
   width: 260px;

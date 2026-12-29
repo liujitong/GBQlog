@@ -1,0 +1,53 @@
+.head-card {
+  padding: 28rpx;
+}
+.card-title {
+  font-size: 30rpx;
+  font-weight: 700;
+}
+.card-no {
+  margin-top: 10rpx;
+  font-size: 40rpx;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.head-station {
+  margin-top: 8rpx;
+}
+
+.info-card {
+  padding: 12rpx 28rpx;
+}
+.info-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #f1f5f9;
+}
+.info-row:last-child {
+  border-bottom: none;
+}
+.info-label {
+  color: #64748b;
+  font-size: 24rpx;
+  flex: none;
+}
+.info-value {
+  color: #0f172a;
+  font-size: 26rpx;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-all;
+}
+
+.done-box {
+  padding: 8rpx 0 4rpx;
+}
+.done-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #15803d;
+  margin-bottom: 8rpx;
+}

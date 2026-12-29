@@ -40,8 +40,9 @@ GBQlog 面向个人 / 团队业余无线电台站，用于记录与管理通联�
 | 地图 | **独立地图页**：高德免 key 瓦片（Leaflet）；Maidenhead 4/6 位网格覆盖（颜色=通联次数）、DXCC 与省份完成度、本台台站红色钉子 |
 | 地球视角 | **三维地球 + 通联弧线**：一条 QSO 一道光束，按波段着色、按确认状态区分；悬停看呼号/实体/波段/时间，右侧 DXCC 桌面按总体/波段/模式分组，底部按数量/台站/波段/模式筛选 |
 | LoTW | 导入 `.p12` 证书 → 服务端 `SHA1withRSA` 签名 → 直传 ARRL（**无需安装 TQSL**）；可拉取已确认结果回写 |
-| 对外确认 | 签名链接让「对方台」无需注册即可**确认通联**或**签收卡片** —— 两件事独立，各自有独立时间戳与来源；同一页面还能请台站把**通信地址发到自己邮箱** |
+| 对外确认 | 签名链接让「对方台」无需注册即可**确认通联**或**签收卡片** —— 两件事独立，各自有独立时间戳与来源；同一页面还能请台站把**通信地址发到自己邮箱**；配置微信小程序后后台可生成/切换小程序码 |
 | 公开日志簿 | 日志簿可设为公开，访客免登录浏览 `/public/log`：呼号 / 时间 / 波段 / 模式 / RST / 网格 / 确认状态；**不暴露**邮箱、备注、地址、精确经纬度 |
+| 多端客户端（1.80） | `wx_miniprogram/` 微信小程序游客端（公开日志、扫码/链接、通联确认、卡片签收）；`android/` 原生 Kotlin + Compose 管理端（登录任意自建服务器、概览、QSO 增删改查、QSL 收发、日志簿公开开关）；支持后台生成小程序码并回退网页二维码 |
 | ADIF | 导出含标准字段 `MY_ANTENNA`（本方天馈）/ `ANTENNA`（对方天馈），确认与签收走 `APP_GBQLOG_*` 自定义扩展 |
 | 集成 | `POST /api/v1/qso` 供 N1MM / Logger32 / 自研脚本推送；**Wavelog 兼容 API**（`/index.php/api` v1 + `/api/v2`），WLGate / WSJT-X / N1MM 填上地址与密钥即可导入导出；OpenAPI 3 文档（Swagger UI） |
 | 运维 | Flyway 版本化建库、迁移运行记录、全量操作审计、Docker Compose 编排、容器健康检查；**系统管理 → 数据迁移**可直接导入新 schema 数据脚本或老版本 hamlogbook 整库 |
@@ -72,8 +73,9 @@ GBQlog 面向个人 / 团队业余无线电台站，用于记录与管理通联�
 
 1. 设置你自己的管理员用户名和密码（或通过 `GBQLOG_ADMIN_USER` / `GBQLOG_ADMIN_PASSWORD` 指定）；
 2. 在「台站与资源 → 呼号」登记你的执照呼号，再建台站（QTH、网格/坐标）；
-3. 日志簿按执照呼号自动建立，直接导入你自己的 ADIF / QLog 或老版本数据库；
-4. 需要公开日志、LoTW、Wavelog API 时，在「个人中心 / LoTW 同步」里配置你自己的证书与令牌。
+3. 日志簿按执照呼号自动建立，在「第三方数据管理 → 导入/导出」导入你自己的 ADIF 或老版本数据库；
+4. 需要公开日志、LoTW、Wavelog API 时，在「个人中心 / LoTW 同步」里配置你自己的证书与令牌；
+5. 多端客户端：`wx_miniprogram/` 构建前修改 `config.js` 的 `apiBase` 与 `project.config.json` 的 `appid`；`android/` 登录页填写任意自建服务器地址，release 签名通过仓库外 `keystore.properties` 或 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 配置，详见 [docs/维护/多端部署与签名.md](docs/维护/多端部署与签名.md)。
 
 示例呼号 `N0CALL`、示例台站与示例地址仅用于文档演示，可全部替换。
 
@@ -162,8 +164,10 @@ gbqlog/
 │   ├── src/{api,components,layouts,router,store,styles,utils,views}
 │   ├── nginx.conf
 │   └── Dockerfile
+├── wx_miniprogram/          # 微信小程序游客端（无登录，公开日志 + 确认/签收）
+├── android/                 # Android 管理端（Kotlin + Compose，可配置任意自建服务器）
 ├── docker/                  # compose 编排与环境变量模板
-├── docs/                    # 设计 / 迁移 / 部署 / API / 对照文档
+├── docs/                    # 设计 / 迁移 / 部署 / API / 多端 / 对照文档
 └── tools/                   # 辅助脚本
 ```
 
@@ -178,6 +182,8 @@ gbqlog/
 | [05-API接口](docs/技术/API与集成.md) | 认证、核心接口、第三方推送、公开确认、错误码 |
 | [06-新旧功能对照](docs/README.md) | 老版本功能逐项对照与增强点 |
 | [08-Wavelog兼容API](docs/技术/Wavelog兼容API.md) | 兼容层端点、请求/响应示例、WLGate / WSJT-X / N1MM 配置、与 Wavelog 的差异 |
+| [09-多端客户端](docs/技术/多端客户端.md) | 微信小程序游客端、Android 管理端、小程序码接口与通用构建说明 |
+| [10-多端部署与签名](docs/维护/多端部署与签名.md) | 微信 AppID/AppSecret 配置、Android release keystore 签名与部署 Agent 提示词 |
 | [09-功能覆盖核对](docs/README.md) | 按老版本源码逐项核对：已实现 / 已补齐 / 形态改变 / 主动放弃 |
 | [10-QLog导入](docs/技术/QLog导入.md) | `qlog.db` 表结构、字段映射、UTC 换算、常见问题 |
 | [11-测试报告](docs/README.md) | 127 项自动化、120 项 API 全链路、13 个页面巡检、Docker 部署与真实 882 条日志验收 |

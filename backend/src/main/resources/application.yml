@@ -66,6 +66,13 @@ gbqlog:
   # v1 旧格式令牌（不带过期时间）只在这把密钥非空时才校验；留空 = 全部旧链接作废
   qso-token-legacy-secret: ${GBQLOG_QSO_TOKEN_LEGACY_SECRET:}
   qso-token-legacy-enabled: ${GBQLOG_QSO_TOKEN_LEGACY_ENABLED:true}
+  wechat:
+    mini-program:
+      # 微信小程序 AppID/AppSecret（留空 = 不启用小程序码，前端回退网页二维码）
+      app-id: ${GBQLOG_WX_MP_APP_ID:}
+      app-secret: ${GBQLOG_WX_MP_APP_SECRET:}
+      page: ${GBQLOG_WX_MP_PAGE:pages/gateway/gateway}
+      env-version: ${GBQLOG_WX_MP_ENV_VERSION:release}
   lotw:
     # 加密保存 LoTW 私钥与网站密码；更换后旧密文需重新录入
     secret: ${GBQLOG_LOTW_SECRET:GBQlog-Change-This-Lotw-Secret-0123456789}

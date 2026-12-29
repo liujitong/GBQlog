@@ -1,0 +1,192 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="loading">加载中...</view>
+
+  <view wx:elif="{{error}}" class="card error-box">
+    <view class="error-title">链接无效或已过期</view>
+    <view class="error-msg">{{error}}</view>
+    <view class="error-actions">
+      <button class="btn-ghost" bindtap="goHome">返回日志</button>
+      <button class="btn-primary" bindtap="retry">重试</button>
+    </view>
+  </view>
+
+  <block wx:else>
+    <view class="card head-card">
+      <view class="call-pair">
+        <text class="call mono">{{qso.stationCallsign}}</text>
+        <text class="arrow">⇄</text>
+        <text class="call mono">{{qso.callsign}}</text>
+      </view>
+      <view class="status-row">
+        <text class="tag {{qso.confirmed ? 'ok' : ''}}">通联{{qso.confirmed ? '已确认' : '待确认'}}</text>
+        <text class="tag {{qso.signed ? 'ok' : ''}}">卡片{{qso.signed ? '已签收' : '未签收'}}</text>
+      </view>
+      <view class="head-meta muted small">{{siteName}}<text wx:if="{{version}}"> · v{{version}}</text></view>
+    </view>
+
+    <view class="card info-card">
+      <view class="info-grid">
+        <view class="info-item">
+          <view class="info-label">通联时间</view>
+          <view class="info-value">{{timeText}}</view>
+        </view>
+        <view class="info-item">
+          <view class="info-label">波段 / 频率</view>
+          <view class="info-value">{{qso.band || '—'}}<text wx:if="{{qso.freqMhz}}"> · {{qso.freqMhz}} MHz</text></view>
+        </view>
+        <view class="info-item">
+          <view class="info-label">模式</view>
+          <view class="info-value">{{qso.mode || '—'}}</view>
+        </view>
+        <view class="info-item">
+          <view class="info-label">DXCC</view>
+          <view class="info-value">{{countryLabel}}</view>
+        </view>
+        <view class="info-item">
+          <view class="info-label">地区</view>
+          <view class="info-value">{{qso.subdivision || qso.subdivisionEn || '—'}}</view>
+        </view>
+        <view class="info-item">
+          <view class="info-label">我方 / 对方 RST</view>
+          <view class="info-value mono">{{qso.rstSent || '—'}} / {{qso.rstRecv || '—'}}</view>
+        </view>
+        <view class="info-item">
+          <view class="info-label">网格</view>
+          <view class="info-value mono">{{qso.grid || '—'}}</view>
+        </view>
+        <view class="info-item">
+          <view class="info-label">操作员呼号</view>
+          <view class="info-value mono">{{qso.operatorCallsign || '—'}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 通联确认 -->
+    <block wx:if="{{mode === 'confirm'}}">
+      <view class="card">
+        <view class="section-title">通联确认</view>
+
+        <view wx:if="{{qso.confirmed}}" class="done-box">
+          <view class="done-title">已于 {{confirmedAtText}} 确认</view>
+          <view class="muted small">来源：{{sourceText}}</view>
+          <view wx:if="{{qso.confirmNote}}" class="done-note">备注：{{qso.confirmNote}}</view>
+          <view wx:if="{{qso.peerAntenna}}" class="done-note">对方天馈：{{qso.peerAntenna}}</view>
+        </view>
+
+        <view wx:else>
+          <view class="field">
+            <text class="field-label">你的呼号</text>
+            <input class="input mono" placeholder="你的呼号" placeholder-class="input-placeholder"
+                   value="{{confirmForm.callsign}}" data-field="callsign"
+                   bindinput="onConfirmInput" bindblur="onConfirmCallBlur" />
+          </view>
+          <view class="two-col">
+            <view class="field">
+              <text class="field-label">我方 RST</text>
+              <input class="input mono" placeholder="发给对方的" placeholder-class="input-placeholder"
+                     value="{{confirmForm.rstSent}}" data-field="rstSent" bindinput="onConfirmInput" />
+            </view>
+            <view class="field">
+              <text class="field-label">对方 RST</text>
+              <input class="input mono" placeholder="收到对方的" placeholder-class="input-placeholder"
+                     value="{{confirmForm.rstRecv}}" data-field="rstRecv" bindinput="onConfirmInput" />
+            </view>
+          </view>
+          <view class="field">
+            <text class="field-label">你的天馈</text>
+            <input class="input" placeholder="如 Dipole 20m / Yagi 3ele" placeholder-class="input-placeholder"
+                   maxlength="64" value="{{confirmForm.antenna}}" data-field="antenna" bindinput="onConfirmInput" />
+          </view>
+          <view class="field">
+            <text class="field-label">卡片需求</text>
+            <view class="choice-row">
+              <view wx:for="{{cardNeedOptions}}" wx:key="value"
+                    class="choice-chip {{confirmForm.cardNeed === item.value ? 'active' : ''}}"
+                    data-value="{{item.value}}" bindtap="selectCardNeed">{{item.label}}</view>
+            </view>
+          </view>
+          <view class="field">
+            <text class="field-label">备注</text>
+            <textarea class="input textarea" placeholder="设备、功率、天线方向等（可选）" placeholder-class="input-placeholder"
+                      maxlength="500" value="{{confirmForm.note}}" data-field="note" bindinput="onConfirmInput" auto-height />
+          </view>
+          <button class="btn-primary" loading="{{submitting}}" disabled="{{submitting}}" bindtap="doConfirm">确认此次通联</button>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="section-title">索取通信地址</view>
+        <view class="field">
+          <text class="field-label">你的邮箱</text>
+          <input class="input mono" type="text" placeholder="you@example.com" placeholder-class="input-placeholder"
+                 value="{{mailForm.email}}" bindinput="onMailInput" />
+        </view>
+        <view class="field">
+          <text class="field-label">邮件语言</text>
+          <view class="choice-row">
+            <view wx:for="{{langOptions}}" wx:key="value"
+                  class="choice-chip {{mailForm.lang === item.value ? 'active' : ''}}"
+                  data-value="{{item.value}}" bindtap="selectLang">{{item.label}}</view>
+          </view>
+        </view>
+        <button class="btn-ghost full-btn" loading="{{mailing}}" disabled="{{mailing}}" bindtap="doSendAddress">把本台地址发到邮箱</button>
+      </view>
+
+      <view class="cross-row card" wx:if="{{!qso.signed}}" data-mode="card" bindtap="switchMode">
+        <text class="muted small">收到实寄 QSL 卡片了？</text>
+        <text class="cross-link">去签收卡片 →</text>
+      </view>
+      <view class="cross-row card" wx:elif="{{qso.signed}}">
+        <text class="muted small">卡片已于 {{signedAtText}} 签收</text>
+      </view>
+    </block>
+
+    <!-- 卡片签收（QSO 视角） -->
+    <block wx:else>
+      <view class="card">
+        <view class="section-title">卡片签收</view>
+
+        <view wx:if="{{qso.signed}}" class="done-box">
+          <view class="done-title">已于 {{signedAtText}} 签收</view>
+          <view class="muted small">我方寄出状态：{{qsoSentText}}</view>
+          <view wx:if="{{qslViaText}}" class="muted small">收卡方式：{{qslViaText}}</view>
+        </view>
+
+        <view wx:else>
+          <view class="field">
+            <text class="field-label">签收人</text>
+            <input class="input mono" placeholder="默认你的呼号" placeholder-class="input-placeholder"
+                   value="{{signForm.callsign}}" data-field="callsign"
+                   bindinput="onSignInput" bindblur="onSignCallBlur" />
+          </view>
+          <view class="field" wx:if="{{qslViaText}}">
+            <text class="field-label">收卡方式</text>
+            <view class="readonly-box">{{qslViaText}}</view>
+          </view>
+          <view class="field" wx:else>
+            <text class="field-label">收卡方式</text>
+            <view class="choice-row">
+              <view wx:for="{{viaOptions}}" wx:key="value"
+                    class="choice-chip {{signForm.qslVia === item.value ? 'active' : ''}}"
+                    data-value="{{item.value}}" bindtap="selectVia">{{item.label}}</view>
+            </view>
+          </view>
+          <view class="field">
+            <text class="field-label">备注</text>
+            <input class="input" placeholder="可选" placeholder-class="input-placeholder"
+                   maxlength="255" value="{{signForm.note}}" data-field="note" bindinput="onSignInput" />
+          </view>
+          <button class="btn-primary" loading="{{signing}}" disabled="{{signing}}" bindtap="doSign">我已收到卡片，签收</button>
+        </view>
+      </view>
+
+      <view class="cross-row card" wx:if="{{!qso.confirmed}}" data-mode="confirm" bindtap="switchMode">
+        <text class="muted small">还没确认这次通联？</text>
+        <text class="cross-link">去确认通联 →</text>
+      </view>
+      <view class="cross-row card" wx:else>
+        <text class="muted small">通联已于 {{confirmedAtText}} 确认</text>
+      </view>
+    </block>
+  </block>
+</view>

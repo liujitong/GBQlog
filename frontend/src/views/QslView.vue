@@ -754,8 +754,13 @@
     <!-- 签收确认链接：与通联确认链接同一种窗口，只是生成卡片签收页链接 -->
     <el-dialog v-model="sendSignVisible" title="签收确认链接" width="500px" destroy-on-close>
       <div class="sign-link-box">
-        <img v-if="cardSignImage" :src="cardSignImage" alt="卡片签收二维码" class="sign-qr" />
-        <p class="mono sign-url">{{ cardSignUrl }}</p>
+        <el-radio-group v-if="cardMpImage" v-model="cardQrMode" size="small" class="sign-qr-switch print-hide">
+          <el-radio-button value="mp">小程序码</el-radio-button>
+          <el-radio-button value="web">网页二维码</el-radio-button>
+        </el-radio-group>
+        <img v-if="cardQrMode === 'mp' && cardMpImage" :src="cardMpImage" alt="卡片签收小程序码" class="sign-qr" />
+        <img v-else-if="cardSignImage" :src="cardSignImage" alt="卡片签收二维码" class="sign-qr" />
+        <p v-if="cardQrMode !== 'mp'" class="mono sign-url">{{ cardSignUrl }}</p>
       </div>
       <p class="muted" style="margin: 0 0 12px">
         对方打开链接即可确认收到卡片。
@@ -794,6 +799,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh, Picture, UploadFilled, Edit, Delete, CircleCheck, Promotion, Postcard } from '@element-plus/icons-vue'
 import CountryTag from '@/components/CountryTag.vue'
+import { isMiniProgramEnabled, fetchMiniProgramCode } from '@/utils/miniprogram'
 import api from '@/api'
 import { useAppStore } from '@/store/app'
 import { useAuthStore } from '@/store/auth'
@@ -1652,12 +1658,16 @@ const sendSignLoading = ref(false)
 const sendSignForm = reactive({ email: '', note: '' })
 const cardSignUrl = ref('')
 const cardSignImage = ref('')
+const cardQrMode = ref('web')
+const cardMpImage = ref('')
 const sendSignLang = ref('zh')
 
 async function openSendSign(row) {
   sendSignRow.value = row
   sendSignForm.email = ''
   sendSignForm.note = ''
+  cardQrMode.value = 'web'
+  cardMpImage.value = ''
   try {
     const link = await api.get(`/qsl/${row.id}/public-link`)
     cardSignUrl.value = link.signUrl
@@ -1665,6 +1675,13 @@ async function openSendSign(row) {
   } catch (e) {
     if (!e?._notified) ElMessage.error(e?.message || '生成签收链接失败')
     return
+  }
+  if (await isMiniProgramEnabled()) {
+    const mp = await fetchMiniProgramCode(`/qsl/${row.id}/miniprogram-code`)
+    if (mp) {
+      cardMpImage.value = mp
+      cardQrMode.value = 'mp'
+    }
   }
   sendSignVisible.value = true
   // QSO 上记过对方邮箱的话直接带入
@@ -1911,6 +1928,8 @@ async function remove(row) {
 .qsl-stat b.ok { color: #16a34a; }
 
 .sign-link-box { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sign-qr-switch { margin-bottom: 4px; }
+@media print { .print-hide { display: none !important; } }
 .sign-qr { width: 200px; height: 200px; border: 1px solid var(--line); border-radius: 10px; padding: 6px; background: #fff; }
 .sign-url { font-size: 11px; color: var(--muted); word-break: break-all; text-align: center; }
 </style>

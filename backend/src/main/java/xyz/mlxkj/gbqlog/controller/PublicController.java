@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.dto.QsoDtos;
+import xyz.mlxkj.gbqlog.service.MiniProgramCodeService;
 import xyz.mlxkj.gbqlog.service.PublicCardService;
 import xyz.mlxkj.gbqlog.service.PublicLogService;
 import xyz.mlxkj.gbqlog.service.QsoService;
@@ -26,6 +27,7 @@ public class PublicController {
     private final QsoService qsoService;
     private final PublicLogService publicLogService;
     private final PublicCardService publicCardService;
+    private final MiniProgramCodeService miniProgramCodeService;
 
     @GetMapping("/qso/{token}")
     public ApiResponse<Map<String, Object>> qso(@PathVariable String token) {
@@ -70,6 +72,14 @@ public class PublicController {
                 body == null ? null : body.get("qslVia"),
                 body == null ? null : body.get("note"));
         return ApiResponse.ok();
+    }
+
+    // ---------- 微信小程序码 scene 解析 ----------
+
+    /** 小程序 gateway 页用：把小程序码 scene 短码解析为确认 / 签收页路由。 */
+    @GetMapping("/mp/resolve")
+    public ApiResponse<Map<String, Object>> resolveMiniProgramScene(@RequestParam String scene) {
+        return ApiResponse.ok(miniProgramCodeService.resolve(scene));
     }
 
     // ---------- 公开日志簿（免登录浏览） ----------

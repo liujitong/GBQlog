@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.80.0] - 2026-12-29
+
+- 新增 `wx_miniprogram/` 微信小程序**游客端**（无登录）：公开日志簿浏览与呼号/波段/模式筛选、QSL 统计与分页；扫码/粘贴现有网页确认或签收链接；通联确认（含 RST、卡片需求、地址索取）、QSO 视角卡片签收与独立 QSL 卡片签收；`pages/gateway/gateway` 解析后台生成的小程序码 scene。部署者通过 `config.js`（`apiBase`）与 `project.config.json`（`appid` 占位 `touristappid`）配置自己的站点。
+- 新增 `android/` 原生 **Android 管理端**（Kotlin + Jetpack Compose + Material 3，Gradle Wrapper 9.5.0）：登录页动态填写任意自建 GBQlog 服务器地址（域名 / IP / 端口 / 子路径 / http 或 https，支持局域网 HTTP，源码不绑定作者服务器）；提供概览、通联日志检索/新增/编辑/删除、QSL 寄卡与收卡管理、日志簿公开开关、我的/退出登录；Token 失效自动刷新；编辑 QSO 保留 LoTW/eQSL/坐标/确认来源等未展示字段。release 签名从仓库外环境变量 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `keystore.properties` 读取，缺失时输出未签名包；附 Android 单元测试与部署 Agent 提示词。
+- 后端新增微信小程序码能力：迁移 `V47__wx_miniprogram.sql` 新建 `mp_link` 短码表（绕过微信 scene 32 字符限制）；`WechatMiniProgramClient` 获取 access_token 并调用不限量小程序码接口，`MiniProgramCodeService` 负责短码生成/解析与过期清理；新增 `POST /api/qso/{id}/miniprogram-code`（通联确认 / QSO 卡片签收）、`POST /api/qsl/{id}/miniprogram-code`（独立卡片签收）、`GET /api/public/mp/resolve?scene=...`；`/api/meta/config` 新增 `miniprogramEnabled`；新增配置 `gbqlog.wechat.mini-program.*`（环境变量 `GBQLOG_WX_MP_APP_ID`、`GBQLOG_WX_MP_APP_SECRET`、`GBQLOG_WX_MP_PAGE`、`GBQLOG_WX_MP_ENV_VERSION`，Docker Compose 已透传）。未配置时返回业务 400 并回退网页二维码。
+- Web 管理端：`QsoListView` 通联确认弹窗与 `QslView` 签收确认弹窗在启用小程序码时默认展示小程序码，可切换回网页二维码；保留复制链接，打印时隐藏切换按钮。
+- 文档与配置：新增 `docs/技术/多端客户端.md`、`docs/维护/多端部署与签名.md`、`android/README.md`、`wx_miniprogram/README.md` 与 `keystore.properties.example`；更新 README / AGENTS / API / 数据库 / 架构 / 部署与版本号。后端测试 145 项、前端静态测试 19 项、小程序测试 6 项、Android 单元测试 6 项通过。
+
 ## [1.79.2] - 2026-12-29
 
 - QSL 收发管理（寄卡管理 / 收卡管理）桌面表格改为与通联日志一致的布局：时间、呼号、波段 / 模式、RST、台站、DXCC、QTH 等 QSO 字段，加上卡片号、状态、卡面缩略图；右侧固定操作列改为圆形图标按钮，寄卡提供主状态按钮、编辑、签收确认链接、删除，收卡提供编辑、标记收到 / 撤销收到或删除；支持双击行编辑。

@@ -1,0 +1,70 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="loading">加载中...</view>
+
+  <view wx:elif="{{error}}" class="card error-box">
+    <view class="error-title">链接无效或已过期</view>
+    <view class="error-msg">{{error}}</view>
+    <view class="error-actions">
+      <button class="btn-ghost" bindtap="goHome">返回日志</button>
+      <button class="btn-primary" bindtap="retry">重试</button>
+    </view>
+  </view>
+
+  <block wx:else>
+    <view class="card head-card">
+      <view class="card-title">QSL 卡片签收</view>
+      <view class="card-no mono">{{card.qslNo || '—'}}</view>
+      <view class="head-station muted small">{{siteName}}</view>
+    </view>
+
+    <view class="card info-card">
+      <view class="info-row">
+        <text class="info-label">收件呼号</text>
+        <text class="info-value mono">{{card.contactCallsign || '—'}}</text>
+      </view>
+      <view class="info-row">
+        <text class="info-label">发卡台站</text>
+        <text class="info-value mono">{{card.stationCallsign || '—'}}</text>
+      </view>
+      <view class="info-row" wx:if="{{card.stationName}}">
+        <text class="info-label">台站名称</text>
+        <text class="info-value">{{card.stationName}}</text>
+      </view>
+      <view class="info-row" wx:if="{{card.qsoBand || card.qsoMode || card.qsoDate}}">
+        <text class="info-label">对应通联</text>
+        <text class="info-value">{{card.qsoDate || '—'}} {{card.qsoBand}} {{card.qsoMode}}</text>
+      </view>
+      <view class="info-row" wx:if="{{card.eyeball}}">
+        <text class="info-label">类型</text>
+        <text class="info-value">Eyeball 卡片</text>
+      </view>
+      <view class="info-row" wx:if="{{viaText}}">
+        <text class="info-label">发卡方式</text>
+        <text class="info-value">{{viaText}}</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view wx:if="{{card.signed}}" class="done-box">
+        <view class="done-title">已于 {{signedAtText}} 签收</view>
+        <view wx:if="{{card.signedBy}}" class="muted small">签收人：{{card.signedBy}}</view>
+      </view>
+
+      <block wx:else>
+        <view class="section-title">确认收到卡片</view>
+        <view class="field">
+          <text class="field-label">签收人呼号</text>
+          <input class="input mono" placeholder="你的呼号" placeholder-class="input-placeholder"
+                 value="{{form.callsign}}" data-field="callsign"
+                 bindinput="onInput" bindblur="onCallBlur" />
+        </view>
+        <view class="field">
+          <text class="field-label">备注</text>
+          <textarea class="input textarea" placeholder="可选" placeholder-class="input-placeholder"
+                    maxlength="255" value="{{form.note}}" data-field="note" bindinput="onInput" auto-height />
+        </view>
+        <button class="btn-primary" loading="{{saving}}" disabled="{{saving}}" bindtap="doSign">我已收到卡片，签收</button>
+      </block>
+    </view>
+  </block>
+</view>

@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
 import xyz.mlxkj.gbqlog.config.AppProperties;
+import xyz.mlxkj.gbqlog.service.MiniProgramCodeService;
 import xyz.mlxkj.gbqlog.service.RefDataService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
 import xyz.mlxkj.gbqlog.service.SiteSettingsService;
@@ -33,6 +34,7 @@ public class MetaController {
     private final SpotService spotService;
     private final UpdateService updateService;
     private final StatService statService;
+    private final MiniProgramCodeService miniProgramCodeService;
 
     @GetMapping("/config")
     public ApiResponse<Map<String, Object>> config() {
@@ -42,6 +44,7 @@ public class MetaController {
         m.put("emailVerification", props.getAuth().isEmailVerification());
         m.put("rsaEnabled", props.getAuth().isRsaEnabled());
         m.put("publicBaseUrl", props.getPublicBaseUrl());
+        m.put("miniprogramEnabled", miniProgramCodeService.isConfigured());
         m.put("bands", refDataService.bands());
         m.put("modes", refDataService.modes());
         return ApiResponse.ok(m);

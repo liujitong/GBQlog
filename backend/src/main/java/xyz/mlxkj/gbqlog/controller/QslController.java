@@ -90,6 +90,12 @@ public class QslController {
         return ApiResponse.ok(qsoLinkService.cardLink(id, SecurityUtils.requireUser()));
     }
 
+    /** 卡片签收小程序码（需配置微信小程序 AppID/AppSecret）。 */
+    @PostMapping("/qsl/{id}/miniprogram-code")
+    public ApiResponse<java.util.Map<String, Object>> cardMiniProgramCode(@PathVariable Long id) {
+        return ApiResponse.ok(qsoLinkService.cardMiniProgramCode(id, SecurityUtils.requireUser()));
+    }
+
     @PostMapping("/qsl/{id}/send-sign-link")
     public ApiResponse<java.util.Map<String, Object>> sendCardSignLink(
             @PathVariable Long id, @RequestBody QsoDtos.SendLinkRequest req) {

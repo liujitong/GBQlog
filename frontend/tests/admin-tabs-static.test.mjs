@@ -199,3 +199,16 @@ test('1.79.2 QSL 收发管理改版为 QSO 日志表格风格', () => {
   assert.match(qsl, /@row-dblclick="openReceivedDetail"/, '收卡表应支持双击打开详情')
   assert.doesNotMatch(qsl, /这里只管理寄出的卡片/, '应移除冗长说明文案')
 })
+
+test('1.80.0 二维码弹窗接入小程序码，并保留网页二维码回退', () => {
+  const qsl = fs.readFileSync(path.join(root, 'src/views/QslView.vue'), 'utf8')
+  const mpUtil = fs.readFileSync(path.join(root, 'src/utils/miniprogram.js'), 'utf8')
+  assert.match(mpUtil, /\.post\(path, body, \{ silent: true \}\)/, '小程序码请求失败应静默回退')
+  assert.match(qsl, /cardMpImage/, 'QSL 签收弹窗缺少小程序码状态')
+  assert.match(qsl, /miniprogram-code/, 'QSL 签收弹窗未调用小程序码接口')
+  assert.match(qsl, /网页二维码/, 'QSL 签收弹窗应保留网页二维码切换')
+  assert.match(qsl, /fetchMiniProgramCode\(`\/qsl\/\$\{row\.id\}\/miniprogram-code`\)/, 'QSL 签收弹窗未请求小程序码')
+  assert.match(qsl, /cardQrMode === 'mp' && cardMpImage/, '缺少小程序码展示条件')
+  assert.match(qsl, /v-else-if="cardSignImage"/, '缺少网页二维码回退')
+  assert.match(qsl, /isMiniProgramEnabled\(\)/, 'QSL 弹窗未检查小程序配置开关')
+})

@@ -38,7 +38,7 @@ services:
       args:
         # 国内/内网可设 MAVEN_MIRROR=https://maven.aliyun.com/repository/public
         MAVEN_MIRROR: ${MAVEN_MIRROR:-}
-    image: gbqlog/server:${GBQLOG_VERSION:-1.79.2}
+    image: gbqlog/server:${GBQLOG_VERSION:-1.80.0}
     # 只在内网暴露 8080，不映射到宿主机；外部只能经 frontend(nginx) 访问
     expose:
       - "8080"
@@ -63,6 +63,11 @@ services:
       # 旧格式（v1）令牌：默认空 = 旧链接作废；确认存量链接失效后可一直留空
       GBQLOG_QSO_TOKEN_LEGACY_SECRET: ${GBQLOG_QSO_TOKEN_LEGACY_SECRET:-}
       GBQLOG_QSO_TOKEN_LEGACY_ENABLED: ${GBQLOG_QSO_TOKEN_LEGACY_ENABLED:-true}
+      # 微信小程序码（可选；留空则后台回退网页二维码，小程序游客端仍可独立使用）
+      GBQLOG_WX_MP_APP_ID: ${GBQLOG_WX_MP_APP_ID:-}
+      GBQLOG_WX_MP_APP_SECRET: ${GBQLOG_WX_MP_APP_SECRET:-}
+      GBQLOG_WX_MP_PAGE: ${GBQLOG_WX_MP_PAGE:-pages/gateway/gateway}
+      GBQLOG_WX_MP_ENV_VERSION: ${GBQLOG_WX_MP_ENV_VERSION:-release}
       GBQLOG_RSA_PRIVATE_KEY: ${GBQLOG_RSA_PRIVATE_KEY:-}
       GBQLOG_RSA_ENABLED: ${GBQLOG_RSA_ENABLED:-true}
       GBQLOG_ALLOW_REGISTRATION: ${GBQLOG_ALLOW_REGISTRATION:-true}
@@ -102,7 +107,7 @@ services:
       args:
         # 国内/内网可设 NPM_REGISTRY=https://registry.npmmirror.com
         NPM_REGISTRY: ${NPM_REGISTRY:-}
-    image: gbqlog/web:${GBQLOG_VERSION:-1.79.2}
+    image: gbqlog/web:${GBQLOG_VERSION:-1.80.0}
     container_name: gbqlog-web
     restart: unless-stopped
     depends_on:

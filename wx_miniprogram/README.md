@@ -1,0 +1,39 @@
+# GBQlog 微信小程序（游客端）
+
+面向访客的原生微信小程序，**不含登录与后台管理**，只提供三类能力：
+
+1. **公开日志**：浏览公开日志簿、呼号前缀/波段/模式筛选、近期 QSL 收发统计、分页加载。
+2. **扫码/链接入口**：识别现有网页二维码中的确认/签收链接，或粘贴链接打开。
+3. **确认与签收**：通联确认（含 RST、天馈、卡片需求、地址索取）与 QSL 卡片签收（QSO 视角与独立卡片视角），以及后台生成的小程序码落地页。
+
+## 目录
+
+```
+wx_miniprogram/
+├─ app.js / app.json / app.wxss
+├─ config.js                 API 地址（其他部署改这里）
+├─ project.config.json       占位 AppID：touristappid
+├─ utils/                    api / format / link（纯函数可单测）
+├─ pages/
+│  ├─ index/                 公开日志
+│  ├─ scan/                  扫码 / 粘贴链接
+│  ├─ gateway/               小程序码 scene 解析与跳转
+│  ├─ confirm/               通联确认 / 卡片签收（QSO 视角）
+│  └─ card-sign/             独立 QSL 卡片签收
+└─ tests/miniprogram.test.mjs
+```
+
+## 其他部署 / 二次构建
+
+- `config.js` 的 `apiBase` 改成自己的 GBQlog 站点地址（必须 HTTPS，并在微信公众平台「开发管理 → 开发设置 → 服务器域名」登记 request 合法域名）。
+- `project.config.json` 的 `appid` 换成自己的小程序 AppID；源码内不含任何真实 AppID/AppSecret。
+- 调试时可临时在 Storage 写入 `gbq_api_base` 覆盖地址，或在微信开发者工具勾选「不校验合法域名」。
+- 本地校验（无需微信开发者工具）：`node --test tests/miniprogram.test.mjs`。
+
+## 小程序码（可选）
+
+- 不配置也能用：小程序自带「扫码/粘贴链接」，可以识别现有网页二维码。
+- 配置后后台二维码弹窗可显示小程序码：
+  - 后端配置项：`GBQLOG_WX_MP_APP_ID`、`GBQLOG_WX_MP_APP_SECRET`（也可写 `gbqlog.wechat.mini-program.*`），落地页默认 `pages/gateway/gateway`，默认环境 `release`（体验版调试可设 `GBQLOG_WX_MP_ENV_VERSION=trial`）。
+  - 后台接口：`POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`；解析接口：`GET /api/public/mp/resolve?scene=...`。
+  - 部署前需确认小程序已发布且包含 `pages/gateway/gateway` 页面，否则微信接口会拒绝生成（`check_path=false` 仅跳过路径校验，扫码后仍需线上版本存在该页面）。

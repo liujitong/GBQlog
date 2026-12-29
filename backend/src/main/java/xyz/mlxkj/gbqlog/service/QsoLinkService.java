@@ -54,6 +54,7 @@ public class QsoLinkService {
     private final SiteSettingsService siteSettings;
     private final AppUserMapper appUserMapper;
     private final AuditService auditService;
+    private final MiniProgramCodeService miniProgramCodeService;
     private final AppProperties props;
 
     /** qsoId:kind -> 窗口内的发送时间 */
@@ -68,6 +69,34 @@ public class QsoLinkService {
         m.put("confirmUrl", base + "/public/qso/" + token);
         m.put("callsign", q.getCallsign());
         return m;
+    }
+
+    /** QSO 通联确认/卡片签收的小程序码（需配置微信小程序 AppID/AppSecret）。 */
+    public Map<String, Object> qsoMiniProgramCode(Long id, String kind, AuthUser user) {
+        Qso q = require(id, user);
+        accessService.requireWrite(q.getLogbookId(), user);
+        boolean cardMode = "sign".equalsIgnoreCase(kind) || "card".equalsIgnoreCase(kind)
+                || "qso-card".equalsIgnoreCase(kind);
+        String token = tokenService.create(id);
+        Map<String, Object> out = miniProgramCodeService.generate(
+                cardMode ? MiniProgramCodeService.TARGET_QSO_CARD : MiniProgramCodeService.TARGET_QSO_CONFIRM,
+                token);
+        auditService.log("QSO_MP_CODE_GENERATE", "qso", id,
+                cardMode ? "生成通联卡片签收小程序码" : "生成通联确认小程序码");
+        return out;
+    }
+
+    /** 寄出卡片签收的小程序码（主键是 qsl_card，支持 eyeball 卡）。 */
+    public Map<String, Object> cardMiniProgramCode(Long cardId, AuthUser user) {
+        QslCard card = requireCard(cardId, user);
+        if (!"OUT".equalsIgnoreCase(card.getDirection())) {
+            throw new BizException(400, "只有寄出卡才有签收链接");
+        }
+        String token = tokenService.createCard(card.getId());
+        Map<String, Object> out = miniProgramCodeService.generate(
+                MiniProgramCodeService.TARGET_CARD_SIGN, token);
+        auditService.log("QSL_MP_CODE_GENERATE", "qsl_card", cardId, "生成卡片签收小程序码");
+        return out;
     }
 
     /** 把确认或签收链接发到对方邮箱。 */

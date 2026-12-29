@@ -1,0 +1,11 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="loading">正在打开...</view>
+  <view wx:else class="card error-box">
+    <view class="error-title">无法打开</view>
+    <view class="error-msg">{{error}}</view>
+    <view class="error-actions">
+      <button class="btn-ghost" bindtap="goHome">返回日志</button>
+      <button class="btn-primary" bindtap="retry">重试</button>
+    </view>
+  </view>
+</view>
