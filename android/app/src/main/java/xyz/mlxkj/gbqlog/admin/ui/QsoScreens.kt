@@ -306,7 +306,7 @@ private fun FilterDropdown(
             onClick = { expanded = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = Color.White,
+            color = CardBg,
             border = BorderStroke(1.dp, Line)
         ) {
             Row(
@@ -349,7 +349,7 @@ fun FormSelect(
                 onClick = { expanded = true },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White,
+                color = CardBg,
                 border = BorderStroke(1.dp, Line)
             ) {
                 Row(
@@ -523,7 +523,7 @@ private fun QsoEditorScreen(
                         onClick = { showDate = true },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
+                        color = CardBg,
                         border = BorderStroke(1.dp, Line)
                     ) {
                         Text(
@@ -536,7 +536,7 @@ private fun QsoEditorScreen(
                         onClick = { showTime = true },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
+                        color = CardBg,
                         border = BorderStroke(1.dp, Line)
                     ) {
                         Text(

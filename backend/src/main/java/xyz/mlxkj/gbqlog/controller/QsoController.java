@@ -47,6 +47,16 @@ public class QsoController {
         return ApiResponse.ok(qsoService.page(logbookId, filter, SecurityUtils.requireUser()));
     }
 
+    /** 快速 QSO 预校验：DXCC/地区、DUPE、历史通联次数与最近一次通联。 */
+    @GetMapping("/logbooks/{logbookId}/qso/precheck")
+    public ApiResponse<QsoDtos.PrecheckResponse> precheck(
+            @PathVariable Long logbookId,
+            @RequestParam String callsign,
+            @RequestParam(required = false) String band,
+            @RequestParam(required = false) String mode) {
+        return ApiResponse.ok(qsoService.precheck(logbookId, callsign, band, mode, SecurityUtils.requireUser()));
+    }
+
     @PostMapping("/logbooks/{logbookId}/qso")
     public ApiResponse<QsoDtos.QsoView> create(@PathVariable Long logbookId,
                                                @Valid @RequestBody QsoDtos.QsoRequest req) {

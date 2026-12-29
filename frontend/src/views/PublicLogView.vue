@@ -3,9 +3,8 @@
     <PublicLangBar />
     <div class="pub-card panel">
       <div class="pub-head">
-        <div class="brand-mark" :class="{ 'brand-has-icon': site.icon }">
-          <img v-if="site.icon" :src="site.icon" alt="" />
-          <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
+        <div class="brand-mark brand-has-icon">
+          <img :src="site.icon || '/favicon.svg'" alt="" />
         </div>
         <div>
           <h1>{{ site.name || 'GBQlog' }} · 公开通联日志</h1>

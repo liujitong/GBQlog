@@ -1,6 +1,7 @@
 package xyz.mlxkj.gbqlog.config;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -27,6 +28,10 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final CorsOrigins corsOrigins;
 
+    /** 仅当显式开启 H2 控制台（开发环境）时才放行；生产默认关闭，避免匿名访问数据库控制台。 */
+    @Value("${spring.h2.console.enabled:false}")
+    private boolean h2ConsoleEnabled;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -39,27 +44,38 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(h -> h.frameOptions(f -> f.sameOrigin()))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(
-                                "/api/auth/**",
-                                "/api/public/**",
-                                "/api/meta/**",
-                                // 首次安装向导：status 探测 + 创建第一个管理员（初始化完成后 initialize 自行拒绝）
-                                "/api/setup/status",
-                                "/api/setup/checks",
-                                "/api/setup/initialize",
-                                // Wavelog 兼容 API：鉴权走自己的 API Key，不经过 JWT
-                                "/index.php/api/**",
-                                "/wavelog/api/**",
-                                "/api/v2/**",
-                                "/v3/api-docs/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/h2-console/**",
-                                "/actuator/health"
-                        ).permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                            .requestMatchers(
+                                    "/api/auth/**",
+                                    "/api/public/**",
+                                    // 公开元数据白名单：/api/meta/update 不在其中，必须登录后调用
+                                    "/api/meta/config",
+                                    "/api/meta/site",
+                                    "/api/meta/spots",
+                                    "/api/meta/satellites",
+                                    "/api/meta/bands",
+                                    "/api/meta/modes",
+                                    "/api/meta/stats",
+                                    "/api/meta/wavelog-api",
+                                    // 首次安装向导：status 探测 + 创建第一个管理员（初始化完成后由控制器收紧）
+                                    "/api/setup/status",
+                                    "/api/setup/checks",
+                                    "/api/setup/initialize",
+                                    // Wavelog 兼容 API：鉴权走自己的 API Key，不经过 JWT
+                                    "/index.php/api/**",
+                                    "/wavelog/api/**",
+                                    "/api/v2/**",
+                                    "/v3/api-docs/**",
+                                    "/swagger-ui/**",
+                                    "/swagger-ui.html",
+                                    "/actuator/health"
+                            ).permitAll();
+                    if (h2ConsoleEnabled) {
+                        auth.requestMatchers("/h2-console/**").permitAll();
+                    }
+                    auth.anyRequest().authenticated();
+                })
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((request, response, ex) -> {
                             response.setStatus(401);
@@ -107,6 +123,7 @@ public class SecurityConfig {
                 path = path.substring(context.length());
             }
             return path.startsWith("/index.php/api/") || path.startsWith("/wavelog/api/")
+                    || path.startsWith("/api/v2")
                     ? wavelog : config;
         };
     }

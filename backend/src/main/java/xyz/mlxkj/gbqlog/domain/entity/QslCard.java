@@ -59,6 +59,21 @@ public class QslCard {
     /** 首条关联 QSO 的完整视图（列表按 QSO 日志风格展示用，不落库）。 */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private xyz.mlxkj.gbqlog.dto.QsoDtos.QsoView qso;
+    /** 无关联 QSO 的独立卡片：按收件呼号解析出的 DXCC 与下一级地区（列表呼号徽标展示用）。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String contactCountry;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String contactCountryZh;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String contactCountryEn;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String contactFlag;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String contactFlagIso2;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String contactSubdivision;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String contactSubdivisionEn;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT_UPDATE)

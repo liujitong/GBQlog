@@ -2,7 +2,7 @@
   <view class="hero card">
     <view class="brand-row">
       <image wx:if="{{siteIcon}}" src="{{siteIcon}}" mode="aspectFill" class="brand-img" />
-      <view wx:else class="brand-mark">{{siteName.length ? siteName[0] : 'G'}}</view>
+      <image wx:else src="/images/logo.png" mode="aspectFit" class="brand-img brand-local" />
       <view class="brand-text">
         <view class="site-name">{{siteName}}</view>
         <view class="muted small">公开通联日志</view>

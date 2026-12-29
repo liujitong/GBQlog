@@ -3,7 +3,7 @@
     <section class="hero">
       <div class="hero-inner">
         <div class="logo-row">
-          <div class="logo-mark">G</div>
+          <div class="logo-mark"><img src="/favicon.svg" alt="GBQlog" /></div>
           <div>
             <strong>GBQlog</strong>
             <span>Amateur Radio Logbook</span>
@@ -222,15 +222,21 @@ async function sendCode() {
 }
 
 .logo-mark {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(234, 247, 253, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   display: grid;
   place-items: center;
-  font-weight: 800;
-  font-size: 20px;
+  padding: 5px;
+  box-sizing: border-box;
+}
+.logo-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .logo-row strong {

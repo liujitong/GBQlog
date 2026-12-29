@@ -742,6 +742,85 @@ public class QsoService {
     }
 
     /**
+     * 快速 QSO 预校验：解析呼号 DXCC / 下一级地区，并统计当前日志簿里的 DUPE 与历史通联。
+     * 权限与普通日志查询一致；操作员只统计自己录入的记录，避免泄露其他操作员的数据。
+     */
+    public QsoDtos.PrecheckResponse precheck(Long logbookId, String callsign, String band,
+                                             String mode, AuthUser user) {
+        accessService.requireRead(logbookId, user);
+        String call = callsign == null ? "" : callsign.trim().toUpperCase(Locale.ROOT);
+        Map<String, Object> dx = dxccFields(call);
+        if (call.isBlank()) {
+            return new QsoDtos.PrecheckResponse("", "", "", "", "", "", "", "", "", false, 0, null);
+        }
+        Long operatorId = accessService.OPERATOR.equals(accessService.role(logbookId, user))
+                ? user.id() : null;
+        LambdaQueryWrapper<Qso> base = Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getDeleted, false)
+                .eq(Qso::getCallsign, call);
+        if (operatorId != null) {
+            base.eq(Qso::getOperatorUserId, operatorId);
+        }
+        long worked = qsoMapper.selectCount(base);
+
+        boolean dupe = false;
+        if (hasText(band) && hasText(mode)) {
+            LambdaQueryWrapper<Qso> dupeQuery = Wrappers.<Qso>lambdaQuery()
+                    .eq(Qso::getLogbookId, logbookId)
+                    .eq(Qso::getDeleted, false)
+                    .eq(Qso::getCallsign, call)
+                    .eq(Qso::getBand, band.trim())
+                    .eq(Qso::getMode, mode.trim().toUpperCase(Locale.ROOT));
+            if (operatorId != null) {
+                dupeQuery.eq(Qso::getOperatorUserId, operatorId);
+            }
+            dupe = qsoMapper.selectCount(dupeQuery) > 0;
+        }
+
+        LambdaQueryWrapper<Qso> lastQuery = Wrappers.<Qso>lambdaQuery()
+                .eq(Qso::getLogbookId, logbookId)
+                .eq(Qso::getDeleted, false)
+                .eq(Qso::getCallsign, call);
+        if (operatorId != null) {
+            lastQuery.eq(Qso::getOperatorUserId, operatorId);
+        }
+        lastQuery.orderByDesc(Qso::getQsoTimeUtc).orderByDesc(Qso::getId).last("LIMIT 1");
+        Qso last = qsoMapper.selectOne(lastQuery);
+        Map<String, Object> lastView = null;
+        if (last != null) {
+            lastView = new java.util.LinkedHashMap<>();
+            lastView.put("id", last.getId());
+            lastView.put("band", last.getBand());
+            lastView.put("mode", last.getMode());
+            lastView.put("freqMhz", last.getFreqMhz());
+            lastView.put("qsoTimeUtc", last.getQsoTimeUtc());
+            lastView.put("rstSent", last.getRstSent());
+            lastView.put("rstRecv", last.getRstRecv());
+            lastView.put("stationCallsign", last.getStationCallsign());
+        }
+        String subdivision = str(dx.get("subdivision"));
+        return new QsoDtos.PrecheckResponse(
+                call,
+                str(dx.get("country")),
+                str(dx.get("countryZh")),
+                str(dx.get("countryEn")),
+                str(dx.get("flag")),
+                str(dx.get("flagIso2")),
+                subdivision,
+                str(dx.get("subdivisionEn")),
+                subdivision,
+                dupe,
+                worked,
+                lastView
+        );
+    }
+
+    private String str(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    /**
      * 公开页数据。刻意把「通联确认」与「卡片签收」两组状态分开返回：
      * 前者表示这次通联是否被对方认可，后者表示实寄卡片是否被签收，二者互不替代。
      */

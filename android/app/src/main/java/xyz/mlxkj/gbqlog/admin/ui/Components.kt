@@ -62,7 +62,7 @@ fun AppCard(
     Surface(
         modifier = if (onClick != null) base.clickable(onClick = onClick) else base,
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
+        color = CardBg,
         border = BorderStroke(1.dp, Line),
         shadowElevation = 0.dp,
         content = content
@@ -150,7 +150,7 @@ fun LogbookPicker(
             onClick = { expanded = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = Color.White,
+            color = CardBg,
             border = BorderStroke(1.dp, Line)
         ) {
             Row(
@@ -283,11 +283,11 @@ fun PrimaryButton(
         modifier = modifier.height(50.dp),
         enabled = enabled && !loading,
         shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Color.White)
+        colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = OnAccent)
     ) {
         if (loading) {
             CircularProgressIndicator(
-                color = Color.White,
+                color = OnAccent,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(18.dp)
             )
@@ -325,8 +325,11 @@ fun AppTextField(
             focusedLabelColor = Teal,
             cursorColor = Teal,
             unfocusedBorderColor = Line,
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
+            focusedTextColor = Ink,
+            unfocusedTextColor = Ink,
+            disabledTextColor = Subtle,
+            focusedContainerColor = CardBg,
+            unfocusedContainerColor = CardBg,
             disabledContainerColor = SurfaceAlt
         )
     )
@@ -345,7 +348,7 @@ fun SegmentedTabs(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFFE8EEF5))
+            .background(SegmentBg)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -355,7 +358,7 @@ fun SegmentedTabs(
                 onClick = { onSelect(option.value) },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                color = if (active) Color.White else Color.Transparent,
+                color = if (active) CardBg else Color.Transparent,
                 shadowElevation = if (active) 1.dp else 0.dp
             ) {
                 Box(

@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -44,6 +47,7 @@ import xyz.mlxkj.gbqlog.admin.data.QslCard
 import xyz.mlxkj.gbqlog.admin.data.ReceivedItem
 import xyz.mlxkj.gbqlog.admin.data.TimeUtils
 import xyz.mlxkj.gbqlog.admin.data.cardStatusText
+import xyz.mlxkj.gbqlog.admin.data.qslStatusText
 import xyz.mlxkj.gbqlog.admin.data.viaText
 
 @Composable
@@ -69,6 +73,8 @@ fun QslScreen(
     var updatingId by remember { mutableStateOf<Long?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<QslCard?>(null) }
+    var detailOut by remember { mutableStateOf<QslCard?>(null) }
+    var detailIn by remember { mutableStateOf<ReceivedItem?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(activeLogbookId, tab, keyword, retry, refreshKey, reloadKey) {
@@ -207,6 +213,7 @@ fun QslScreen(
                             OutCardItem(
                                 card = card,
                                 busy = updatingId == card.id,
+                                onClick = { detailOut = card },
                                 onAction = { status -> runAction(card.id) { GbqRepository.qslAction(card.id, status) } },
                                 onDelete = { deleteTarget = card }
                             )
@@ -216,6 +223,7 @@ fun QslScreen(
                             ReceivedCardItem(
                                 item = item,
                                 busy = updatingId == item.id,
+                                onClick = { detailIn = item },
                                 onToggle = {
                                     runAction(item.id) {
                                         GbqRepository.updateQsoReceived(item.id, !item.received, item.qslRcvdVia)
@@ -273,23 +281,35 @@ fun QslScreen(
             onDismiss = { deleteTarget = null }
         )
     }
+
+    if (detailOut != null || detailIn != null) {
+        QslDetailDialog(
+            outCard = detailOut,
+            inItem = detailIn,
+            onDismiss = {
+                detailOut = null
+                detailIn = null
+            }
+        )
+    }
 }
 
 @Composable
 private fun OutCardItem(
     card: QslCard,
     busy: Boolean,
+    onClick: () -> Unit,
     onAction: (String) -> Unit,
     onDelete: () -> Unit
 ) {
-    AppCard {
+    AppCard(onClick = onClick) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CallsignWithDxcc(
-                    callsign = card.contactCallsign,
-                    flag = card.qso?.flag,
-                    country = card.qso?.countryLabel?.takeIf { it != "—" },
-                    region = card.qso?.regionLabel,
+                    callsign = card.displayCall,
+                    flag = card.displayFlag,
+                    country = card.displayCountry,
+                    region = card.displayRegion,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -368,9 +388,10 @@ private fun ActionText(text: String, onClick: () -> Unit) {
 private fun ReceivedCardItem(
     item: ReceivedItem,
     busy: Boolean,
+    onClick: () -> Unit,
     onToggle: () -> Unit
 ) {
-    AppCard {
+    AppCard(onClick = onClick) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CallsignWithDxcc(
@@ -415,6 +436,105 @@ private fun ReceivedCardItem(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QslDetailDialog(
+    outCard: QslCard?,
+    inItem: ReceivedItem?,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("QSL 详细概览", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (outCard != null) {
+                    CallsignWithDxcc(
+                        callsign = outCard.displayCall,
+                        flag = outCard.displayFlag,
+                        country = outCard.displayCountry,
+                        region = outCard.displayRegion,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    DetailRow("方向", "寄出卡（OUT）")
+                    DetailRow("卡片编号", outCard.qslNo.orEmpty().ifBlank { "—" })
+                    DetailRow("状态", cardStatusText(outCard.status))
+                    DetailRow("递送方式", viaText(outCard.qslVia))
+                    if (!outCard.mailWay.isNullOrBlank()) DetailRow("邮寄方式", outCard.mailWay.orEmpty())
+                    if (!outCard.mailNo.isNullOrBlank()) DetailRow("邮件号", outCard.mailNo.orEmpty())
+                    if (!outCard.trackingNo.isNullOrBlank()) DetailRow("运单号", outCard.trackingNo.orEmpty())
+                    DetailRow("关联 QSO", (outCard.qsoCount ?: outCard.qsoIds?.size ?: if (outCard.qso != null) 1 else 0).toString() + " 条")
+                    val q = outCard.qso
+                    if (q != null) {
+                        DetailRow("波段 / 模式", listOfNotNull(q.band, q.mode, q.freqMhz?.let { "${formatNumber(it)} MHz" }).joinToString(" · ").ifBlank { "—" })
+                        DetailRow("通联时间（本地）", TimeUtils.formatLocal(q.qsoTimeUtc))
+                        DetailRow("RST", "我方 ${q.rstSent.orEmpty().ifBlank { "—" }} / 对方 ${q.rstRecv.orEmpty().ifBlank { "—" }}")
+                        if (!q.stationName.isNullOrBlank()) DetailRow("台站", q.stationName.orEmpty())
+                        if (!q.grid.isNullOrBlank()) DetailRow("网格", q.grid.orEmpty())
+                        val extra = listOfNotNull(
+                            q.potaRef?.takeIf { it.isNotBlank() }?.let { "POTA $it" },
+                            q.sotaRef?.takeIf { it.isNotBlank() }?.let { "SOTA $it" },
+                            q.wwffRef?.takeIf { it.isNotBlank() }?.let { "WWFF $it" }
+                        )
+                        if (extra.isNotEmpty()) DetailRow("活动参考", extra.joinToString(" · "))
+                        if (!q.remark.isNullOrBlank()) DetailRow("通联备注", q.remark.orEmpty())
+                    }
+                    DetailRow("发出时间", TimeUtils.formatLocal(outCard.sentAt).ifBlank { "—" })
+                    DetailRow("签收时间", TimeUtils.formatLocal(outCard.signedAt).ifBlank { "—" })
+                    if (!outCard.signedBy.isNullOrBlank()) DetailRow("签收人", outCard.signedBy.orEmpty())
+                    if (!outCard.emailTo.isNullOrBlank()) DetailRow("电子邮箱", outCard.emailTo.orEmpty())
+                    if (!outCard.emailSentAt.isNullOrBlank()) DetailRow("邮件发送时间", TimeUtils.formatLocal(outCard.emailSentAt))
+                    if (!outCard.note.isNullOrBlank()) DetailRow("备注", outCard.note.orEmpty())
+                    DetailRow("卡片图片", if (!outCard.imageUrl.isNullOrBlank() || !outCard.imageCode.isNullOrBlank()) "已关联卡片图片" else "未设置")
+                }
+                if (inItem != null) {
+                    CallsignWithDxcc(
+                        callsign = inItem.displayCall,
+                        flag = inItem.flag,
+                        country = inItem.countryLabel,
+                        region = inItem.regionLabel,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    DetailRow("方向", "收到卡（IN）")
+                    DetailRow("类型", if (inItem.kind == "CARD") "独立来卡（未关联 QSO）" else "QSO 收卡")
+                    DetailRow("状态", if (inItem.received) "已收到" else "未收到")
+                    if (!inItem.band.isNullOrBlank() || !inItem.mode.isNullOrBlank()) {
+                        DetailRow("波段 / 模式", listOfNotNull(inItem.band, inItem.mode).joinToString(" · "))
+                    }
+                    DetailRow("通联时间（本地）", TimeUtils.formatLocal(inItem.qsoTimeUtc).ifBlank { "—" })
+                    if (!inItem.rstSent.isNullOrBlank() || !inItem.rstRecv.isNullOrBlank()) {
+                        DetailRow("RST", "我方 ${inItem.rstSent.orEmpty().ifBlank { "—" }} / 对方 ${inItem.rstRecv.orEmpty().ifBlank { "—" }}")
+                    }
+                    if (!inItem.stationName.isNullOrBlank()) DetailRow("台站", inItem.stationName.orEmpty())
+                    if (!inItem.grid.isNullOrBlank()) DetailRow("网格", inItem.grid.orEmpty())
+                    DetailRow("收卡日期", inItem.qslRcvdDate?.takeIf { it.isNotBlank() } ?: "—")
+                    DetailRow("收卡方式", viaText(inItem.qslRcvdVia))
+                    if (!inItem.qslSent.isNullOrBlank()) DetailRow("我方寄卡状态", qslStatusText(inItem.qslSent))
+                    if (!inItem.imageUrl.isNullOrBlank()) DetailRow("卡片图片", "已关联卡片图片")
+                    val note = inItem.note?.takeIf { it.isNotBlank() } ?: inItem.remark
+                    if (!note.isNullOrBlank()) DetailRow("备注", note)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭", color = Teal, fontWeight = FontWeight.SemiBold) }
+        }
+    )
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Text(label, color = Muted, fontSize = 12.sp, modifier = Modifier.width(118.dp))
+        Text(value.ifBlank { "—" }, color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
     }
 }
 

@@ -60,7 +60,7 @@ Content-Type: application/json
 | --- | --- |
 | `POST /api/auth/refresh` | body `{refreshToken}`，返回新的一对令牌 |
 | `POST /api/auth/register` | `{username, password, nickname, email, code, encrypted}` |
-| `POST /api/auth/email-code` | `{email, purpose}` 发送验证码（需配置 SMTP） |
+| `POST /api/auth/email-code` | `{email, purpose}` 发送验证码（需配置 SMTP）；同一 IP + 邮箱 15 分钟最多 5 次、同一 IP 15 分钟最多 20 次，超出返回业务码 429 |
 | `GET /api/auth/config` | 是否允许注册 / 是否强制邮箱验证 |
 | `GET /api/auth/public-key` | RSA 公钥与算法 |
 
@@ -95,10 +95,15 @@ scope 取值按 Wavelog 口径解析：`*` / `wavelog:rw` / `xxx:write` / `write
 | 接口 | 说明 |
 | --- | --- |
 | `GET /api/meta/config` | 版本、注册开关、RSA 开关、公开地址、`miniprogramEnabled`（微信小程序码是否已配置）、波段列表、模式列表（**免认证，可作健康检查**） |
+| `GET /api/meta/site` | 站点名称、描述、图标等公开展示信息（免认证） |
+| `GET /api/meta/spots` / `satellites` | 公开频点 / 卫星元数据（免认证） |
+| `GET /api/meta/update` | 服务器维护者配置的 Git Release 更新信息（**需登录**；1.81.0 起移出匿名白名单） |
 | `GET /api/meta/bands` | 波段参考表 |
 | `GET /api/meta/modes` | 模式参考表（含类别与默认 RST） |
 | `GET /api/meta/stats` | 全站公开统计（台站数、QSO 数等） |
 | `GET /api/meta/wavelog-api` | Wavelog 兼容接口的可复制地址与端点清单（个人中心展示用） |
+
+> 1.81.0 起公开元数据仅白名单 `config / site / spots / satellites / bands / modes / stats / wavelog-api`，其余 `/api/meta/**` 与管理接口均需携带有效登录凭证。
 
 > **Wavelog 兼容接口不在 `/api` 下**，而是 `/index.php/api`（v1）与 `/api/v2`（v2），
 > 字段名、状态码都按 Wavelog 原样复刻，**不使用**本文的统一信封。
@@ -108,9 +113,9 @@ scope 取值按 Wavelog 口径解析：`*` / `wavelog:rw` / `xxx:write` / `write
 
 | 接口 | 鉴权 | 说明 |
 | --- | --- | --- |
-| `GET /api/setup/status` | 免认证 | `{initialized, userCount, adminUsername}`。`initialized=false` 表示「没有用户，或管理员仍是出厂默认密码」 |
+| `GET /api/setup/status` | 免认证 | `{initialized, userCount, adminUsername}`。`initialized=false` 表示「没有用户，或管理员仍是出厂默认密码」；1.81.0 起初始化完成后 `adminUsername` 返回 `null` |
 | `POST /api/setup/initialize` | 免认证（未初始化时） | `{username, password, nickname?, email?, encrypted}`。接管内置默认管理员或新建系统管理员，返回与登录一致的 token；初始化完成后返回 400 |
-| `GET /api/setup/checks` | 免认证 | 环境自检：`{version, database, schemaVersion, userCount, initialized, publicBaseUrl, timezone, diskFreeMb, checks[]}`；`checks[]` 每项 `{key, label, ok, blocking, detail}`，只有数据库连不上是 `blocking=true` |
+| `GET /api/setup/checks` | 未初始化时免认证；初始化后仅 `SYSTEM_ADMIN` | 环境自检：`{version, database, schemaVersion, userCount, initialized, publicBaseUrl, timezone, diskFreeMb, checks[]}`；`checks[]` 每项 `{key, label, ok, blocking, detail}`，只有数据库连不上是 `blocking=true`；初始化后匿名/非管理员返回业务码 403 |
 | `POST /api/setup/operators` | `SYSTEM_ADMIN` | `{operators:[{username, password, nickname?, encrypted}]}`。批量创建 `role=USER` 操作员，逐条校验；返回 `{created, failures[]}`，单条失败不影响其余 |
 | `POST /api/setup/import-sql` | `SYSTEM_ADMIN` | `multipart/form-data` 字段 `file`：整段执行上传的 SQL（独立连接 `allowMultiQueries=true`）。仅支持 MySQL。自动识别两种格式：含 `SET @admin` 的「仅数据」脚本原样执行；带 `CREATE TABLE` 的完整 mysqldump 会清洗为 10 张业务表的 INSERT 并重建归属。脚本含 `USE`/`DELIMITER`/建库/授权语句会被拒绝，上限 64MB。返回 `{bytes, millis, message, format, statements, qsoCount}` |
 | `POST /api/setup/import-legacy` | `SYSTEM_ADMIN` | **1.15.0 新增**：老版本 hamlogbook 的 `mysqldump`。`multipart/form-data`：`file`（必填）+ `callsign`（本台呼号，须已登记在当前管理员名下）+ `suffixStations`（可选，逗号分隔的老台站 id，默认 `1,16` 记成 `/5`）。一个事务内清空并重建台站/日志簿/通联/卡片/设备/地址，返回 `{format:"legacy-hamlogbook", stations, logbooks, qsoCount, devices, qslCards, cardExchange, message}` |
@@ -299,6 +304,7 @@ Authorization: Bearer <token>
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/api/qso/{id}` | 单条详情 |
+| `GET` | `/api/logbooks/{id}/qso/precheck?callsign=&band=&mode=` | **1.81.0 新增，需登录**。快速 QSO 录入前预校验（遵循日志簿读权限与操作员隔离）：返回 `{callsign, country, countryZh, countryEn, flag, flagIso2, subdivision, subdivisionEn, state, dupe, workedCount, lastQso}`；`dupe` 为同呼号+波段+模式是否已存在，`workedCount` 为当前用户可见的该呼号历史次数，`lastQso` 为最近一次通联摘要（id/band/mode/freqMhz/qsoTimeUtc/rstSent/rstRecv/stationCallsign） |
 | `PUT` | `/api/qso/{id}` | 更新（body 同新建） |
 | `DELETE` | `/api/qso/{id}` | 软删除 |
 

@@ -5,11 +5,14 @@
 ## 功能
 
 - **登录与服务器配置**：登录页填写服务器地址、用户名、密码；支持域名 / IP / 端口 / 子路径、`http://` 与 `https://`（含局域网明文 HTTP）；最近使用的服务器和用户名保存在本机，令牌失效自动刷新。
+- **活动（快速 QSO）**：参考 N1MM Entry Window 与 Wavelog 快速录入逻辑的架台窗口。大号呼号输入框自动聚焦，回车 / 输入法完成直接记录并清空呼号，保留波段、模式与频率；常用波段芯片、波段/模式下拉，按波段记忆频率，模式切换自动带出默认频率与 RST；可选日志簿与台站；网格 / POTA / SOTA / WWFF / 备注可展开填写。联网实时预校验（`GET /api/logbooks/{id}/qso/precheck`，返回 DXCC、旗帜、地区、DUPE、历史通联次数与最近一次摘要），离线时用本地最近通联与待同步队列查重。
+- **离线与同步**：输入草稿自动保存与恢复；离线或网络异常时记录进入待同步队列（按服务器 + 账号隔离），本地缓存日志簿、台站与最近通联供离线使用；恢复网络且开启自动同步时自动逐条上传，支持手动同步、失败原因展示与删除待同步记录。
 - **概览**：全部 / 单一日志簿切换，通联总数、本月新增、DXCC、日志簿数，QSL 收发统计，波段 / 模式分布，最近通联（呼号右侧展示旗帜、DXCC 与地区）。
 - **通联日志**：按呼号 / 波段 / 模式检索与分页；新增、编辑、删除；通联时间按本地时区选择并转 UTC 保存；编辑时保留 LoTW / eQSL / 坐标 / 确认来源等未展示字段；列表卡片呼号右侧展示旗帜、DXCC 与地区。
-- **QSL 收发**：寄卡列表（新增寄卡，排期 / 已寄出 / 忽略 / 标记签收 / 删除）、收卡列表（QSO 收卡标记收到 / 撤销，独立来卡展示）；寄卡与收卡卡片呼号右侧展示旗帜、DXCC 与地区（独立来卡按收件呼号解析）。
-- **日志簿**：查看日志簿列表，切换 `PUBLIC / PRIVATE` 公开状态。
-- **我的**：账号信息、当前服务器、应用版本、应用更新（检查更新、下载并安装、实时显示阶段 / 百分比 / 已下载与总字节 / 速度 / 剩余时间 / 当前操作；下载后校验包名与签名并调起系统安装器）、退出登录。
+- **QSL 收发**：寄卡列表（新增寄卡，排期 / 已寄出 / 忽略 / 标记签收 / 删除）、收卡列表（QSO 收卡标记收到 / 撤销，独立来卡展示）；点击寄卡 / 收卡卡片弹出详细概览（卡片编号、状态、递送/邮寄方式、单号、关联 QSO 数、波段/模式、时间、RST、台站、网格、活动参考、备注、签收/邮箱/图片状态等）；卡片呼号右侧展示旗帜、DXCC 与地区（独立来卡按收件呼号解析）。
+- **底部导航**：活动 / 概览 / 日志 / QSL / 我的。
+- **我的**：账号信息、日志簿管理（子页面，带返回栏）、系统设置（主题模式：跟随系统 / 浅色 / 深色；6 种主题色；快速通联默认功率；恢复网络自动同步；离线待同步队列管理与清空；版本/服务器信息）、应用更新（检查更新、下载并安装、实时显示阶段 / 百分比 / 已下载与总字节 / 速度 / 剩余时间 / 当前操作；下载后校验包名与签名并调起系统安装器）、退出登录。
+- **品牌图标**：启动图标为自适应蓝色电台塔图标（`mipmap-anydpi-v26` + 各密度 PNG），登录页与「我的」使用 `res/drawable-nodpi/ic_brand.png`。
 
 ## 通用化约定
 
@@ -67,11 +70,12 @@ properties 字段（示例见 `keystore.properties.example`）：
 android/
 ├─ app/src/main/java/xyz/mlxkj/gbqlog/admin/
 │  ├─ MainActivity.kt          入口与登录态切换
-│  ├─ data/                    ApiClient / GbqRepository / Models / SessionStore / UrlUtils / TimeUtils / AppUpdate（更新检查、下载、校验、安装）
-│  └─ ui/                      Theme / Components / Login / Main / Dashboard / Qso / Qsl / Logbooks / Profile（含应用更新进度）
+│  ├─ data/                    ApiClient / GbqRepository / Models / SessionStore / UrlUtils / TimeUtils / AppUpdate / SettingsStore / OfflineStore / QuickQsoLogic
+│  └─ ui/                      Theme / Components / Login / Main / Activity / Dashboard / Qso / Qsl / Logbooks / Profile（系统设置与应用更新）
+├─ app/src/main/res/           自适应启动图标（mipmap-anydpi-v26 + mipmap-*）、drawable-nodpi/ic_brand.png、drawable/ic_launcher_foreground.png、values/colors.xml
 ├─ app/src/main/res/xml/       file_paths.xml（更新 APK 的 FileProvider 共享路径）
-├─ app/src/test/java/...       UrlUtils / TimeUtils / Models / Update 单元测试
-├─ app/build.gradle.kts        版本 1.80.3（versionCode 18003），签名读取逻辑
+├─ app/src/test/java/...       UrlUtils / TimeUtils / Models / Update / QuickQsoLogic 单元测试（15 项）
+├─ app/build.gradle.kts        版本 1.81.0（versionCode 18100），签名读取逻辑
 ├─ gradlew / gradlew.bat       Gradle Wrapper 9.5.0
 └─ keystore.properties.example
 ```

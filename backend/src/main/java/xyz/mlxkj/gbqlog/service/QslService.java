@@ -1137,16 +1137,33 @@ public class QslService {
             Long id = c.getQsoIds() != null && !c.getQsoIds().isEmpty() ? c.getQsoIds().get(0) : c.getQsoId();
             if (id != null) firstQsoIds.add(id);
         }
-        if (firstQsoIds.isEmpty()) return;
-        List<Qso> qsos = qsoMapper.selectBatchIds(firstQsoIds.stream().distinct().toList());
-        Map<Long, QsoDtos.QsoView> byId = new LinkedHashMap<>();
-        for (QsoDtos.QsoView v : qsoService.toViews(qsos)) {
-            if (v.id() != null) byId.put(v.id(), v);
+        if (!firstQsoIds.isEmpty()) {
+            List<Qso> qsos = qsoMapper.selectBatchIds(firstQsoIds.stream().distinct().toList());
+            Map<Long, QsoDtos.QsoView> byId = new LinkedHashMap<>();
+            for (QsoDtos.QsoView v : qsoService.toViews(qsos)) {
+                if (v.id() != null) byId.put(v.id(), v);
+            }
+            for (QslCard c : cards) {
+                Long id = c.getQsoIds() != null && !c.getQsoIds().isEmpty() ? c.getQsoIds().get(0) : c.getQsoId();
+                if (id != null) c.setQso(byId.get(id));
+            }
         }
         for (QslCard c : cards) {
-            Long id = c.getQsoIds() != null && !c.getQsoIds().isEmpty() ? c.getQsoIds().get(0) : c.getQsoId();
-            if (id != null) c.setQso(byId.get(id));
+            if (c.getQso() == null && c.getContactCallsign() != null && !c.getContactCallsign().isBlank()) {
+                Map<String, Object> dx = qsoService.dxccFields(c.getContactCallsign());
+                c.setContactCountry(strOf(dx.get("country")));
+                c.setContactCountryZh(strOf(dx.get("countryZh")));
+                c.setContactCountryEn(strOf(dx.get("countryEn")));
+                c.setContactFlag(strOf(dx.get("flag")));
+                c.setContactFlagIso2(strOf(dx.get("flagIso2")));
+                c.setContactSubdivision(strOf(dx.get("subdivision")));
+                c.setContactSubdivisionEn(strOf(dx.get("subdivisionEn")));
+            }
         }
+    }
+
+    private String strOf(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 
     private String generateNo() {

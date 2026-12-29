@@ -10,6 +10,7 @@ object GbqRepository {
     private val qsoPageType = object : TypeToken<PageResult<Qso>>() {}.type
     private val cardPageType = object : TypeToken<PageResult<QslCard>>() {}.type
     private val receivedPageType = object : TypeToken<PageResult<ReceivedItem>>() {}.type
+    private val stationListType = object : TypeToken<List<Station>>() {}.type
 
     suspend fun login(serverInput: String, username: String, password: String): Session {
         val base = UrlUtils.normalizeServerUrl(serverInput)
@@ -43,6 +44,27 @@ object GbqRepository {
     suspend fun logbooks(): List<Logbook> {
         val data = ApiClient.get("/logbooks")
         return gson.fromJson<List<Logbook>>(data, logbookListType) ?: emptyList()
+    }
+
+    suspend fun stations(): List<Station> {
+        val data = ApiClient.get("/stations")
+        return gson.fromJson<List<Station>>(data, stationListType) ?: emptyList()
+    }
+
+    /**
+     * 快速 QSO 预校验：一次请求同时拿 DXCC/地区、DUPE 与历史次数。
+     * 接口需要登录令牌，后端按日志簿读权限校验，操作员只能统计自己的记录。
+     */
+    suspend fun precheck(logbookId: Long, callsign: String, band: String?, mode: String?): PrecheckResult {
+        val data = ApiClient.get(
+            "/logbooks/$logbookId/qso/precheck",
+            mapOf(
+                "callsign" to callsign,
+                "band" to band?.takeIf { it.isNotBlank() },
+                "mode" to mode?.takeIf { it.isNotBlank() }
+            )
+        )
+        return gson.fromJson(data, PrecheckResult::class.java) ?: PrecheckResult()
     }
 
     suspend fun updateLogbookVisibility(logbook: Logbook, makePublic: Boolean): Logbook {

@@ -5,9 +5,8 @@
 
       <header class="home-nav">
         <div class="brand">
-          <span class="brand-mark" :class="{ 'brand-has-icon': site.icon }">
-            <img v-if="site.icon" :src="site.icon" alt="" />
-            <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
+          <span class="brand-mark brand-has-icon">
+            <img :src="site.icon || '/favicon.svg'" alt="" />
           </span>
           <div>
             <b>{{ site.name }}</b>
@@ -37,10 +36,9 @@
           </div>
         </div>
         <div class="hero-mark">
-          <span v-if="!site.icon" class="mark-ring"></span>
-          <span class="mark-core mark-icon" :class="{ 'mark-has-icon': site.icon }">
-            <img v-if="site.icon" :src="site.icon" alt="" />
-            <template v-else>{{ (site.name || 'G').slice(0, 1) }}</template>
+          <span class="mark-ring"></span>
+          <span class="mark-core mark-icon mark-has-icon">
+            <img :src="site.icon || '/favicon.svg'" alt="" />
           </span>
           <span v-if="site.brandSubtitle" class="mark-caption">{{ site.brandSubtitle }}</span>
         </div>

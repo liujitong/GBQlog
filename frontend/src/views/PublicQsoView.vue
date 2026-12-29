@@ -3,9 +3,8 @@
     <PublicLangBar />
     <div class="pub-card panel">
       <div class="pub-head">
-        <div class="brand-mark" :class="{ 'brand-has-icon': site.icon }">
-          <img v-if="site.icon" :src="site.icon" alt="" />
-          <template v-else>{{ (siteName || 'G').slice(0, 1) }}</template>
+        <div class="brand-mark brand-has-icon">
+          <img :src="site.icon || '/favicon.svg'" alt="" />
         </div>
         <div>
           <h1>{{ mode === 'card' ? siteName + ' 卡片签收' : siteName + ' 通联确认' }}</h1>
@@ -442,24 +441,19 @@ async function doSendAddress() {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #1f6feb, #0f9d94);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 800;
+  background: #f0f9ff;
+  border: 1px solid var(--line);
+  padding: 4px;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  box-shadow: 0 8px 18px rgba(31, 111, 235, 0.28);
   flex-shrink: 0;
 }
-.brand-mark.brand-has-icon {
-  background: transparent;
-  box-shadow: none;
-}
-.brand-mark.brand-has-icon img {
+.brand-mark img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .pub-head h1 {

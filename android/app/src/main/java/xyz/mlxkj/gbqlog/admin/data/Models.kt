@@ -38,6 +38,43 @@ data class Logbook(
     val isPublic: Boolean get() = visibility.equals("PUBLIC", ignoreCase = true)
 }
 
+data class Station(
+    val id: Long = 0,
+    val name: String? = null,
+    val callsign: String? = null,
+    val grid: String? = null,
+    val qth: String? = null,
+    val country: String? = null,
+    val countryZh: String? = null
+) {
+    val title: String get() = name?.takeIf { it.isNotBlank() } ?: callsign.orEmpty()
+}
+
+/** 快速 QSO 预校验结果：DXCC/地区 + 本日志簿内 DUPE 与历史次数。 */
+data class PrecheckResult(
+    val callsign: String? = null,
+    val country: String? = null,
+    val countryZh: String? = null,
+    val countryEn: String? = null,
+    val flag: String? = null,
+    val flagIso2: String? = null,
+    val subdivision: String? = null,
+    val subdivisionEn: String? = null,
+    val state: String? = null,
+    val dupe: Boolean = false,
+    val workedCount: Long = 0,
+    val lastQso: Map<String, Any?>? = null
+) {
+    val countryLabel: String get() = countryZh?.takeIf { it.isNotBlank() }
+        ?: countryEn?.takeIf { it.isNotBlank() }
+        ?: country?.takeIf { it.isNotBlank() } ?: ""
+    val regionLabel: String get() = subdivision?.takeIf { it.isNotBlank() }
+        ?: state?.takeIf {
+            it.isNotBlank() && !it.equals(country, true) &&
+                !it.equals(countryZh, true) && !it.equals(countryEn, true)
+        } ?: ""
+}
+
 data class Qso(
     val id: Long = 0,
     val logbookId: Long? = null,
@@ -203,8 +240,34 @@ data class QslCard(
     val signedAt: String? = null,
     val signedBy: String? = null,
     val note: String? = null,
+    val imageCode: String? = null,
+    val imageUrl: String? = null,
+    val emailTo: String? = null,
+    val emailSentAt: String? = null,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val qsoIds: List<Long>? = null,
+    val qsoCount: Int? = null,
+    val contactCountry: String? = null,
+    val contactCountryZh: String? = null,
+    val contactCountryEn: String? = null,
+    val contactFlag: String? = null,
+    val contactFlagIso2: String? = null,
+    val contactSubdivision: String? = null,
+    val contactSubdivisionEn: String? = null,
     val qso: Qso? = null
-)
+) {
+    val displayCall: String get() = qso?.callsign?.takeIf { it.isNotBlank() }
+        ?: contactCallsign?.takeIf { it.isNotBlank() } ?: "—"
+    val displayFlag: String? get() = qso?.flag?.takeIf { it.isNotBlank() } ?: contactFlag?.takeIf { it.isNotBlank() }
+    val displayCountry: String? get() = qso?.countryLabel?.takeIf { it.isNotBlank() && it != "—" }
+        ?: contactCountryZh?.takeIf { it.isNotBlank() }
+        ?: contactCountryEn?.takeIf { it.isNotBlank() }
+        ?: contactCountry?.takeIf { it.isNotBlank() }
+    val displayRegion: String? get() = qso?.regionLabel?.takeIf { it.isNotBlank() }
+        ?: contactSubdivision?.takeIf { it.isNotBlank() }
+        ?: ""
+}
 
 data class ReceivedItem(
     val id: Long = 0,
@@ -226,6 +289,14 @@ data class ReceivedItem(
     val subdivision: String? = null,
     val subdivisionEn: String? = null,
     val state: String? = null,
+    val stationName: String? = null,
+    val rstSent: String? = null,
+    val rstRecv: String? = null,
+    val grid: String? = null,
+    val remark: String? = null,
+    val note: String? = null,
+    val imageUrl: String? = null,
+    val qslSent: String? = null,
     val received: Boolean = false,
     val unbound: Boolean = false
 ) {

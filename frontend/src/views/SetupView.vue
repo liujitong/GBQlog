@@ -2,7 +2,7 @@
   <div class="setup-page">
     <div class="setup-card">
       <header class="setup-head">
-        <div class="brand-mark">G</div>
+        <div class="brand-mark"><img src="/favicon.svg" alt="GBQlog" /></div>
         <h1>GBQlog 首次安装</h1>
         <p class="sub">五步完成：环境检测 → 管理员 → 操作员账户 → 数据 → DXCC 检查</p>
       </header>
@@ -426,17 +426,22 @@ watch(step, (s) => {
   margin-bottom: 20px;
 }
 .setup-head .brand-mark {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  background: var(--el-color-primary);
-  color: #fff;
-  font-size: 22px;
-  font-weight: 700;
+  border-radius: 12px;
+  background: #eaf7fd;
+  padding: 5px;
+  box-sizing: border-box;
+}
+.setup-head .brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 .setup-head h1 {
   margin: 8px 0 4px;

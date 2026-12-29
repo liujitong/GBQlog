@@ -1,6 +1,9 @@
 package xyz.mlxkj.gbqlog.admin.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,19 +16,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,8 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,14 +59,54 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import xyz.mlxkj.gbqlog.admin.BuildConfig
+import xyz.mlxkj.gbqlog.admin.data.AppSettings
 import xyz.mlxkj.gbqlog.admin.data.AppUpdater
+import xyz.mlxkj.gbqlog.admin.data.Logbook
+import xyz.mlxkj.gbqlog.admin.data.OfflineStore
 import xyz.mlxkj.gbqlog.admin.data.Session
 import xyz.mlxkj.gbqlog.admin.data.UpdateDownloadProgress
 import xyz.mlxkj.gbqlog.admin.data.UpdateFormat
 import xyz.mlxkj.gbqlog.admin.data.UpdateInfo
 
+private enum class ProfilePage { HOME, LOGBOOKS, SETTINGS }
+
 @Composable
-fun ProfileScreen(session: Session, onLogout: () -> Unit) {
+fun ProfileScreen(
+    session: Session,
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+    logbooks: List<Logbook>,
+    loadingLogbooks: Boolean,
+    logbookError: String,
+    onRefreshLogbooks: () -> Unit,
+    onLogbookUpdated: (Logbook) -> Unit,
+    onLogout: () -> Unit
+) {
+    var page by remember { mutableStateOf(ProfilePage.HOME) }
+    when (page) {
+        ProfilePage.LOGBOOKS -> {
+            LogbooksScreen(
+                logbooks = logbooks,
+                loading = loadingLogbooks,
+                error = logbookError,
+                onRefresh = onRefreshLogbooks,
+                onLogbookUpdated = onLogbookUpdated,
+                onBack = { page = ProfilePage.HOME }
+            )
+            return
+        }
+        ProfilePage.SETTINGS -> {
+            SettingsPage(
+                settings = settings,
+                onSettingsChange = onSettingsChange,
+                session = session,
+                onBack = { page = ProfilePage.HOME }
+            )
+            return
+        }
+        ProfilePage.HOME -> Unit
+    }
+
     var confirmLogout by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -188,6 +244,33 @@ fun ProfileScreen(session: Session, onLogout: () -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
+
+        // 日志簿与系统设置入口（底部导航固定为：活动 / 概览 / 日志 / QSL / 我的）
+        AppCard {
+            Column {
+                MenuRow(
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    title = "日志簿管理",
+                    subtitle = "${logbooks.size} 本日志 · ${logbooks.count { it.isPublic }} 本公开",
+                    onClick = { page = ProfilePage.LOGBOOKS }
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(1.dp)
+                        .background(Line)
+                )
+                MenuRow(
+                    icon = Icons.Rounded.Palette,
+                    title = "系统设置",
+                    subtitle = "${settings.themeMode.label} · ${settings.accent.label} · 快速通联默认值",
+                    onClick = { page = ProfilePage.SETTINGS }
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
         AppCard {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 InfoLine("服务器", session.serverUrl)
@@ -195,6 +278,8 @@ fun ProfileScreen(session: Session, onLogout: () -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
+
+        // 应用更新
         AppCard {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,7 +388,7 @@ fun ProfileScreen(session: Session, onLogout: () -> Unit) {
     if (confirmLogout) {
         ConfirmDialog(
             title = "退出登录",
-            text = "将清除本机保存的登录令牌。",
+            text = "将清除本机保存的登录令牌；离线待同步记录按账号保存在本机，重新登录同一账号后仍可同步。",
             confirmText = "退出",
             danger = true,
             onConfirm = {
@@ -313,6 +398,225 @@ fun ProfileScreen(session: Session, onLogout: () -> Unit) {
             onDismiss = { confirmLogout = false }
         )
     }
+}
+
+@Composable
+private fun MenuRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(shape = RoundedCornerShape(12.dp), color = TealLight, modifier = Modifier.size(38.dp)) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Teal, modifier = Modifier.size(20.dp))
+            }
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Ink)
+            Text(subtitle, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Subtle)
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+    session: Session,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    var powerInput by remember(settings.defaultPower) { mutableStateOf(settings.defaultPower) }
+    var pendingCount by remember { mutableIntStateOf(OfflineStore.loadQueue().size) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = Ink)
+            }
+            Text("系统设置", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        }
+
+        SectionLabel("外观")
+        AppCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("主题模式", color = Muted, fontSize = 12.sp)
+                    SegmentedTabs(
+                        options = AppThemeMode.entries.map { SegmentOption(it.key, it.label) },
+                        selected = settings.themeMode.key,
+                        onSelect = { onSettingsChange(settings.copy(themeMode = AppThemeMode.fromKey(it))) }
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("主题色", color = Muted, fontSize = 12.sp)
+                    AccentChoice.entries.toList().chunked(3).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            row.forEach { choice ->
+                                val selected = settings.accent == choice
+                                Surface(
+                                    onClick = { onSettingsChange(settings.copy(accent = choice)) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) TealLight else SurfaceAlt,
+                                    border = BorderStroke(1.dp, if (selected) Teal else Line)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(choice.primary)
+                                        )
+                                        Spacer(Modifier.size(6.dp))
+                                        Text(
+                                            choice.label,
+                                            color = if (selected) Teal else Ink,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                        if (selected) {
+                                            Spacer(Modifier.size(2.dp))
+                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Teal, modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SectionLabel("快速通联")
+        AppCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppTextField(
+                    value = powerInput,
+                    onValueChange = { value ->
+                        val filtered = value.filter { it.isDigit() || it == '.' }
+                        powerInput = filtered
+                        val num = filtered.toDoubleOrNull()
+                        if (num != null && num > 0) {
+                            onSettingsChange(settings.copy(defaultPower = filtered))
+                        }
+                    },
+                    label = "默认发射功率（W）",
+                    keyboardType = KeyboardType.Decimal
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("恢复网络后自动同步", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Ink)
+                        Text("离线保存的通联在联网且进入活动页时自动上传", color = Muted, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = settings.autoSync,
+                        onCheckedChange = { onSettingsChange(settings.copy(autoSync = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = OnAccent,
+                            checkedTrackColor = Teal,
+                            uncheckedTrackColor = Line,
+                            uncheckedBorderColor = Line
+                        )
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SectionLabel("离线数据")
+        AppCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("待同步 QSO", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Ink)
+                        Text("按服务器与账号隔离保存在本机，退登不会丢失", color = Muted, fontSize = 12.sp)
+                    }
+                    StatusChip("$pendingCount 条", active = pendingCount == 0, warn = pendingCount > 0)
+                }
+                if (pendingCount > 0) {
+                    OutlinedButton(
+                        onClick = { confirmClear = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger)
+                    ) {
+                        Text("清空待同步记录", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SectionLabel("关于")
+        AppCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                InfoLine("应用版本", "v${BuildConfig.VERSION_NAME}")
+                InfoLine("当前服务器", session.serverUrl)
+                Text(
+                    "通用自建服务器客户端：不内置任何服务器地址、AppID 或签名凭据。",
+                    color = Muted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "清空待同步记录",
+            text = "将删除本机 $pendingCount 条尚未上传的通联，且无法恢复。",
+            confirmText = "清空",
+            danger = true,
+            onConfirm = {
+                OfflineStore.clearQueue()
+                pendingCount = 0
+                confirmClear = false
+            },
+            onDismiss = { confirmClear = false }
+        )
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        color = Muted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp)
+    )
 }
 
 @Composable

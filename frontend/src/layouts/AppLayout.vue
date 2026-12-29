@@ -3,9 +3,8 @@
     <div v-if="isMobile && mobileOpen" class="sidebar-mask" @click="mobileOpen = false"></div>
     <aside class="sidebar">
       <div class="brand" @click="$router.push('/dashboard')">
-        <div class="brand-mark" :class="{ 'brand-has-icon': siteBrand.icon }">
-          <img v-if="siteBrand.icon" :src="siteBrand.icon" alt="" />
-          <template v-else>{{ (siteBrand.name || 'G').slice(0, 1) }}</template>
+        <div class="brand-mark brand-has-icon">
+          <img :src="siteBrand.icon || '/favicon.svg'" alt="" />
         </div>
         <div v-show="!collapsed || isMobile" class="brand-text">
           <strong>{{ siteBrand.name || 'GBQlog' }}</strong>

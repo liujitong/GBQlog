@@ -6,7 +6,10 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.mlxkj.gbqlog.common.ApiResponse;
+import xyz.mlxkj.gbqlog.common.BizException;
 import xyz.mlxkj.gbqlog.dto.SetupDtos;
+import xyz.mlxkj.gbqlog.security.AuthUser;
+import xyz.mlxkj.gbqlog.security.SecurityUtils;
 import xyz.mlxkj.gbqlog.service.SetupService;
 
 /**
@@ -25,7 +28,12 @@ public class SetupController {
 
     @GetMapping("/status")
     public ApiResponse<SetupDtos.StatusResponse> status() {
-        return ApiResponse.ok(setupService.status());
+        SetupDtos.StatusResponse st = setupService.status();
+        // 初始化完成后不再向匿名访客暴露管理员用户名
+        if (st.initialized()) {
+            return ApiResponse.ok(new SetupDtos.StatusResponse(true, st.userCount(), null));
+        }
+        return ApiResponse.ok(st);
     }
 
     @PostMapping("/initialize")
@@ -33,9 +41,15 @@ public class SetupController {
         return ApiResponse.ok(setupService.initialize(req));
     }
 
-    /** 环境自检：数据库、迁移版本、时区、磁盘、对外地址。匿名可用，只读。 */
+    /** 环境自检：仅首次安装向导阶段匿名可用；初始化完成后必须由系统管理员登录访问。 */
     @GetMapping("/checks")
     public ApiResponse<SetupDtos.ChecksResponse> checks() {
+        if (setupService.status().initialized()) {
+            AuthUser user = SecurityUtils.currentUser();
+            if (user == null || !user.isAdmin()) {
+                throw BizException.forbidden("系统已初始化，环境自检仅系统管理员可见");
+            }
+        }
         return ApiResponse.ok(setupService.checks());
     }
 

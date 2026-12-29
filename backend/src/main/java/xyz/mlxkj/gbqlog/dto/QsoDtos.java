@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 public final class QsoDtos {
 
@@ -276,6 +277,26 @@ public final class QsoDtos {
             String note,
             /** zh / en */
             String lang
+    ) {
+    }
+
+    /**
+     * 快速 QSO 预校验：呼号 DXCC / 下一级地区、本日志簿内是否重复、历史通联次数与最近一次记录。
+     * 仅返回当前登录用户有读权限的日志簿数据。
+     */
+    public record PrecheckResponse(
+            String callsign,
+            String country,
+            String countryZh,
+            String countryEn,
+            String flag,
+            String flagIso2,
+            String subdivision,
+            String subdivisionEn,
+            String state,
+            boolean dupe,
+            long workedCount,
+            Map<String, Object> lastQso
     ) {
     }
 

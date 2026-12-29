@@ -6,21 +6,16 @@
   align-items: center;
   gap: 20rpx;
 }
-.brand-mark,
 .brand-img {
   width: 84rpx;
   height: 84rpx;
   border-radius: 22rpx;
   flex: none;
 }
-.brand-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #1f6feb, #0f9d94);
-  color: #ffffff;
-  font-size: 38rpx;
-  font-weight: 800;
+.brand-local {
+  background: #eaf7fd;
+  padding: 8rpx;
+  box-sizing: border-box;
 }
 .brand-text {
   flex: 1;

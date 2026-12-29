@@ -1,5 +1,6 @@
 package xyz.mlxkj.gbqlog.admin.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -39,18 +45,41 @@ fun LogbooksScreen(
     loading: Boolean,
     error: String,
     onRefresh: () -> Unit,
-    onLogbookUpdated: (Logbook) -> Unit
+    onLogbookUpdated: (Logbook) -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     var savingId by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    if (onBack != null) BackHandler(onBack = onBack)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        ScreenHeader(title = "日志簿", onRefresh = onRefresh)
+        if (onBack != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = Ink)
+                }
+                Text(
+                    "日志簿",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Muted)
+                }
+            }
+        } else {
+            ScreenHeader(title = "日志簿", onRefresh = onRefresh)
+        }
         when {
             loading && logbooks.isEmpty() -> LoadingBox()
             error.isNotBlank() && logbooks.isEmpty() -> ErrorCard(error, onRetry = onRefresh)
@@ -135,8 +164,8 @@ fun LogbooksScreen(
                                         checkedThumbColor = Color.White,
                                         checkedTrackColor = Teal,
                                         uncheckedThumbColor = Color.White,
-                                        uncheckedTrackColor = Color(0xFFCBD5E1),
-                                        uncheckedBorderColor = Color(0xFFCBD5E1)
+                                        uncheckedTrackColor = Line,
+                                        uncheckedBorderColor = Line
                                     )
                                 )
                             }
