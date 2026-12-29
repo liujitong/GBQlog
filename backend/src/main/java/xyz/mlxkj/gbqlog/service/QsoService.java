@@ -721,6 +721,27 @@ public class QsoService {
     }
 
     /**
+     * 只按呼号解析 DXCC 与下一级地区，供公开确认页 / 卡片签收页等没有完整 QSO 的场合展示。
+     * 判不出实体时返回空串字段，调用方无需再判 null。
+     */
+    public Map<String, Object> dxccFields(String callsign) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        DxccService.DxccInfo info = hasText(callsign) ? dxccService.resolve(callsign) : null;
+        String entity = info == null || !hasText(info.entity()) || "Unknown".equalsIgnoreCase(info.entity())
+                ? "" : info.entity();
+        SubdivisionService.Subdivision sub = entity.isEmpty() || info.code() == null
+                ? null : subdivisionService.resolve(callsign, info.code());
+        m.put("country", entity);
+        m.put("countryZh", entity.isEmpty() ? "" : nvl(dxccNames.zh(entity), ""));
+        m.put("countryEn", entity.isEmpty() ? "" : nvl(dxccNames.en(entity), ""));
+        m.put("flag", entity.isEmpty() ? "" : Flags.ofEntity(entity));
+        m.put("flagIso2", entity.isEmpty() ? "" : iso2Lower(Flags.iso2Of(entity)));
+        m.put("subdivision", sub == null ? "" : nvl(sub.zh(), ""));
+        m.put("subdivisionEn", sub == null ? "" : nvl(sub.en(), ""));
+        return m;
+    }
+
+    /**
      * 公开页数据。刻意把「通联确认」与「卡片签收」两组状态分开返回：
      * 前者表示这次通联是否被对方认可，后者表示实寄卡片是否被签收，二者互不替代。
      */
@@ -739,8 +760,11 @@ public class QsoService {
         m.put("country", q.getCountry());
         m.put("countryZh", dxccNames.zh(q.getCountry()));
         m.put("countryEn", dxccNames.en(q.getCountry()));
+        m.put("flag", Flags.ofEntity(q.getCountry()));
+        m.put("flagIso2", iso2Lower(Flags.iso2Of(q.getCountry())));
         m.put("subdivision", nvl(q.getSubdivision(), ""));
         m.put("subdivisionEn", nvl(q.getSubdivisionEn(), ""));
+        m.put("state", nvl(q.getState(), ""));
         m.put("grid", q.getGrid());
         m.put("myGrid", q.getMyGrid());
         // 我方视角：rstSent 为我方发给对方，rstRecv 为我方收到对方

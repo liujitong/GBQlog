@@ -53,7 +53,8 @@ class PublicLogApiTest {
 
     /** 公开列表允许出现的字段，多一个都算泄露 */
     private static final Set<String> SAFE_KEYS = Set.of(
-            "id", "callsign", "country", "countryZh", "countryEn", "flag", "flagIso2", "band", "mode", "submode",
+            "id", "callsign", "country", "countryZh", "countryEn", "flag", "flagIso2",
+            "subdivision", "subdivisionEn", "state", "band", "mode", "submode",
             "qsoTimeUtc", "rstSent", "rstRecv", "grid", "stationCallsign", "confirmed",
             "qslSent", "qslRcvd", "qslSentVia", "qslRcvdVia", "signed",
             "satName", "propMode", "satMode");
@@ -101,6 +102,10 @@ class PublicLogApiTest {
 
         JsonNode row = page.get("data").get("records").get(0);
         assertEquals("BG5IOW", row.get("callsign").asText());
+        assertTrue(row.has("subdivision"), "公开列表应返回地区字段");
+        assertTrue(row.has("subdivisionEn"), "公开列表应返回英文地区字段");
+        assertEquals("cn", row.get("flagIso2").asText());
+        assertFalse(row.get("flag").asText().isBlank(), "公开列表应返回旗帜");
 
         // 字段白名单：逐项核对，防止哪天有人往公开页塞了 email
         Iterator<String> names = row.fieldNames();

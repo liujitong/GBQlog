@@ -66,6 +66,37 @@ function sourceText(v) {
   return SOURCE_TEXT[v] || (v ? String(v) : '—')
 }
 
+function regionText(item) {
+  if (!item) return ''
+  const value = item.subdivision || item.subdivisionEn || ''
+  if (value) return value
+  const state = item.state || ''
+  return state && state !== item.country && state !== item.countryZh && state !== item.countryEn ? state : ''
+}
+
+/** 呼号右侧的旗帜 + DXCC 实体 + 下一级地区，如「🇨🇳 中国 · 江西省」。 */
+function dxccText(item) {
+  if (!item) return ''
+  const country = item.countryZh || item.countryEn || item.country || ''
+  const region = regionText(item)
+  const flag = item.flag || ''
+  const place = [country, region].filter(Boolean).join(' · ')
+  return [flag, place].filter(Boolean).join(' ')
+}
+
+/** 卡片签收接口把对方 / 台站字段带前缀拆开返回。 */
+function cardDxccText(card, prefix) {
+  if (!card || !prefix) return ''
+  return dxccText({
+    flag: card[prefix + 'Flag'],
+    countryZh: card[prefix + 'CountryZh'],
+    countryEn: card[prefix + 'CountryEn'],
+    country: card[prefix + 'Country'],
+    subdivision: card[prefix + 'Subdivision'],
+    subdivisionEn: card[prefix + 'SubdivisionEn']
+  })
+}
+
 module.exports = {
   parseUtc,
   utcToLocal,
@@ -74,5 +105,8 @@ module.exports = {
   qslRcvdText,
   cardStatusText,
   viaText,
-  sourceText
+  sourceText,
+  regionText,
+  dxccText,
+  cardDxccText
 }

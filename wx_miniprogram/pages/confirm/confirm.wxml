@@ -16,6 +16,7 @@
         <text class="call mono">{{qso.stationCallsign}}</text>
         <text class="arrow">⇄</text>
         <text class="call mono">{{qso.callsign}}</text>
+        <text wx:if="{{headDxccText}}" class="head-dxcc">{{headDxccText}}</text>
       </view>
       <view class="status-row">
         <text class="tag {{qso.confirmed ? 'ok' : ''}}">通联{{qso.confirmed ? '已确认' : '待确认'}}</text>

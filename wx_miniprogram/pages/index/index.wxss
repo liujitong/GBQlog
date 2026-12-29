@@ -156,14 +156,33 @@
 }
 .qso-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16rpx;
 }
+.qso-id {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
 .qso-call {
+  flex: none;
   font-size: 36rpx;
   font-weight: 800;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.qso-dxcc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #64748b;
+  font-size: 24rpx;
 }
 .qso-time {
   color: #64748b;

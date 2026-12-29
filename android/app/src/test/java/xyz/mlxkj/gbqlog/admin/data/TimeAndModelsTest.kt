@@ -52,4 +52,15 @@ class TimeAndModelsTest {
         assertEquals("卡片局", viaText("B"))
         assertEquals("已收到", qslRcvdText("Y"))
     }
+
+    @Test
+    fun callsignRegionLabelCoversProvinceAndJapanArea() {
+        val cn = Qso(id = 1, logbookId = 1, callsign = "BG2GBQ", country = "China", countryZh = "中国", subdivision = "黑龙江省")
+        assertEquals("黑龙江省", cn.regionLabel)
+        val ja = ReceivedItem(id = 2, contactCallsign = "JA1XYZ", country = "Japan", countryZh = "日本", subdivision = "关东")
+        assertEquals("日本", ja.countryLabel)
+        assertEquals("关东", ja.regionLabel)
+        val hk = ReceivedItem(id = 3, contactCallsign = "VR2ABC", country = "Hong Kong", countryZh = "中国香港", state = "中国香港")
+        assertEquals("", hk.regionLabel)
+    }
 }

@@ -32,7 +32,13 @@
           <div class="call-pair">
             <span class="mono from">{{ qso.stationCallsign }}</span>
             <span class="arrow">⇄</span>
-            <span class="mono to">{{ qso.callsign }}</span>
+            <span class="call-target">
+              <span class="mono to">{{ qso.callsign }}</span>
+              <span v-if="qso.country || qso.countryZh || qso.countryEn || qso.flagIso2" class="call-dxcc">
+                <CountryTag :item="qso" />
+                <span v-if="regionText" class="call-region">· {{ regionText }}</span>
+              </span>
+            </span>
           </div>
           <div class="state-tags">
             <el-tag :type="qso.confirmed ? 'success' : 'info'" effect="plain" size="small">
@@ -249,6 +255,7 @@ import { ElMessage } from 'element-plus'
 import { CircleCheckFilled } from '@element-plus/icons-vue'
 import api from '@/api'
 import { utcToLocal } from '@/utils/format'
+import { subdivisionName } from '@/utils/dxcc'
 import CountryTag from '@/components/CountryTag.vue'
 import PublicLangBar from '@/components/PublicLangBar.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
@@ -268,6 +275,7 @@ const mode = computed(() =>
 const loading = ref(true)
 const error = ref('')
 const qso = ref({})
+const regionText = computed(() => subdivisionName(qso.value, publicLocale.value))
 const site = ref({ name: 'GBQlog', icon: '' })
 const siteName = computed(() => site.value.name || 'GBQlog')
 const submitting = ref(false)
@@ -504,6 +512,27 @@ async function doSendAddress() {
 
 .call-pair .to {
   color: var(--primary);
+}
+.call-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.call-dxcc {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.call-region {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .arrow {

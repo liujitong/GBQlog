@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -33,15 +34,17 @@ android {
         applicationId = "xyz.mlxkj.gbqlog.admin"
         minSdk = 24
         targetSdk = 37
-        versionCode = 18002
-        versionName = "1.80.2"
+        versionCode = 18003
+        versionName = "1.80.3"
     }
 
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
-                val store = file(keystoreProps.getProperty("storeFile"))
-                storeFile = if (store.isAbsolute) store else (keystorePropsFile?.parentFile ?: rootProject.projectDir).resolve(store)
+                // storeFile 可能是相对 properties 文件的路径，不能用 project.file()（它会按 app 模块目录解析）
+                val rawStore = keystoreProps.getProperty("storeFile").trim()
+                val store = File(rawStore)
+                storeFile = if (store.isAbsolute) store else (keystorePropsFile?.parentFile ?: rootProject.projectDir).resolve(rawStore)
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")

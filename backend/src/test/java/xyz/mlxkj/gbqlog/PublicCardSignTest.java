@@ -83,6 +83,12 @@ class PublicCardSignTest {
         assertEquals(200, view.path("code").asInt(), view.toString());
         assertTrue(view.path("data").path("eyeball").asBoolean());
         assertEquals("BG2CARD", view.path("data").path("stationCallsign").asText());
+        assertEquals("Japan", view.path("data").path("contactCountry").asText());
+        assertEquals("日本", view.path("data").path("contactCountryZh").asText());
+        assertTrue(view.path("data").path("contactFlag").asText().contains("🇯🇵")
+                || !view.path("data").path("contactFlag").asText().isBlank(), "卡片签收页应返回收件呼号旗帜");
+        assertTrue(!view.path("data").path("contactSubdivision").asText().isBlank(), "日本呼号应返回呼号区");
+        assertEquals("China", view.path("data").path("stationCountry").asText());
 
         JsonNode signed = call(HttpMethod.POST, "/api/public/card/" + token + "/sign",
                 Map.of("callsign", "JA1CARD", "qslVia", "D", "note", "eyeball"), null);

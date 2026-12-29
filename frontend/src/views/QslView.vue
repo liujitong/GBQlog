@@ -140,7 +140,15 @@
               </div>
               <div class="qmc-main">
                 <div class="qmc-call">
-                  <span class="mono strong">{{ row.contactCallsign || '—' }}</span>
+                  <div class="qmc-call-main">
+                    <span class="mono strong">{{ row.contactCallsign || '—' }}</span>
+                    <CountryTag
+                      v-if="row.qso && (row.qso.country || row.qso.countryZh || row.qso.countryEn || row.qso.flagIso2)"
+                      :item="row.qso"
+                      class="qmc-country"
+                    />
+                    <span v-if="subdivisionText(row.qso)" class="qmc-region">{{ subdivisionText(row.qso) }}</span>
+                  </div>
                   <span v-if="row.qsoCount > 1" class="qmc-count">关联 {{ row.qsoCount }} 条 QSO</span>
                 </div>
                 <div class="qmc-meta">
@@ -300,7 +308,15 @@
           <div class="mobile-card-list received-mobile-list" v-loading="loadingReceived">
             <article v-for="row in receivedRows" :key="row.kind + '-' + row.id" class="qsl-mobile-card">
               <div class="qmc-head">
-                <span class="mono strong qmc-callname">{{ row.callsign }}</span>
+                <div class="qmc-call-main">
+                  <span class="mono strong qmc-callname">{{ row.callsign }}</span>
+                  <CountryTag
+                    v-if="row.country || row.countryZh || row.countryEn || row.flagIso2"
+                    :item="row"
+                    class="qmc-country"
+                  />
+                  <span v-if="subdivisionText(row)" class="qmc-region">{{ subdivisionText(row) }}</span>
+                </div>
                 <div class="qmc-tags">
                   <el-tag v-if="row.kind === 'CARD'" size="small" type="info" effect="plain">无 QSO 来卡</el-tag>
                   <el-tag size="small" :type="row.received ? 'success' : 'info'" effect="plain">
@@ -804,6 +820,7 @@ import api from '@/api'
 import { useAppStore } from '@/store/app'
 import { useAuthStore } from '@/store/auth'
 import { utcToLocal } from '@/utils/format'
+import { subdivisionName } from '@/utils/dxcc'
 import QRCode from 'qrcode'
 
 const { t, locale } = useI18n()
@@ -899,10 +916,7 @@ function qthText(qso) {
   return qso?.grid || qso?.qth || '—'
 }
 function subdivisionText(qso) {
-  if (!qso) return ''
-  const value = locale.value === 'en' ? qso.subdivisionEn : qso.subdivision
-  const state = qso.state || ''
-  return value || (state && state !== qso.country ? state : '')
+  return subdivisionName(qso, locale.value)
 }
 function openReceivedDetail(row) {
   if (row?.kind === 'CARD') openReceivedCard(row)
@@ -1852,6 +1866,34 @@ async function remove(row) {
     gap: 8px;
     min-height: 24px;
     font-size: 16px;
+  }
+  .qmc-call-main {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+  }
+  .qmc-call-main > .strong { flex: none; }
+  .qmc-country {
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .qmc-country :deep(.country-text) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .qmc-region {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 12px;
   }
   .qmc-count {
     flex: none;

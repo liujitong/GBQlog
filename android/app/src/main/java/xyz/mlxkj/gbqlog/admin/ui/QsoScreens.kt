@@ -258,14 +258,14 @@ private fun QsoCard(qso: Qso, onClick: () -> Unit) {
     AppCard(onClick = onClick) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = qso.callsign.orEmpty().ifBlank { "—" },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                CallsignWithDxcc(
+                    callsign = qso.callsign,
+                    flag = qso.flag,
+                    country = qso.countryLabel.takeIf { it != "—" },
+                    region = qso.regionLabel,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = TimeUtils.formatLocal(qso.qsoTimeUtc),
                     color = Muted,
@@ -274,7 +274,7 @@ private fun QsoCard(qso: Qso, onClick: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "${qso.countryLabel} · ${qso.band.orEmpty().ifBlank { "—" }} · ${qso.mode.orEmpty().ifBlank { "—" }}" +
+                text = "${qso.band.orEmpty().ifBlank { "—" }} · ${qso.mode.orEmpty().ifBlank { "—" }}" +
                     (qso.freqMhz?.let { " · ${formatNumber(it)} MHz" } ?: ""),
                 color = Muted,
                 fontSize = 13.sp,

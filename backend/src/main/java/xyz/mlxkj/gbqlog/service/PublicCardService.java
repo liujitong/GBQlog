@@ -38,6 +38,7 @@ public class PublicCardService {
     private final StationMapper stationMapper;
     private final CallsignMapper callsignMapper;
     private final AuditService auditService;
+    private final QsoService qsoService;
 
     public Map<String, Object> view(String token) {
         QslCard card = require(token);
@@ -50,12 +51,15 @@ public class PublicCardService {
         m.put("signedAt", card.getSignedAt());
         m.put("signedBy", card.getSignedBy());
         m.put("qslVia", card.getQslVia() == null ? "" : card.getQslVia());
-        m.put("contactCallsign", card.getContactCallsign() == null ? "" : card.getContactCallsign());
+        String contactCall = card.getContactCallsign() == null ? "" : card.getContactCallsign();
+        m.put("contactCallsign", contactCall);
         Qso qso = card.getQsoId() == null ? null : qsoMapper.selectById(card.getQsoId());
         Logbook lb = card.getLogbookId() == null ? null : logbookMapper.selectById(card.getLogbookId());
         Station st = lb == null || lb.getStationId() == null ? null : stationMapper.selectById(lb.getStationId());
         m.put("stationCallsign", st == null ? (lb == null ? "" : lb.getCallsign()) : st.getCallsign());
         m.put("stationName", st == null ? "" : st.getName());
+        putDxcc(m, "contact", qsoService.dxccFields(contactCall));
+        putDxcc(m, "station", qsoService.dxccFields(st == null ? (lb == null ? "" : lb.getCallsign()) : st.getCallsign()));
         m.put("qsoCallsign", qso == null ? (lb == null ? "" : lb.getCallsign()) : qso.getStationCallsign());
         m.put("qsoDate", qso == null || qso.getQsoTimeUtc() == null ? "" : qso.getQsoTimeUtc().toLocalDate().toString());
         m.put("qsoBand", qso == null ? "" : nullToEmpty(qso.getBand()));
@@ -125,6 +129,16 @@ public class PublicCardService {
     }
 
 
+
+    private static void putDxcc(Map<String, Object> out, String prefix, Map<String, Object> dxcc) {
+        out.put(prefix + "Country", dxcc.get("country"));
+        out.put(prefix + "CountryZh", dxcc.get("countryZh"));
+        out.put(prefix + "CountryEn", dxcc.get("countryEn"));
+        out.put(prefix + "Flag", dxcc.get("flag"));
+        out.put(prefix + "FlagIso2", dxcc.get("flagIso2"));
+        out.put(prefix + "Subdivision", dxcc.get("subdivision"));
+        out.put(prefix + "SubdivisionEn", dxcc.get("subdivisionEn"));
+    }
 
     private static String nullToEmpty(String s) {
         return s == null ? "" : s;

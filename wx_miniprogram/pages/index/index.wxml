@@ -63,10 +63,13 @@
 
     <view wx:for="{{rows}}" wx:key="id" class="qso-card card">
       <view class="qso-top">
-        <view class="qso-call mono">{{item.callsign}}</view>
+        <view class="qso-id">
+          <text class="qso-call mono">{{item.callsign}}</text>
+          <text wx:if="{{item.dxccText}}" class="qso-dxcc">{{item.dxccText}}</text>
+        </view>
         <view class="qso-time">{{item.timeText}}</view>
       </view>
-      <view class="qso-sub">{{item.countryLabel}} · {{item.band}} · {{item.mode}}</view>
+      <view class="qso-sub">{{item.band}} · {{item.mode}}</view>
       <view class="qso-meta">
         <text class="mono">RST {{item.rstSent}} / {{item.rstRecv}}</text>
         <text wx:if="{{item.grid}}" class="mono">网格 {{item.grid}}</text>

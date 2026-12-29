@@ -69,6 +69,41 @@ fun AppCard(
     )
 }
 
+/** 呼号右侧统一展示旗帜、DXCC 实体与下一级地区（如「🇨🇳 中国 · 江西省」）。 */
+@Composable
+fun CallsignWithDxcc(
+    callsign: String?,
+    flag: String?,
+    country: String?,
+    region: String?,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = callsign.orEmpty().ifBlank { "—" },
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        val info = listOfNotNull(
+            country?.takeIf { it.isNotBlank() },
+            region?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+        if (info.isNotEmpty()) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = listOfNotNull(flag?.takeIf { it.isNotBlank() }, info).joinToString(" "),
+                color = Muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @Composable
 fun ScreenHeader(
     title: String,

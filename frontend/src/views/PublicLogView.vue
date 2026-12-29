@@ -94,8 +94,13 @@
             </template>
           </el-table-column>
           <el-table-column label="DXCC 实体" min-width="150">
-          <template #default="{ row }"><CountryTag :item="row" /></template>
-        </el-table-column>
+            <template #default="{ row }">
+              <div class="pub-dxcc">
+                <CountryTag :item="row" />
+                <span v-if="regionText(row)" class="pub-region">· {{ regionText(row) }}</span>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="band" label="波段" width="90" />
           <el-table-column prop="mode" label="模式" width="90" />
           <el-table-column label="RST" width="110">
@@ -120,6 +125,40 @@
             </template>
           </el-table-column>
         </el-table>
+        </div>
+
+        <div class="pub-mobile-list" v-loading="loadingRows">
+          <article v-for="row in rows" :key="row.id" class="pub-mobile-card">
+            <header>
+              <div class="pmc-call">
+                <b class="mono">{{ row.callsign }}</b>
+                <span v-if="row.country || row.countryZh || row.countryEn || row.flagIso2" class="pmc-dxcc">
+                  <CountryTag :item="row" class="pmc-country" />
+                  <span v-if="regionText(row)" class="pmc-region">· {{ regionText(row) }}</span>
+                </span>
+              </div>
+              <span class="muted pmc-time">{{ utcToLocal(row.qsoTimeUtc, 'MM-DD HH:mm') }}</span>
+            </header>
+            <div class="pmc-meta">
+              <el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag>
+              <span>{{ row.mode || '—' }}</span>
+              <span class="mono">{{ row.rstSent || '—' }} / {{ row.rstRecv || '—' }}</span>
+              <span v-if="row.grid" class="mono">{{ row.grid }}</span>
+            </div>
+            <div class="pmc-tags">
+              <el-tag size="small" :type="row.qslSent === 'Y' ? 'success' : 'info'" effect="plain">
+                发卡 {{ qslSentText(row.qslSent) }}
+              </el-tag>
+              <el-tag size="small" :type="row.qslRcvd === 'Y' ? 'success' : 'info'" effect="plain">
+                收卡 {{ qslRcvdText(row.qslRcvd) }}
+              </el-tag>
+              <el-tag size="small" :type="row.confirmed ? 'success' : 'info'" effect="plain">
+                {{ row.confirmed ? '已确认' : '待确认' }}
+              </el-tag>
+              <el-tag v-if="row.signed" size="small" type="success" effect="plain">已签收</el-tag>
+            </div>
+          </article>
+          <el-empty v-if="!rows.length && !loadingRows" description="暂无公开通联记录" />
         </div>
 
         <div class="pager">
@@ -148,13 +187,15 @@ import { useRoute, useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import api from '@/api'
 import { utcToLocal } from '@/utils/format'
+import { subdivisionName } from '@/utils/dxcc'
 import CountryTag from '@/components/CountryTag.vue'
 import PublicLangBar from '@/components/PublicLangBar.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
 
-usePublicLang()
+const { locale } = usePublicLang()
 const route = useRoute()
 const router = useRouter()
+const regionText = (row) => subdivisionName(row, locale.value)
 
 const loadingBooks = ref(true)
 const site = ref({ name: 'GBQlog', icon: '' })
@@ -316,6 +357,98 @@ onMounted(async () => {
 .pub-table {
   min-width: 980px;
 }
+.pub-dxcc {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.pub-region {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pub-mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.pub-mobile-card {
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.pub-mobile-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pmc-call {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.pmc-call b {
+  flex: none;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.pmc-dxcc {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pmc-country { min-width: 0; }
+.pmc-country :deep(.country-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pmc-region {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pmc-time {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pmc-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pmc-meta > * { flex: none; }
+.pmc-meta > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pmc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
 
 .pub-head {
   display: flex;
@@ -451,6 +584,12 @@ onMounted(async () => {
 @media (max-width: 720px) {
   .pub-card {
     padding: 18px 14px 14px;
+  }
+  .pub-table-wrap {
+    display: none;
+  }
+  .pub-mobile-list {
+    display: flex;
   }
   .spacer {
     display: none;

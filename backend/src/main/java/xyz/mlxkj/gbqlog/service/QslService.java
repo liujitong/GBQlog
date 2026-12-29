@@ -488,6 +488,7 @@ public class QslService {
             m.put("countryZh", v.countryZh());
             m.put("countryEn", v.countryEn());
             m.put("flagIso2", v.flagIso2());
+            m.put("flag", v.flag());
             m.put("subdivision", v.subdivision());
             m.put("subdivisionEn", v.subdivisionEn());
             m.put("pfx", v.pfx());
@@ -514,13 +515,16 @@ public class QslService {
             m.put("qslRcvdDate", t == null ? null : t.toLocalDate());
             m.put("qslRcvdVia", c.getQslVia());
             m.put("qslSent", null);
-            m.put("country", null);
-            m.put("countryZh", null);
-            m.put("countryEn", null);
-            m.put("flagIso2", null);
-            m.put("subdivision", null);
-            m.put("subdivisionEn", null);
-            m.put("pfx", null);
+            // 无 QSO 来卡也按收件呼号补 DXCC / 地区，手机卡片上的呼号右侧同样能显示旗帜
+            Map<String, Object> cardDxcc = qsoService.dxccFields(c.getContactCallsign());
+            m.put("country", cardDxcc.get("country"));
+            m.put("countryZh", cardDxcc.get("countryZh"));
+            m.put("countryEn", cardDxcc.get("countryEn"));
+            m.put("flag", cardDxcc.get("flag"));
+            m.put("flagIso2", cardDxcc.get("flagIso2"));
+            m.put("subdivision", cardDxcc.get("subdivision"));
+            m.put("subdivisionEn", cardDxcc.get("subdivisionEn"));
+            m.put("pfx", "");
             m.put("rstSent", null);
             m.put("rstRecv", null);
             m.put("stationName", null);

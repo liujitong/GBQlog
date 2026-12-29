@@ -20,11 +20,17 @@
     <view class="card info-card">
       <view class="info-row">
         <text class="info-label">收件呼号</text>
-        <text class="info-value mono">{{card.contactCallsign || '—'}}</text>
+        <view class="info-value call-info">
+          <text class="mono">{{card.contactCallsign || '—'}}</text>
+          <text wx:if="{{contactDxccText}}" class="info-dxcc">{{contactDxccText}}</text>
+        </view>
       </view>
       <view class="info-row">
         <text class="info-label">发卡台站</text>
-        <text class="info-value mono">{{card.stationCallsign || '—'}}</text>
+        <view class="info-value call-info">
+          <text class="mono">{{card.stationCallsign || '—'}}</text>
+          <text wx:if="{{stationDxccText}}" class="info-dxcc">{{stationDxccText}}</text>
+        </view>
       </view>
       <view class="info-row" wx:if="{{card.stationName}}">
         <text class="info-label">台站名称</text>

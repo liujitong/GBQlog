@@ -285,14 +285,14 @@ private fun OutCardItem(
     AppCard {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = card.contactCallsign.orEmpty().ifBlank { "—" },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                CallsignWithDxcc(
+                    callsign = card.contactCallsign,
+                    flag = card.qso?.flag,
+                    country = card.qso?.countryLabel?.takeIf { it != "—" },
+                    region = card.qso?.regionLabel,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 StatusChip(
                     text = cardStatusText(card.status),
                     active = card.status == "SIGNED",
@@ -308,7 +308,7 @@ private fun OutCardItem(
             val qso = card.qso
             if (qso != null) {
                 Text(
-                    text = "${qso.countryLabel} · ${qso.band.orEmpty().ifBlank { "—" }} · ${qso.mode.orEmpty().ifBlank { "—" }} · ${TimeUtils.formatLocal(qso.qsoTimeUtc)}",
+                    text = "${qso.band.orEmpty().ifBlank { "—" }} · ${qso.mode.orEmpty().ifBlank { "—" }} · ${TimeUtils.formatLocal(qso.qsoTimeUtc)}",
                     color = Muted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 3.dp),
@@ -373,14 +373,14 @@ private fun ReceivedCardItem(
     AppCard {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.displayCall,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                CallsignWithDxcc(
+                    callsign = item.displayCall,
+                    flag = item.flag,
+                    country = item.countryLabel,
+                    region = item.regionLabel,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 StatusChip(
                     text = if (item.received) "已收到" else "未收到",
                     active = item.received

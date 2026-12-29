@@ -70,6 +70,15 @@ test('UTC 时间按本地时区展示', () => {
   assert.equal(fmt.viaText('B'), '卡片局')
 })
 
+test('呼号徽标：旗帜 + DXCC + 中国省份 / 日本呼号区', () => {
+  assert.equal(fmt.dxccText({ flag: '🇨🇳', country: 'China', countryZh: '中国', subdivision: '江西省' }), '🇨🇳 中国 · 江西省')
+  assert.equal(fmt.dxccText({ flag: '🇯🇵', country: 'Japan', countryZh: '日本', subdivision: '关东' }), '🇯🇵 日本 · 关东')
+  assert.equal(fmt.dxccText({ flag: '🇵🇭', country: 'Philippines', countryZh: '菲律宾' }), '🇵🇭 菲律宾')
+  assert.equal(fmt.dxccText({ country: 'China', countryZh: '中国', subdivision: '', state: '中国' }), '中国')
+  assert.equal(fmt.cardDxccText({ contactFlag: '🇯🇵', contactCountryZh: '日本', contactSubdivision: '关东' }, 'contact'), '🇯🇵 日本 · 关东')
+  assert.equal(fmt.cardDxccText(null, 'contact'), '')
+})
+
 test('GET 查询参数剔除 undefined、null 与空字符串', () => {
   assert.deepEqual(
     api.cleanQuery({ callsign: undefined, band: '', mode: null, page: 1, size: 30 }),

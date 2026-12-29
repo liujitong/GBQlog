@@ -17,6 +17,11 @@
   font-size: 32rpx;
   font-weight: 700;
 }
+.head-dxcc {
+  color: #64748b;
+  font-size: 24rpx;
+  font-weight: 500;
+}
 .status-row {
   display: flex;
   flex-wrap: wrap;

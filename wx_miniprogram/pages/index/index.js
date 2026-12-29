@@ -128,6 +128,7 @@ Page({
       id: r.id,
       callsign: r.callsign || '—',
       timeText: fmt.utcToLocal(r.qsoTimeUtc),
+      dxccText: fmt.dxccText(r),
       countryLabel: country || '—',
       band: r.band || '—',
       mode: r.mode || '—',

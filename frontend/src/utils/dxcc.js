@@ -16,3 +16,15 @@ export function countryName(item, locale) {
   }
   return item.countryEn || item.nameEn || item.country || item.name || ''
 }
+
+/**
+ * 地区展示值：中文界面用 subdivision，英文界面用 subdivisionEn；空时回落 state。
+ * 港澳台实体名本身就是地区（state 与 country 同值），同值时不重复展示。
+ */
+export function subdivisionName(item, locale = 'zh') {
+  if (!item) return ''
+  const value = isZhLocale(locale) ? item.subdivision : item.subdivisionEn
+  if (value) return value
+  const state = item.state || ''
+  return state && state !== item.country && state !== item.countryZh && state !== item.countryEn ? state : ''
+}

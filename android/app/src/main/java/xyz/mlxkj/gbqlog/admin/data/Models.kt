@@ -114,6 +114,13 @@ data class Qso(
         ?: country?.takeIf { it.isNotBlank() }
         ?: "—"
 
+    val regionLabel: String get() = subdivision?.takeIf { it.isNotBlank() }
+        ?: state?.takeIf {
+            it.isNotBlank() && !it.equals(country, true) &&
+                !it.equals(countryZh, true) && !it.equals(countryEn, true)
+        }
+        ?: ""
+
     val isConfirmed: Boolean get() = !confirmedAt.isNullOrBlank() || qslRcvd.equals("Y", true)
 
     /**
@@ -211,11 +218,31 @@ data class ReceivedItem(
     val qslRcvd: String? = null,
     val qslRcvdDate: String? = null,
     val qslRcvdVia: String? = null,
+    val country: String? = null,
+    val countryZh: String? = null,
+    val countryEn: String? = null,
+    val flag: String? = null,
+    val flagIso2: String? = null,
+    val subdivision: String? = null,
+    val subdivisionEn: String? = null,
+    val state: String? = null,
     val received: Boolean = false,
     val unbound: Boolean = false
 ) {
     val displayCall: String get() = callsign?.takeIf { it.isNotBlank() }
         ?: contactCallsign?.takeIf { it.isNotBlank() } ?: "—"
+
+    val countryLabel: String get() = countryZh?.takeIf { it.isNotBlank() }
+        ?: countryEn?.takeIf { it.isNotBlank() }
+        ?: country?.takeIf { it.isNotBlank() }
+        ?: ""
+
+    val regionLabel: String get() = subdivision?.takeIf { it.isNotBlank() }
+        ?: state?.takeIf {
+            it.isNotBlank() && !it.equals(country, true) &&
+                !it.equals(countryZh, true) && !it.equals(countryEn, true)
+        }
+        ?: ""
 }
 
 data class PairCount(

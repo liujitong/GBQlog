@@ -113,11 +113,10 @@
           <header>
             <div class="mobile-qso-call">
               <b class="mono">{{ row.callsign }}</b>
-              <CountryTag
-                v-if="row.country || row.countryZh || row.countryEn || row.flagIso2"
-                :item="row"
-                class="mobile-qso-country"
-              />
+              <span v-if="row.country || row.countryZh || row.countryEn || row.flagIso2" class="mobile-qso-dxcc">
+                <CountryTag :item="row" class="mobile-qso-country" />
+                <span v-if="subdivisionText(row)" class="mobile-qso-region">· {{ subdivisionText(row) }}</span>
+              </span>
             </div>
             <span class="muted mobile-qso-time">{{ utcToLocal(row.qsoTimeUtc) }}</span>
           </header>
@@ -451,7 +450,7 @@ import api from '@/api'
 import { isMiniProgramEnabled, fetchMiniProgramCode } from '@/utils/miniprogram'
 import { useAppStore } from '@/store/app'
 import { localToUtc, utcToLocal, nowLocalInput } from '@/utils/format'
-import { countryName } from '@/utils/dxcc'
+import { countryName, subdivisionName } from '@/utils/dxcc'
 import CountryTag from '@/components/CountryTag.vue'
 import GridCoordInput from '@/components/GridCoordInput.vue'
 
@@ -685,13 +684,7 @@ function openCreate() {
  * 两者都没有就返回空串，调用方决定显示「—」还是不显示。
  */
 function subdivisionText(row) {
-  if (!row) return ''
-  const value = locale.value === 'en' ? row.subdivisionEn : row.subdivision
-  if (value) return value
-  // 港澳台的实体名本身就是地区（subdivision 为空），此时 state 与 country 同值，
-  // 直接回落会渲染成「中国香港 · 中国香港」，所以同值不显示。
-  const state = row.state || ''
-  return state && state !== row.country ? state : ''
+  return subdivisionName(row, locale.value)
 }
 
 async function openEdit(row) {
@@ -1041,12 +1034,30 @@ function printQr() {
   line-height: 1.25;
   white-space: nowrap;
 }
+.mobile-qso-dxcc {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .mobile-qso-country {
   min-width: 0;
   color: var(--muted);
   font-size: 12px;
 }
 .mobile-qso-country :deep(.country-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mobile-qso-region {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

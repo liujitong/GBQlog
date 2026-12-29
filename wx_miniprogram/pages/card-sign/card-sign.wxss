@@ -41,6 +41,18 @@
   text-align: right;
   word-break: break-all;
 }
+.call-info {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+.info-dxcc {
+  color: #64748b;
+  font-size: 22rpx;
+  font-weight: 500;
+}
 
 .done-box {
   padding: 8rpx 0 4rpx;

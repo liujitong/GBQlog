@@ -54,7 +54,8 @@ public class PublicLogService {
 
     /** 公开列表里允许暴露的列，绝不 select * */
     private static final String[] SAFE_COLUMNS = {
-            "id", "callsign", "country", "band", "mode", "submode",
+            "id", "callsign", "country", "subdivision", "subdivision_en", "state",
+            "band", "mode", "submode",
             "qso_time_utc", "rst_sent", "rst_recv", "grid",
             "qsl_sent", "qsl_sent_via", "qsl_rcvd", "qsl_rcvd_via",
             "lotw_rcvd", "eqsl_rcvd", "confirmed_at", "signed_at", "station_callsign",
@@ -138,6 +139,9 @@ public class PublicLogService {
             m.put("flag", xyz.mlxkj.gbqlog.util.Flags.ofEntity(nvl(r.get("country"))));
             String iso = xyz.mlxkj.gbqlog.util.Flags.iso2Of(nvl(r.get("country")));
             m.put("flagIso2", iso == null ? null : iso.toLowerCase(java.util.Locale.ROOT));
+            m.put("subdivision", nvl(r.get("subdivision")));
+            m.put("subdivisionEn", nvl(r.get("subdivision_en")));
+            m.put("state", nvl(r.get("state")));
             m.put("band", nvl(r.get("band")));
             m.put("mode", nvl(r.get("mode")));
             m.put("submode", nvl(r.get("submode")));

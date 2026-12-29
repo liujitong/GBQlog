@@ -11,6 +11,8 @@ Page({
     card: {},
     signedAtText: '',
     viaText: '',
+    contactDxccText: '',
+    stationDxccText: '',
     form: { callsign: '', note: '' },
     saving: false
   },
@@ -46,6 +48,8 @@ Page({
         card,
         signedAtText: fmt.utcToLocal(card.signedAt),
         viaText: card.qslVia ? fmt.viaText(card.qslVia) : '',
+        contactDxccText: fmt.cardDxccText(card, 'contact'),
+        stationDxccText: fmt.cardDxccText(card, 'station'),
         form: {
           callsign: prev.callsign || card.contactCallsign || '',
           note: prev.note || ''

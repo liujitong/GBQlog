@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -155,26 +156,29 @@ private fun DashboardContent(data: DashboardData) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CallsignWithDxcc(
+                                            callsign = qso.callsign,
+                                            flag = qso.flag,
+                                            country = qso.countryLabel.takeIf { it != "—" },
+                                            region = qso.regionLabel,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = TimeUtils.formatLocal(qso.qsoTimeUtc),
+                                            color = Subtle,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                     Text(
-                                        text = qso.callsign.orEmpty().ifBlank { "—" },
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${qso.countryLabel} · ${qso.band.orEmpty()} ${qso.mode.orEmpty()}",
+                                        text = "${qso.band.orEmpty()} ${qso.mode.orEmpty()}".trim().ifBlank { "—" },
                                         color = Muted,
                                         fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = TimeUtils.formatLocal(qso.qsoTimeUtc),
-                                    color = Subtle,
-                                    fontSize = 12.sp
-                                )
                             }
                         }
                     }

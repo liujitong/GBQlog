@@ -217,11 +217,29 @@ test('1.80.1 手机端 QSO 卡片呼号旁展示国旗与 DXCC', () => {
   assert.match(qsoList, /class="mobile-qso-call"/, '手机端 QSO 卡片缺少呼号信息组')
   assert.match(
     qsoList,
-    /<div class="mobile-qso-call">\s*<b class="mono">\{\{ row\.callsign \}\}<\/b>\s*<CountryTag[\s\S]*?:item="row"[\s\S]*?class="mobile-qso-country"/,
+    /<div class="mobile-qso-call">\s*<b class="mono">\{\{ row\.callsign \}\}<\/b>[\s\S]*?<CountryTag[\s\S]*?:item="row"[\s\S]*?class="mobile-qso-country"/,
     '手机端 QSO 卡片呼号旁未展示国旗与 DXCC'
   )
   assert.match(qsoList, /\.mobile-qso-country\s*\{/, '缺少手机端 DXCC 展示样式')
   assert.match(qsoList, /\.mobile-qso-country :deep\(\.country-text\)/, '缺少长实体名截断样式')
+  assert.match(qsoList, /mobile-qso-region/, '手机端 QSO 卡片缺少地区展示')
+})
+
+test('1.80.3 手机端所有呼号展示旗帜、DXCC 与地区', () => {
+  assert.match(qsoList, /class="mobile-qso-dxcc"[\s\S]*?mobile-qso-region/, 'QSO 手机卡片应展示地区')
+  const qsl = fs.readFileSync(path.join(root, 'src/views/QslView.vue'), 'utf8')
+  assert.match(qsl, /class="qmc-call-main"[\s\S]*?<CountryTag[\s\S]*?:item="row\.qso"[\s\S]*?qmc-region/, '寄卡手机卡片应在呼号旁展示旗帜与地区')
+  assert.match(qsl, /class="qmc-call-main"[\s\S]*?<CountryTag[\s\S]*?:item="row"[\s\S]*?qmc-region/, '收卡手机卡片应在呼号旁展示旗帜与地区')
+  const publicLog = fs.readFileSync(path.join(root, 'src/views/PublicLogView.vue'), 'utf8')
+  assert.match(publicLog, /class="pmc-dxcc"[\s\S]*?<CountryTag[\s\S]*?:item="row"[\s\S]*?pmc-region/, '公开日志手机卡片应展示旗帜与地区')
+  const publicQso = fs.readFileSync(path.join(root, 'src/views/PublicQsoView.vue'), 'utf8')
+  assert.match(publicQso, /class="call-dxcc"[\s\S]*?<CountryTag[\s\S]*?:item="qso"[\s\S]*?call-region/, '通联确认页呼号旁应展示旗帜与地区')
+  const publicCard = fs.readFileSync(path.join(root, 'src/views/PublicCardView.vue'), 'utf8')
+  assert.match(publicCard, /class="mono call-with-dxcc"[\s\S]*?<CountryTag[\s\S]*?:item="contactItem"/, '卡片签收页收件呼号旁应展示旗帜与地区')
+  const miniIndex = fs.readFileSync(path.join(root, '..', 'wx_miniprogram/pages/index/index.wxml'), 'utf8')
+  assert.match(miniIndex, /class="qso-id"[\s\S]*?qso-dxcc/, '小程序公开日志卡片应在呼号旁展示旗帜、DXCC 与地区')
+  const miniFormat = fs.readFileSync(path.join(root, '..', 'wx_miniprogram/utils/format.js'), 'utf8')
+  assert.match(miniFormat, /function dxccText/, '小程序缺少旗帜与 DXCC 文案工具')
 })
 
 test('1.80.2 管理端系统更新弹窗展示下载进度与当前操作', () => {

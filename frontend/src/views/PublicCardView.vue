@@ -17,8 +17,26 @@
       <template v-else>
         <section class="block">
           <div class="row"><span class="muted">卡片编号</span><b class="mono">{{ card.qslNo }}</b></div>
-          <div class="row"><span class="muted">收件呼号</span><b class="mono">{{ card.contactCallsign || '—' }}</b></div>
-          <div class="row"><span class="muted">发卡台站</span><b class="mono">{{ card.stationCallsign || '—' }}</b></div>
+          <div class="row">
+            <span class="muted">收件呼号</span>
+            <b class="mono call-with-dxcc">
+              <span>{{ card.contactCallsign || '—' }}</span>
+              <template v-if="contactItem">
+                <CountryTag :item="contactItem" />
+                <span v-if="contactRegion" class="region">· {{ contactRegion }}</span>
+              </template>
+            </b>
+          </div>
+          <div class="row">
+            <span class="muted">发卡台站</span>
+            <b class="mono call-with-dxcc">
+              <span>{{ card.stationCallsign || '—' }}</span>
+              <template v-if="stationItem">
+                <CountryTag :item="stationItem" />
+                <span v-if="stationRegion" class="region">· {{ stationRegion }}</span>
+              </template>
+            </b>
+          </div>
           <div class="row" v-if="card.qsoDate"><span class="muted">对应通联</span><b>{{ card.qsoDate }} {{ card.qsoBand }} {{ card.qsoMode }}</b></div>
           <div class="row" v-if="card.eyeball"><span class="muted">类型</span><b>Eyeball / 无关联 QSO 卡片</b></div>
         </section>
@@ -53,11 +71,12 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled } from '@element-plus/icons-vue'
 import api from '@/api'
+import CountryTag from '@/components/CountryTag.vue'
 
 const route = useRoute()
 const loading = ref(true)
@@ -65,6 +84,21 @@ const error = ref('')
 const saving = ref(false)
 const card = ref({})
 const form = reactive({ callsign: '', note: '' })
+
+function makeItem(prefix, c) {
+  if (!c[prefix + 'Country'] && !c[prefix + 'CountryZh'] && !c[prefix + 'CountryEn'] && !c[prefix + 'FlagIso2']) return null
+  return {
+    country: c[prefix + 'Country'],
+    countryZh: c[prefix + 'CountryZh'],
+    countryEn: c[prefix + 'CountryEn'],
+    flag: c[prefix + 'Flag'],
+    flagIso2: c[prefix + 'FlagIso2']
+  }
+}
+const contactItem = computed(() => makeItem('contact', card.value))
+const stationItem = computed(() => makeItem('station', card.value))
+const contactRegion = computed(() => card.value.contactSubdivision || card.value.contactSubdivisionEn || '')
+const stationRegion = computed(() => card.value.stationSubdivision || card.value.stationSubdivisionEn || '')
 
 const viaText = (v) => ({ B: '卡片局', D: '直邮', H: '面交', E: '电子', M: '管理员' }[v] || v)
 
@@ -109,7 +143,9 @@ async function doSign() {
 .public-card { width: min(680px, 100%); background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(15, 23, 42, .06); }
 .head h1 { margin: 0 0 4px; font-size: 22px; }
 .block { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin: 18px 0; }
-.row { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 5px 0; }
+.call-with-dxcc { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; text-align: right; }
+.call-with-dxcc .region { color: #64748b; font-size: 12px; font-weight: 500; }
 .done { display: flex; gap: 12px; align-items: center; margin-top: 16px; color: #15803d; }
 .done .el-icon { font-size: 30px; }
 .sign-form { margin-top: 16px; }
