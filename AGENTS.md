@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.79.1**（2026-12-28 核对）
+> - 适用版本：**1.79.2**（2026-12-29 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -22,7 +22,7 @@
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
 | 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src 三件套资产上传 Release；详见 §9 |
-| 当前测试基线 | 后端 **144** 项、前端 smoke **17** 项（1.79.1 时实测） |
+| 当前测试基线 | 后端 **144** 项、前端 smoke **18** 项（1.79.2 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -74,7 +74,7 @@ gbqlog/
 - 数据导入导出：`DataMigrationService`（完整 JSON 迁移包）；`AdifService`（ADIF/CSV，已移除 QLog SQLite 导入）；`LegacyDumpService`（老 mysqldump 兼容）。
 - ADIF 按字段导出（1.79）：`GET /api/logbooks/{id}/adif/export-fields` 返回字段目录（10 组 67 字段 + 6 预设：`all/lotw/wavelog/awards/contest/minimal`）；`GET /api/logbooks/{id}/adif/export` 增加可选 `preset`、`fields`（逗号分隔 ADIF 标签；未知字段/预设返回 400；都不传 = 全量）。`AdifService.REQUIRED_EXPORT_FIELDS`（`CALL`/`QSO_DATE`/`TIME_ON`）始终写入。**修改 `adifRecord` 输出字段时必须同步 `EXPORT_GROUP_FIELDS` 目录，测试 `AdifExportFieldIntegrationTest` 会校验全量标签都在目录内**。前端 `ImportExportView`（`/import-export`，第三方数据管理 → 导入/导出）按预设/分组勾选；ADIF 导入与 CSV 导出同页。
 - 通联实验室（1.79）：`GET /api/stats/lab`（`StatService.labStats`）返回 365 天活动热力图、连续天数、12 项成就、DXCC 首通时间线、10 项奖项、波段×UTC 时段、各波段 DXCC；全部实时聚合现有表，**不新增表/迁移**。
-- 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 用批量 `in` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
+- 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 与首条 QSO 摘要（`QslCard.qso`）用批量 `in`/`selectBatchIds` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
 - 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
 
 ### 前端
@@ -84,7 +84,7 @@ gbqlog/
   `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`LabView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`ImportExportView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
 - `src/api/index.js`：axios 实例；**响应拦截器已经解包 `data`**，组件里 `await api.get()` 得到的是业务对象，不是 `{code,data}`；401 自动 refresh 一次；token 存 `localStorage`：`gbq_access_token` / `gbq_refresh_token` / `gbq_user`。
 - 响应式（1.70）：桌面侧栏、平板折叠、手机抽屉 + 底部导航；QSO 手机卡片流；表格/弹窗/抽屉适配 360–1920。新增页面必须测 390 / 1440 宽度无横向溢出。
-- 响应式（1.79）：QSO 手机卡片统一高度、筛选面板在 ≤640 默认折叠为「筛选条件」条；QSL 寄卡/收卡在 ≤640 使用卡片流，桌面表操作列改为「主操作 + 更多」下拉并隐藏窄屏次要列（<1680 隐藏邮寄方式/寄卡方式/备注）；统计概览/仪表盘/通联实验室卡片统一等高（桌面 4/6/5 列、手机 2 列）。
+- 响应式（1.79）：QSO 手机卡片统一高度、筛选面板在 ≤640 默认折叠为「筛选条件」条；QSL 寄卡/收卡在 ≤640 使用卡片流，桌面表自 1.79.2 起改为 QSO 日志同款表格（时间/呼号/波段·模式/RST/台站/DXCC/QTH + 卡片号/状态/卡面缩略图 + 固定右侧圆形图标操作列），1440 宽单屏完整显示、不再隐藏次要列或用「主操作 + 更多」；统计概览/仪表盘/通联实验室卡片统一等高（桌面 4/6/5 列、手机 2 列）。
 - 构建：Vite 6；`npm run dev`（5173，代理 `/api`→8080）；`npm run build`；`npm run preview`（8088，代理同 Docker 入口，用于本地/内网验收）。
 - 测试：Node 原生 `node:test` 静态断言 `frontend/tests/*.test.mjs`，`npm run test:smoke`。
 
@@ -184,7 +184,7 @@ docker compose up -d --build
 - 呼号/台站/日志簿：`callsign → station`；建台站自动复用/新建该呼号 logbook；一个呼号一本日志簿；不要按台站拆簿。
 - 台站/设备归档：`archived` 布尔；归档台站不能新建 QSO；保留历史编辑。
 
-### 4.3 QSL 卡片（1.75~1.78 重点，易回归）
+### 4.3 QSL 卡片（1.75~1.79 重点，易回归）
 
 **一卡多 QSO**（V43）：`qsl_card_qso(card_id,qso_id)`；`QslService.resolveQsoIds/linkCardQso/qsoIdsOf/enrichQsoLinks`。创建/编辑可多选同呼号 QSO；只允许同一对方呼号；`qsl_card.qso_id` 保留首条；寄卡签收/收到/公开签收同步所有关联 QSO 的 `qsl_sent/qsl_rcvd`。`QslCard.qsoIds/qsoCount` 为 transient。
 
@@ -195,7 +195,7 @@ docker compose up -d --build
 - `QslService.enrichFaces` 在列表/创建/操作/巡检返回 `faceKind (PHYSICAL/ELECTRONIC)`、`faceState (OK/MISSING/INVALID)`、`faceIssue`；`imageName` 为卡面库名称。`QslImageService.faceIssue(url)` 检查本地文件/https 图片（5 分钟缓存）。
 - 实体卡无图 → 400 `实体卡必须选择卡片图片库中的卡面`；`qsl_images` 写入也校验 URL；`/api/qsl-images` 现在是系统自动编号（1.78）。
 - 电子卡发送 `QslEmailService.send`：发送前锁定模板（`resolveSendTemplate`：显式 templateId 或当前用户最近有背景图模板），校验背景，**先校验再发信**；成功后 `image_code=NULL`、`image_url=template.background_url`、`eqsl_template_id=template.id`；邮件用 `MailService.sendHtmlWithAttachment` 把 canvas 渲染图作为**图片附件**发送（`QSL_<qslNo>_<对方呼号>.png`，记录只存背景 URL，不存渲染图），响应含 `attachment`。**邮件正文不再内嵌卡片图/不用 `cid:qslcard`**。模板无背景图 → 400，不会发空卡。`eqsl` 邮件默认模板为中英双语附件说明版式，占位符 `{{qslFileName}}`；`MailTemplateService.value` 检测到旧保存正文含 `cid:qslcard` 自动回退新版默认模板。
-- 前端 QSL `QslView`：卡片表「卡面」列：OK→缩略图+编号/名称+打开；无 code 有有效 URL→缩略图+“电子卡”+打开；MISSING→tag「卡面缺失」+tooltip；INVALID→tag「卡面失效」+tooltip「卡面图片失效，请重新上传」。不再只显示 `—`。卡面选择器 label 优先 `name`，再 code；失效项禁用。
+- 前端 QSL `QslView`：1.79.2 起寄卡/收卡桌面表为 `.qsl-desktop-table`（QSO 日志同款：时间、呼号、波段/模式、RST、台站、DXCC、QTH + 卡片号/状态/卡面，固定右侧 `.row-actions` 圆形图标按钮；寄卡为主操作/编辑/签收确认链接/删除，收卡为编辑/标记收到或撤销收到/删除，双击行打开编辑）。卡面列：OK→缩略图（点击预览，title 优先 `imageName || imageCode`）；无 code 有有效 URL→缩略图；MISSING/INVALID→短标签+tooltip。卡面选择器 label 优先 `name`，再 code；失效项禁用。
 - `QslView` 新建/编辑（含收卡 dialog）有「卡片来源」实体/电子；实体必选卡面；电子选模板；图片库管理新增/编辑只填名称（必填）+图片，编号系统生成只读；`QslView` 收卡弹窗也要求卡面，不再允许无卡面入库。
 - 旧数据迁移：
   - `V45__qsl_face_unify.sql`：加 `qsl_card.eqsl_template_id`；空串归一 NULL；`note LIKE '%电子 QSL%'` 且空卡面用最新模板背景回填；已有模板图回填模板 id。实体卡空卡面不猜，留巡检。
@@ -204,7 +204,8 @@ docker compose up -d --build
   - 卡面巡检：`GET /api/qsl/face-issues`（可读日志簿范围）、`POST /api/qsl/{id}/face`（`{cardType,imageCode|eqslTemplateId|imageUrl}`）、`POST /api/qsl/{id}/face/upload`（multipart `file`）、`POST /api/admin/qsl-face/migrate-legacy`（管理员）。QslView 管理员 tab「卡面巡检」可按 MISSING/INVALID 过滤、逐条选图库/模板修复、实体卡“重新上传”、手动迁移遗留外链；写 `QSL_FACE_REPAIR` / `QSL_FACE_MIGRATE` 审计。
 - 图片库 `/api/qsl-images`：`create` 忽略 code 自行生成 `IMGyyMMddHHmmssRR`，name 必填；`update` 忽略 code（只改 name/imageUrl/note）；`createWithCode` 仅迁移/补图保留旧 code 用；`createAuto` 用于补图新编号。`saveUpload` 保存 `uploads/qsl/<uuid>.<ext>` 返回 `/api/public/qsl-image/...`。
 - 电子 QSL 模板 `/api/qsl-email/templates`：非空 backgroundUrl 保存时也会校验 URL；`/api/qsl-email/upload` 返回本地 URL；`/api/qsl-email/send` body `{qsoId,to,templateId,lang,imageBase64}`（`imageBase64` 支持 `data:image/png|jpeg|webp;base64,...` 或纯 base64，默认 png）。
-- 收卡管理：QSO 收卡与无 QSO 来卡服务端合并分页；无 QSO 来卡字段在 `receivedPage` 返回 `contactCallsign/note/imageCode/imageUrl/eqslTemplateId`。
+- 收卡管理：QSO 收卡与无 QSO 来卡服务端合并分页；`receivedPage` 用 `QsoService.toViews` 批量补充 RST、台站、DXCC（countryZh/En/flagIso2/subdivision）、QTH(grid/state)、pfx 等字段；无 QSO 来卡字段为 `contactCallsign/note/imageCode/imageUrl/eqslTemplateId`，其余显示占位。
+- 寄卡列表 QSO 摘要：`QslCard.qso`（transient `QsoView`）在 `QslService.page()` 的 `enrichQsoSummary` 中按首条关联 QSO 批量带出；用于寄卡表显示 RST、台站、DXCC、QTH、波段/模式、时间和卡面缩略图。
 
 ### 4.4 LoTW
 
@@ -230,7 +231,7 @@ docker compose up -d --build
 - 1.71：移除 QLog SQLite 导入；只保留 ADIF/CSV；审计保留策略；SMTP/模板分离；运行状态纯文本；地图台站聚合；登录失败限流。
 - 1.70：全平台响应式；此后的页面/弹窗都要求 390/1440 检查。
 - 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号。**下一个新迁移是 V47**。
-- V45/V46 已在 1.78.0 中应用；1.79.x 无新迁移（1.79.0、1.79.1 已发布 GitHub/Gitee，1.79.1 为导入/导出页面迁移）；公网仍为 1.78.0。
+- V45/V46 已在 1.78.0 中应用；1.79.x 无新迁移（1.79.0、1.79.1、1.79.2 均已发布 GitHub/Gitee，1.79.1 为导入/导出页面迁移，1.79.2 为 QSL 收发管理表格改版）；公网仍为 1.78.0。
 
 ---
 
@@ -388,7 +389,7 @@ docker compose up -d --build
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
-代码在当前仓库（1.79.1，tag v1.79.1）。
+代码在当前仓库（1.79.2，tag v1.79.2）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -410,4 +411,4 @@ docker compose up -d --build
 
 ---
 
-*最后核对：2026-12-28；版本 1.79.1（已发布 GitHub/Gitee）；公网 1.78.0；后端 144 测试 / 前端 17 项 smoke。*
+*最后核对：2026-12-29；版本 1.79.2（已构建，待发布）；公网 1.78.0；后端 144 测试 / 前端 18 项 smoke。*

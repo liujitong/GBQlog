@@ -192,6 +192,12 @@ class QslFaceIntegrationTest {
         assertEquals("OK", ecard.path("faceState").asText());
         assertEquals("ELECTRONIC", ecard.path("faceKind").asText());
         assertEquals(IMG_URL, ecard.path("imageUrl").asText());
+        // 列表带出首条关联 QSO 摘要，供 QSL 收发管理按 QSO 日志风格展示
+        assertEquals("卡面测试台", ecard.path("qso").path("stationName").asText());
+        assertEquals("-08", ecard.path("qso").path("rstSent").asText());
+        assertEquals("-13", ecard.path("qso").path("rstRecv").asText());
+        assertEquals("PM95", ecard.path("qso").path("grid").asText());
+        assertEquals("20m", ecard.path("qso").path("band").asText());
 
         // 6) 历史电子卡空卡面 + 历史物理卡失效/空卡面进入巡检
         long uid = jdbc.queryForObject("SELECT id FROM app_user WHERE username='admin'", Long.class);

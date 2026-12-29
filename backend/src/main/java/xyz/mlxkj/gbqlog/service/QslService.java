@@ -19,6 +19,7 @@ import xyz.mlxkj.gbqlog.domain.entity.EqslTemplate;
 import xyz.mlxkj.gbqlog.domain.entity.Station;
 import xyz.mlxkj.gbqlog.domain.entity.QslCardQso;
 import xyz.mlxkj.gbqlog.dto.DomainDtos;
+import xyz.mlxkj.gbqlog.dto.QsoDtos;
 import xyz.mlxkj.gbqlog.mapper.CardExchangeMapper;
 import xyz.mlxkj.gbqlog.mapper.QsoMapper;
 import xyz.mlxkj.gbqlog.mapper.QslCardMapper;
@@ -50,6 +51,7 @@ public class QslService {
     private final QslImageService imageService;
     private final EqslTemplateMapper templateMapper;
     private final StationMapper stationMapper;
+    private final QsoService qsoService;
     private final AccessService accessService;
     private final AuditService auditService;
 
@@ -87,6 +89,7 @@ public class QslService {
         enrichImages(result.getRecords());
         enrichQsoLinks(result.getRecords());
         enrichFaces(result.getRecords());
+        enrichQsoSummary(result.getRecords());
         return PageResult.of(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
@@ -427,11 +430,7 @@ public class QslService {
                 ? user.id() : null;
         var w = Wrappers.<Qso>lambdaQuery()
                 .eq(Qso::getLogbookId, logbookId)
-                .eq(Qso::getDeleted, false)
-                .select(Qso::getId, Qso::getCallsign, Qso::getBand, Qso::getMode,
-                        Qso::getQsoTimeUtc, Qso::getQslRcvd, Qso::getQslRcvdDate,
-                        Qso::getQslRcvdVia, Qso::getQslSent, Qso::getCountry,
-                        Qso::getGrid, Qso::getState, Qso::getRemark);
+                .eq(Qso::getDeleted, false);
         if (operatorId != null) {
             w.eq(Qso::getOperatorUserId, operatorId);
         }
@@ -469,24 +468,34 @@ public class QslService {
         List<QslCard> cards = cardMapper.selectList(cw);
 
         List<Map<String, Object>> merged = new ArrayList<>();
-        for (Qso q : qsos) {
+        List<QsoDtos.QsoView> qsoViews = qsoService.toViews(qsos);
+        for (QsoDtos.QsoView v : qsoViews) {
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", q.getId());
+            m.put("id", v.id());
             m.put("kind", "QSO");
-            m.put("callsign", q.getCallsign());
-            m.put("band", q.getBand());
-            m.put("mode", q.getMode());
-            m.put("qsoTimeUtc", q.getQsoTimeUtc());
-            m.put("qslRcvd", q.getQslRcvd());
-            m.put("qslRcvdDate", q.getQslRcvdDate());
-            m.put("qslRcvdVia", q.getQslRcvdVia());
-            m.put("qslSent", q.getQslSent());
-            m.put("country", q.getCountry());
-            m.put("grid", q.getGrid());
-            m.put("state", q.getState());
-            m.put("remark", q.getRemark());
-            m.put("received", "Y".equalsIgnoreCase(q.getQslRcvd()));
-            m.put("_sort", q.getQsoTimeUtc());
+            m.put("callsign", v.callsign());
+            m.put("band", v.band());
+            m.put("mode", v.mode());
+            m.put("qsoTimeUtc", v.qsoTimeUtc());
+            m.put("rstSent", v.rstSent());
+            m.put("rstRecv", v.rstRecv());
+            m.put("stationName", v.stationName());
+            m.put("qslRcvd", v.qslRcvd());
+            m.put("qslRcvdDate", v.qslRcvdDate());
+            m.put("qslRcvdVia", v.qslRcvdVia());
+            m.put("qslSent", v.qslSent());
+            m.put("country", v.country());
+            m.put("countryZh", v.countryZh());
+            m.put("countryEn", v.countryEn());
+            m.put("flagIso2", v.flagIso2());
+            m.put("subdivision", v.subdivision());
+            m.put("subdivisionEn", v.subdivisionEn());
+            m.put("pfx", v.pfx());
+            m.put("grid", v.grid());
+            m.put("state", v.state());
+            m.put("remark", v.remark());
+            m.put("received", "Y".equalsIgnoreCase(v.qslRcvd()));
+            m.put("_sort", v.qsoTimeUtc());
             merged.add(m);
         }
         for (QslCard c : cards) {
@@ -506,6 +515,15 @@ public class QslService {
             m.put("qslRcvdVia", c.getQslVia());
             m.put("qslSent", null);
             m.put("country", null);
+            m.put("countryZh", null);
+            m.put("countryEn", null);
+            m.put("flagIso2", null);
+            m.put("subdivision", null);
+            m.put("subdivisionEn", null);
+            m.put("pfx", null);
+            m.put("rstSent", null);
+            m.put("rstRecv", null);
+            m.put("stationName", null);
             m.put("grid", null);
             m.put("state", null);
             m.put("remark", c.getNote());
@@ -1104,6 +1122,26 @@ public class QslService {
             }
             card.setQsoIds(ids);
             card.setQsoCount(ids.size());
+        }
+    }
+
+    /** 列表按 QSO 日志风格展示：批量带出每张卡片首条关联 QSO 的完整视图（一次查询，避免 N+1）。 */
+    private void enrichQsoSummary(List<QslCard> cards) {
+        if (cards == null || cards.isEmpty()) return;
+        List<Long> firstQsoIds = new ArrayList<>();
+        for (QslCard c : cards) {
+            Long id = c.getQsoIds() != null && !c.getQsoIds().isEmpty() ? c.getQsoIds().get(0) : c.getQsoId();
+            if (id != null) firstQsoIds.add(id);
+        }
+        if (firstQsoIds.isEmpty()) return;
+        List<Qso> qsos = qsoMapper.selectBatchIds(firstQsoIds.stream().distinct().toList());
+        Map<Long, QsoDtos.QsoView> byId = new LinkedHashMap<>();
+        for (QsoDtos.QsoView v : qsoService.toViews(qsos)) {
+            if (v.id() != null) byId.put(v.id(), v);
+        }
+        for (QslCard c : cards) {
+            Long id = c.getQsoIds() != null && !c.getQsoIds().isEmpty() ? c.getQsoIds().get(0) : c.getQsoId();
+            if (id != null) c.setQso(byId.get(id));
         }
     }
 

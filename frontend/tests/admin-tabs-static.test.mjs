@@ -187,3 +187,15 @@ test('1.78 卡面编号系统生成、名称自定义', () => {
   assert.match(qsl, /自定义名称/, '缺少自定义名称输入')
   assert.match(qsl, /row\.imageName \|\| row\.imageCode/, '卡片列表应优先展示自定义名称')
 })
+
+test('1.79.2 QSL 收发管理改版为 QSO 日志表格风格', () => {
+  const qsl = fs.readFileSync(path.join(root, 'src/views/QslView.vue'), 'utf8')
+  assert.match(qsl, /qsl-desktop-table/, '缺少 QSO 风格桌面表格')
+  assert.match(qsl, /class="row-actions"/, '缺少圆形图标操作列')
+  assert.match(qsl, /circle size="small"/, '操作按钮应为圆形')
+  assert.match(qsl, /CountryTag :item="row\.qso"/, '寄卡表应展示 DXCC')
+  assert.match(qsl, /rstText\(row\.qso\)/, '寄卡表应展示 RST')
+  assert.match(qsl, /qthText\(row\.qso\)/, '寄卡表应展示 QTH')
+  assert.match(qsl, /@row-dblclick="openReceivedDetail"/, '收卡表应支持双击打开详情')
+  assert.doesNotMatch(qsl, /这里只管理寄出的卡片/, '应移除冗长说明文案')
+})

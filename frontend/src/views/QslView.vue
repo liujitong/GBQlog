@@ -3,10 +3,7 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">{{ t('nav.qsl') }}</h2>
-        <p class="page-sub">
-          {{ logbook ? logbook.name : '请先创建日志簿' }} ·
-          管理 QSL 卡片的收发、签收与邮寄信息
-        </p>
+        <p class="page-sub">{{ logbook ? logbook.name : '请先创建日志簿' }}</p>
       </div>
       <div class="toolbar">
         <el-button :icon="Refresh" @click="load">刷新</el-button>
@@ -31,119 +28,99 @@
               批量操作（{{ selectedRows.length }}）
             </el-button>
           </div>
-          <p class="filter-hint">
-            这里只管理寄出的卡片：寄出后由对方签收，记「对方已签收」；「寄出未签收」即还没回卡的对象。
-            收到的卡片请在「收卡管理」中按 QSO 登记。
-          </p>
         </div>
 
         <div class="panel table-panel">
-          <el-table :data="rows" v-loading="loading" size="small" class="desktop-only-table" style="width: 100%" @selection-change="onSelection">
-            <el-table-column type="selection" width="44" />
-            <el-table-column prop="qslNo" label="卡片号" width="116" show-overflow-tooltip>
-              <template #default="{ row }"><span class="mono">{{ row.qslNo }}</span></template>
+          <el-table :data="rows" v-loading="loading" class="desktop-only-table qsl-desktop-table" style="width: 100%"
+                    @selection-change="onSelection" @row-dblclick="openEdit">
+            <el-table-column type="selection" width="40" />
+            <el-table-column label="时间 (本地)" width="136">
+              <template #default="{ row }">{{ utcToLocal(rowTime(row)) }}</template>
             </el-table-column>
-            <el-table-column label="方向" width="60">
-              <template #default="{ row }">
-                <el-tag size="small" :type="row.direction === 'OUT' ? 'warning' : 'success'" effect="plain">
-                  {{ row.direction === 'OUT' ? '寄出' : '收到' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="呼号" width="108">
+            <el-table-column label="呼号" width="96">
               <template #default="{ row }">
                 <span class="call-cell" :title="row.qsoCount > 1 ? `关联 ${row.qsoCount} 条 QSO` : undefined">
-                  <span class="mono strong">{{ row.contactCallsign || '—' }}</span>
+                  <span class="mono call">{{ row.contactCallsign || '—' }}</span>
                   <span v-if="row.qsoCount > 1" class="qso-count">×{{ row.qsoCount }}</span>
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="84">
+            <el-table-column label="波段 / 模式" width="100">
               <template #default="{ row }">
-                <el-tag size="small" :type="statusType(row.status)" effect="plain">{{ statusText(row.status) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column v-if="wideTable" label="邮寄方式" width="112">
-              <template #default="{ row }">
-                <el-tag size="small" effect="plain" :type="mailWayType(row.mailWay)">{{ mailWayText(row.mailWay) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column v-if="wideTable" label="寄卡方式" width="68">
-              <template #default="{ row }">
-                <span :class="{ muted: !row.qslVia }">{{ viaText(row.qslVia) }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="邮件号" width="128" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span v-if="row.mailNo" class="mono">{{ row.mailNo }}</span>
-                <span v-else-if="row.trackingNo" class="mono">{{ row.trackingNo }}</span>
+                <template v-if="row.qso?.band || row.qso?.mode">
+                  <el-tag v-if="row.qso?.band" size="small" effect="plain">{{ row.qso.band }}</el-tag>
+                  <span v-if="row.qso?.mode" class="mode-text">{{ row.qso.mode }}</span>
+                </template>
                 <span v-else class="muted">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="卡面" width="128">
+            <el-table-column label="RST" width="88">
+              <template #default="{ row }"><span class="mono">{{ rstText(row.qso) }}</span></template>
+            </el-table-column>
+            <el-table-column label="台站" width="104" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.qso?.stationName || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="DXCC" width="122" show-overflow-tooltip>
               <template #default="{ row }">
-                <div class="card-face-cell">
-                  <template v-if="row.faceState === 'OK' || (!row.faceState && cardImageUrl(row))">
-                    <el-image :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
-                              style="width: 44px; height: 30px; border-radius: 4px; flex: none"
-                              :preview-src-list="[cardImageUrl(row)]" preview-teleported>
-                      <template #error><span class="muted small">无图</span></template>
-                    </el-image>
-                    <div class="card-face-meta">
-                      <span v-if="row.imageCode" class="small" :title="row.imageCode">{{ row.imageName || row.imageCode }}</span>
-                      <span v-else class="muted small">电子卡</span>
-                      <a :href="cardImageUrl(row)" target="_blank" rel="noopener" class="small">打开</a>
-                    </div>
-                  </template>
-                  <el-tooltip v-else
-                              :content="row.faceState === 'INVALID' ? '卡面图片失效，请重新上传' : '卡面缺失，请到卡面巡检补图'"
-                              placement="top">
-                    <el-tag size="small" :type="row.faceState === 'INVALID' ? 'warning' : 'danger'" effect="plain">
-                      {{ row.faceState === 'INVALID' ? '卡面失效' : '卡面缺失' }}
-                    </el-tag>
-                  </el-tooltip>
+                <template v-if="row.qso && (row.qso.country || row.qso.countryZh)">
+                  <CountryTag :item="row.qso" />
+                  <span v-if="subdivisionText(row.qso)" class="muted region-text"> · {{ subdivisionText(row.qso) }}</span>
+                </template>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="QTH" width="72">
+              <template #default="{ row }"><span class="mono qth-text">{{ qthText(row.qso) }}</span></template>
+            </el-table-column>
+            <el-table-column prop="qslNo" label="卡片号" width="114" show-overflow-tooltip>
+              <template #default="{ row }"><span class="mono small">{{ row.qslNo }}</span></template>
+            </el-table-column>
+            <el-table-column label="状态" width="94">
+              <template #default="{ row }">
+                <div class="status-stack">
+                  <el-tag size="small" :type="statusType(row.status)" effect="plain">{{ statusText(row.status) }}</el-tag>
+                  <span v-if="row.signedAt" class="time-mini ok-text">{{ shortTime(row.signedAt) }}</span>
+                  <span v-else-if="row.sentAt" class="time-mini muted">{{ shortTime(row.sentAt) }}</span>
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="发出/收到" width="116">
+            <el-table-column label="卡面" width="56">
               <template #default="{ row }">
-                <span class="muted nowrap">{{ utcToLocal(row.sentAt || row.receivedAt) }}</span>
+                <template v-if="row.faceState === 'OK' || (!row.faceState && cardImageUrl(row))">
+                  <el-image :src="cardImageUrl(row)" fit="cover" referrerpolicy="no-referrer"
+                            class="face-thumb" :preview-src-list="[cardImageUrl(row)]" preview-teleported
+                            :title="row.imageName || row.imageCode || '电子卡'">
+                    <template #error><span class="muted small">无图</span></template>
+                  </el-image>
+                </template>
+                <el-tooltip v-else
+                            :content="row.faceState === 'INVALID' ? '卡面图片失效，请重新上传' : '卡面缺失，请到卡面巡检补图'"
+                            placement="top">
+                  <el-tag size="small" :type="row.faceState === 'INVALID' ? 'warning' : 'danger'" effect="plain">
+                    {{ row.faceState === 'INVALID' ? '失效' : '缺失' }}
+                  </el-tag>
+                </el-tooltip>
               </template>
             </el-table-column>
-            <el-table-column label="对方签收" width="96">
+            <el-table-column label="操作" width="128" fixed="right">
               <template #default="{ row }">
-                <span class="nowrap" :class="row.signedAt ? 'muted' : 'warn'">
-                  {{ row.direction === 'OUT'
-                    ? (row.signedAt ? utcToLocal(row.signedAt) : '未签收')
-                    : '—' }}
-                </span>
-              </template>
-            </el-table-column>
-            <el-table-column v-if="wideTable" prop="note" label="备注" min-width="90" show-overflow-tooltip />
-            <el-table-column label="操作" width="148" fixed="right" class-name="ops-col">
-              <template #default="{ row }">
-                <div class="ops-cell">
-                  <el-button v-if="primaryAction(row)" :type="primaryAction(row).type" size="small" class="op-main"
-                             @click="act(row, primaryAction(row).status)">
-                    {{ primaryAction(row).label }}
-                  </el-button>
-                  <span v-else class="op-done">已完成</span>
-                  <el-dropdown trigger="click" @command="(cmd) => onRowCommand(cmd, row)">
-                    <el-button size="small" class="op-more">
-                      更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item v-if="row.direction === 'OUT' && row.status === 'PENDING'" command="queue">排期</el-dropdown-item>
-                        <el-dropdown-item v-if="row.direction === 'OUT' && row.status === 'PENDING'" command="ignore">无需寄</el-dropdown-item>
-                        <el-dropdown-item v-if="row.direction === 'OUT' && !['SIGNED', 'IGNORED'].includes(row.status)" command="send-sign">
-                          签收确认链接
-                        </el-dropdown-item>
-                        <el-dropdown-item command="edit" :divided="row.direction === 'OUT' && !['SIGNED', 'IGNORED'].includes(row.status)">编辑</el-dropdown-item>
-                        <el-dropdown-item command="remove" divided class="danger-item">删除</el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
+                <div class="row-actions">
+                  <el-tooltip v-if="primaryAction(row)" :content="primaryAction(row).label" placement="top">
+                    <el-button circle size="small" plain :type="primaryAction(row).type"
+                               :icon="primaryAction(row).icon" @click="act(row, primaryAction(row).status)" />
+                  </el-tooltip>
+                  <el-tooltip v-else content="已完成" placement="top">
+                    <span class="op-done-circle"><el-icon><CircleCheckFilled /></el-icon></span>
+                  </el-tooltip>
+                  <el-tooltip content="编辑" placement="top">
+                    <el-button circle size="small" :icon="Edit" @click="openEdit(row)" />
+                  </el-tooltip>
+                  <el-tooltip content="签收确认链接" placement="top">
+                    <el-button circle size="small" :icon="Picture" @click="openSendSign(row)" />
+                  </el-tooltip>
+                  <el-tooltip content="删除" placement="top">
+                    <el-button circle size="small" type="danger" plain :icon="Delete" @click="remove(row)" />
+                  </el-tooltip>
                 </div>
               </template>
             </el-table-column>
@@ -242,50 +219,79 @@
         </div>
 
         <div class="panel table-panel">
-          <el-table :data="receivedRows" v-loading="loadingReceived" size="small" class="desktop-only-table" style="width: 100%">
-            <el-table-column label="呼号" width="140">
-              <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
+          <el-table :data="receivedRows" v-loading="loadingReceived" class="desktop-only-table qsl-desktop-table"
+                    style="width: 100%" @row-dblclick="openReceivedDetail">
+            <el-table-column label="时间 (本地)" width="126">
+              <template #default="{ row }">{{ utcToLocal(row.qsoTimeUtc) }}</template>
             </el-table-column>
-            <el-table-column label="通联时间 / 收卡时间" width="185">
+            <el-table-column label="呼号" width="96">
+              <template #default="{ row }"><span class="mono call">{{ row.callsign }}</span></template>
+            </el-table-column>
+            <el-table-column label="波段 / 模式" width="100">
               <template #default="{ row }">
-                <span class="mono">{{ utcToLocal(row.kind === 'CARD' ? row.qsoTimeUtc : row.qsoTimeUtc) }}</span>
-                <el-tag v-if="row.kind === 'CARD'" size="small" type="info" effect="plain" style="margin-left:6px">未关联 QSO</el-tag>
+                <template v-if="row.band || row.mode">
+                  <el-tag v-if="row.band" size="small" effect="plain">{{ row.band }}</el-tag>
+                  <span v-if="row.mode" class="mode-text">{{ row.mode }}</span>
+                </template>
+                <span v-else class="muted">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="波段 / 模式" width="130">
+            <el-table-column label="RST" width="88">
+              <template #default="{ row }"><span class="mono">{{ rstText(row) }}</span></template>
+            </el-table-column>
+            <el-table-column label="台站" width="102" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.stationName || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="DXCC" width="122" show-overflow-tooltip>
               <template #default="{ row }">
-                <span class="mono">{{ row.kind === 'CARD' ? '— / —' : (row.band || '—') + ' / ' + (row.mode || '—') }}</span>
+                <template v-if="row.kind !== 'CARD' && (row.country || row.countryZh)">
+                  <CountryTag :item="row" />
+                  <span v-if="subdivisionText(row)" class="muted region-text"> · {{ subdivisionText(row) }}</span>
+                </template>
+                <span v-else class="muted">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="收卡状态" width="120">
+            <el-table-column label="QTH" width="72">
+              <template #default="{ row }"><span class="mono qth-text">{{ qthText(row) }}</span></template>
+            </el-table-column>
+            <el-table-column label="收卡状态" width="104">
               <template #default="{ row }">
-                <el-tag size="small" :type="row.received ? 'success' : 'info'" effect="plain">
+                <el-tag v-if="row.kind === 'CARD'" size="small" type="info" effect="plain">无 QSO 来卡</el-tag>
+                <el-tag v-else size="small" :type="row.received ? 'success' : 'info'" effect="plain">
                   {{ row.received ? '已收到' : '未收到' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="收卡日期" width="120">
+            <el-table-column label="收卡日期" width="90">
               <template #default="{ row }">{{ row.qslRcvdDate || '—' }}</template>
             </el-table-column>
-            <el-table-column label="收卡方式" width="110">
+            <el-table-column label="收卡方式" width="72">
               <template #default="{ row }">{{ viaText(row.qslRcvdVia) || '—' }}</template>
             </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-            <el-table-column label="操作" width="170" fixed="right">
+            <el-table-column label="备注" min-width="88" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.kind === 'CARD' ? (row.remark || row.note || '—') : (row.remark || '—') }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="84" fixed="right">
               <template #default="{ row }">
-                <template v-if="row.kind === 'CARD'">
-                  <el-button text type="primary" size="small" @click="openReceivedCard(row)">编辑</el-button>
-                  <el-button text type="danger" size="small" @click="removeUnboundCard(row)">删除</el-button>
-                </template>
-                <template v-else>
-                  <el-button v-if="!row.received" text type="success" size="small" @click="openReceived(row, true)">
-                    标记收到
-                  </el-button>
-                  <el-button v-else text type="warning" size="small" @click="undoReceived(row)">
-                    撤销收到
-                  </el-button>
-                  <el-button text type="primary" size="small" @click="openReceived(row)">编辑</el-button>
-                </template>
+                <div class="row-actions">
+                  <el-tooltip content="编辑" placement="top">
+                    <el-button circle size="small" :icon="Edit"
+                               @click="row.kind === 'CARD' ? openReceivedCard(row) : openReceived(row)" />
+                  </el-tooltip>
+                  <template v-if="row.kind === 'CARD'">
+                    <el-tooltip content="删除" placement="top">
+                      <el-button circle size="small" type="danger" plain :icon="Delete" @click="removeUnboundCard(row)" />
+                    </el-tooltip>
+                  </template>
+                  <template v-else>
+                    <el-tooltip v-if="!row.received" content="标记收到" placement="top">
+                      <el-button circle size="small" type="success" :icon="CircleCheck" @click="openReceived(row, true)" />
+                    </el-tooltip>
+                    <el-tooltip v-else content="撤销收到" placement="top">
+                      <el-button circle size="small" type="warning" plain :icon="Refresh" @click="undoReceived(row)" />
+                    </el-tooltip>
+                  </template>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -351,10 +357,9 @@
                       style="width: 220px" @keyup.enter="loadExchange" />
             <el-button type="primary" :icon="Search" @click="loadExchange">查询</el-button>
             <el-button :icon="Refresh" @click="loadExchange">刷新</el-button>
-            <span class="muted" style="margin-left: 6px">系统按卡片收发状态自动记录，这里只读</span>
           </div>
 
-          <el-table :data="exchanges" v-loading="loadingExchange" size="small" style="width: 100%">
+          <el-table :data="exchanges" v-loading="loadingExchange" class="qsl-desktop-table" style="width: 100%">
             <el-table-column label="呼号" width="160">
               <template #default="{ row }"><span class="mono strong">{{ row.callsign }}</span></template>
             </el-table-column>
@@ -784,26 +789,22 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Refresh, Picture, UploadFilled } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Picture, UploadFilled, Edit, Delete, CircleCheck, Promotion, Postcard } from '@element-plus/icons-vue'
+import CountryTag from '@/components/CountryTag.vue'
 import api from '@/api'
 import { useAppStore } from '@/store/app'
 import { useAuthStore } from '@/store/auth'
 import { utcToLocal } from '@/utils/format'
 import QRCode from 'qrcode'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const app = useAppStore()
 const auth = useAuthStore()
 
 const tab = ref('cards')
-// 窄桌面（如 1440）隐藏次要列，保证主表与「主操作 + 更多」操作列不被横向截断；超宽屏再显示全部列
-const wideTable = ref(window.innerWidth >= 1680)
-function onWideResize() { wideTable.value = window.innerWidth >= 1680 }
-onMounted(() => window.addEventListener('resize', onWideResize, { passive: true }))
-onBeforeUnmount(() => window.removeEventListener('resize', onWideResize))
 const logbook = computed(() => app.currentLogbook)
 const canWrite = computed(() => app.canWrite)
 
@@ -876,6 +877,30 @@ const receivedFaceUrl = computed(() => {
 })
 function cardImageUrl(row) {
   return imageByCode.value[row?.imageCode]?.imageUrl || row?.imageUrl || ''
+}
+function rowTime(row) {
+  return row?.qso?.qsoTimeUtc || row?.sentAt || row?.receivedAt || row?.createdAt || null
+}
+function shortTime(v) {
+  const s = utcToLocal(v)
+  return s && s.length >= 16 ? s.slice(5, 16) : s
+}
+function rstText(qso) {
+  if (!qso || (!qso.rstSent && !qso.rstRecv)) return '—'
+  return `${qso.rstSent || '—'} / ${qso.rstRecv || '—'}`
+}
+function qthText(qso) {
+  return qso?.grid || qso?.qth || '—'
+}
+function subdivisionText(qso) {
+  if (!qso) return ''
+  const value = locale.value === 'en' ? qso.subdivisionEn : qso.subdivision
+  const state = qso.state || ''
+  return value || (state && state !== qso.country ? state : '')
+}
+function openReceivedDetail(row) {
+  if (row?.kind === 'CARD') openReceivedCard(row)
+  else openReceived(row)
 }
 const selectedImageUrl = computed(() => {
   if (form.cardType === 'ELECTRONIC') {
@@ -1595,12 +1620,20 @@ async function act(row, status) {
 /** 每行唯一的主操作按钮（其余收进「更多」菜单，避免操作列占满表格）。 */
 function primaryAction(row) {
   if (row.direction === 'OUT') {
-    if (['PENDING', 'QUEUED'].includes(row.status)) return { label: '标记寄出', status: 'SENT', type: 'primary' }
-    if (row.status === 'SENT') return { label: '对方已签收', status: 'SIGNED', type: 'success' }
+    if (['PENDING', 'QUEUED'].includes(row.status)) {
+      return { label: '标记寄出', status: 'SENT', type: 'primary', icon: Promotion }
+    }
+    if (row.status === 'SENT') {
+      return { label: '对方已签收', status: 'SIGNED', type: 'success', icon: CircleCheck }
+    }
     return null
   }
-  if (row.status === 'EXPECTED') return { label: '已索卡', status: 'REQUESTED', type: 'primary' }
-  if (row.status === 'REQUESTED') return { label: '标记收到', status: 'RECEIVED', type: 'success' }
+  if (row.status === 'EXPECTED') {
+    return { label: '已索卡', status: 'REQUESTED', type: 'primary', icon: Postcard }
+  }
+  if (row.status === 'REQUESTED') {
+    return { label: '标记收到', status: 'RECEIVED', type: 'success', icon: CircleCheck }
+  }
   return null
 }
 
@@ -1678,17 +1711,22 @@ async function remove(row) {
 .filter-panel {
   margin-bottom: 14px;
 }
-.filter-hint {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
-}
 .warn {
   color: var(--el-color-warning);
 }
+.ok-text { color: #16a34a; }
 .table-panel {
-  overflow: hidden;
+  overflow-x: auto;
+}
+.qsl-desktop-table { font-size: 13px; }
+.qsl-desktop-table :deep(.el-table__header th .cell),
+.qsl-desktop-table :deep(.el-table__body td .cell) {
+  white-space: nowrap;
+}
+.qsl-desktop-table :deep(.el-table__header th .cell),
+.qsl-desktop-table :deep(.el-table__body td:not(.el-table-fixed-column--right) .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
 }
 .pager {
   display: flex;
@@ -1699,21 +1737,13 @@ async function remove(row) {
 .strong {
   font-weight: 650;
 }
-.card-face-cell {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-}
-.card-face-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  max-width: 64px;
-  line-height: 1.25;
-}
+.call { font-weight: 650; }
+.qth-text { font-size: 12px; white-space: nowrap; }
+.mode-text { margin-left: 4px; font-size: 12px; color: #475569; }
+.region-text { font-size: 12px; }
+.status-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.2; }
+.time-mini { font-size: 11px; white-space: nowrap; }
+.small { font-size: 12px; }
 .nowrap { white-space: nowrap; }
 .call-cell {
   display: inline-flex;
@@ -1732,33 +1762,34 @@ async function remove(row) {
   font-size: 11px;
   font-weight: 600;
 }
-.ops-cell {
-  display: flex;
+.row-actions {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
+  flex-wrap: nowrap;
   white-space: nowrap;
 }
-.ops-cell .op-main {
-  width: 86px;
-  margin: 0;
-}
-.ops-cell .op-more {
-  width: 54px;
-  margin: 0;
-  padding: 0 8px;
-}
-.op-done {
+.row-actions .el-button + .el-button { margin-left: 0; }
+.op-done-circle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 86px;
+  width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: 50%;
+  border: 1px solid #bbf7d0;
   background: #f0fdf4;
   color: #16a34a;
-  font-size: 12px;
+  font-size: 15px;
+  flex: none;
 }
-.danger-item { color: var(--el-color-danger); }
+.face-thumb {
+  width: 36px;
+  height: 24px;
+  border-radius: 4px;
+  flex: none;
+  cursor: zoom-in;
+}
 
 /* 手机端卡片流：默认隐藏，≤640px 代替宽表格 */
 .mobile-card-list { display: none; }
@@ -1856,15 +1887,7 @@ async function remove(row) {
   color: #b45309;
   line-height: 1.5;
 }
-.card-face-meta .mono {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.card-face-meta a {
-  color: var(--primary);
-  text-decoration: none;
-}
+.danger-item { color: var(--el-color-danger); }
 .exchange-add {
   display: flex;
   gap: 8px;
@@ -1882,7 +1905,7 @@ async function remove(row) {
   }
 }
 
-.qsl-stats { display: flex; gap: 24px; margin-top: 10px; }
+.qsl-stats { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 10px; }
 .qsl-stat { display: flex; flex-direction: column; gap: 2px; }
 .qsl-stat b { font-size: 20px; line-height: 1.2; }
 .qsl-stat b.ok { color: #16a34a; }

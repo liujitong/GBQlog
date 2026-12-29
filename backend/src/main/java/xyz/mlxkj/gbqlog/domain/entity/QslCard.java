@@ -56,6 +56,9 @@ public class QslCard {
     /** 卡面库中的自定义名称（列表展示用）。 */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String imageName;
+    /** 首条关联 QSO 的完整视图（列表按 QSO 日志风格展示用，不落库）。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private xyz.mlxkj.gbqlog.dto.QsoDtos.QsoView qso;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
     private LocalDateTime createdAt;
     @com.baomidou.mybatisplus.annotation.TableField(fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT_UPDATE)
