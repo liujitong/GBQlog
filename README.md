@@ -1,202 +1,176 @@
-# GBQlog · 业余无线电通联日志管理系统
+# GBQlog 当前状态
 
-> 业余无线电通联日志管理系统（hamlogbook 重构版）：Spring Boot 3 + Vue 3 + MySQL 8，
-> 支持多操作员协作、ADIF 3.1.4 互通、Docker 一键部署，并可**直接迁移老版本数据库**。
+本文档只记录项目**当前版本的状态与进度**，按现状描述各端能力、仓库与发布状态、测试基线、待办事项和部署边界；不承担版本变更日志或历史沿革的记录职责。历史变更请看 [CHANGELOG.md](CHANGELOG.md)。
 
-![Java](https://img.shields.io/badge/Java-21-orange)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen)
-![Vue](https://img.shields.io/badge/Vue-3.5-42b883)
-![MySQL](https://img.shields.io/badge/MySQL-8.x-00758f)
-![License](https://img.shields.io/badge/License-MIT-blue)
+## 1. 当前版本与 Git 状态
 
----
-
-## 1. 它是什么
-
-GBQlog 面向个人 / 团队业余无线电台站，用于记录与管理通联（QSO）日志、QSL 卡片往来，
-并提供统计分析与对外确认能力。相比老版本，核心变化是把「用户」与「呼号 / 台站 / 日志簿」解耦：
-
-```
-用户 user ──┬── 呼号 callsign ── 台站 station ── 日志簿 logbook ── 成员(角色) ── QSO
-            └── 个人资料 / 地址 / 令牌 / 偏好
-```
-
-一次「多操作员」场景举例：N0CALL 与 BG5IOW 共同使用同一台站设备参加比赛，
-两人都可以向同一本日志簿写入 QSO，每条记录都会标记 `operator_user_id` 与 `operator_callsign`，
-统计页可按操作员分组。
-
-## 2. 功能一览
-
-| 模块 | 能力 |
+| 项目 | 当前状态 |
 | --- | --- |
-| 账号与权限 | 注册/登录、JWT 双令牌自动续期、BCrypt 密码、RSA 传输加密、邮箱验证码、接口令牌（`X-API-Token`）、系统管理员 |
-| 呼号管理 | 系统管理员事先登记呼号（执照呼号本体），登记者即视为该呼号的所有者，不再走申请/审批 |
-| 台站管理 | 多台站、梅登海德网格定位、经纬度、DXCC / CQ / ITU 自动识别；每台站可配**呼号前缀 / 后缀**，实际使用呼号由「本体 + 前后缀」派生 |
-| 日志簿 | **一个执照呼号一本**（日志簿是执照的管理单位）；台站是簿下的「地址 + 操作呼号（/5、/P）」，多台站共用一本，QSO 逐条记录所用台站；OWNER / OPERATOR / VIEWER 三级协作权限；软删除 |
-| 通联日志 | 完整 ADIF 3.1.4 字段、分页检索（呼号/波段/模式/日期/QSL 状态/关键字）、批量导入导出 |
-| DXCC | **346 个实体全部使用标准中文名**（中国 / 中国香港 / 中国澳门 / 中国台湾 / 黄岩岛 / 东沙群岛 / 南沙群岛 …），编号按 ADIF 3.1.4 官方枚举；接口同时给 `countryZh` / `countryEn`，ADIF 与 CSV 双语导出；细分到**中国 31 个省级行政区**、**日本 10 个呼号区**，列表把地区**并入 DXCC 单元格**显示（`中国 · 江西省` / `日本 · 关东`） |
-| QSL | 卡片双向状态机（寄出：待寄出→已排期→已寄出→已签收；来卡：等待→已索卡→已收到→签收）；邮寄方式（直邮·中国邮政平信/挂号信、直邮·其他方式寄递、卡片局、面交）与单号校验；**QSL 卡片图片库按编号管理**；收发往来账自动记录、只读可搜索 |
-| 统计 | 单本日志簿 + **跨日志簿全盘统计**两级，波段 / 模式 / DXCC / 年度月份分布、操作员贡献、QSL 与 LoTW 完成率，ECharts 可视化 |
-| 地图 | **独立地图页**：高德免 key 瓦片（Leaflet）；Maidenhead 4/6 位网格覆盖（颜色=通联次数）、DXCC 与省份完成度、本台台站红色钉子 |
-| 地球视角 | **三维地球 + 通联弧线**：一条 QSO 一道光束，按波段着色、按确认状态区分；悬停看呼号/实体/波段/时间，右侧 DXCC 桌面按总体/波段/模式分组，底部按数量/台站/波段/模式筛选 |
-| LoTW | 导入 `.p12` 证书 → 服务端 `SHA1withRSA` 签名 → 直传 ARRL（**无需安装 TQSL**）；可拉取已确认结果回写 |
-| 对外确认 | 签名链接让「对方台」无需注册即可**确认通联**或**签收卡片** —— 两件事独立，各自有独立时间戳与来源；同一页面还能请台站把**通信地址发到自己邮箱**；配置微信小程序后后台可生成/切换小程序码 |
-| 公开日志簿 | 日志簿可设为公开，访客免登录浏览 `/public/log`：呼号 / 时间 / 波段 / 模式 / RST / 网格 / 确认状态；**不暴露**邮箱、备注、地址、精确经纬度 |
-| 多端客户端（1.80） | `wx_miniprogram/` 微信小程序游客端（公开日志、扫码/链接、通联确认、卡片签收）；`android/` 原生 Kotlin + Compose 管理端（登录任意自建服务器、概览、QSO 增删改查、QSL 收发、日志簿公开开关）；支持后台生成小程序码并回退网页二维码 |
-| ADIF | 导出含标准字段 `MY_ANTENNA`（本方天馈）/ `ANTENNA`（对方天馈），确认与签收走 `APP_GBQLOG_*` 自定义扩展 |
-| 集成 | `POST /api/v1/qso` 供 N1MM / Logger32 / 自研脚本推送；**Wavelog 兼容 API**（`/index.php/api` v1 + `/api/v2`），WLGate / WSJT-X / N1MM 填上地址与密钥即可导入导出；OpenAPI 3 文档（Swagger UI） |
-| 运维 | Flyway 版本化建库、迁移运行记录、全量操作审计、Docker Compose 编排、容器健康检查；**系统管理 → 数据迁移**可直接导入新 schema 数据脚本或老版本 hamlogbook 整库 |
+| 当前版本 | **1.80.3** |
+| 后端版本号 | `backend/pom.xml` = 1.80.3 |
+| 前端版本号 | `frontend/package.json` / `package-lock.json` = 1.80.3 |
+| Android 版本 | `versionName = 1.80.3`，`versionCode = 18003` |
+| Docker 默认版本 | `GBQLOG_VERSION=1.80.3`（`docker/.env.example`、`docker/docker-compose.yml`） |
+| 当前分支 | `master` |
+| 最新提交 | `0f8647d`（`feat(1.80.3): 手机端呼号统一展示旗帜、DXCC 与地区`） |
+| 当前标签 | `v1.80.3` |
+| Git 远端 | GitHub 与 Gitee 的 `master`、`v1.80.3` 均已同步 |
+| 数据库迁移 | 最新为 `V47__wx_miniprogram.sql`（`mp_link` 表）；新增结构变更必须从 `V48` 开始，已发布脚本不可修改 |
+| 发布状态 | GitHub Release 与 Gitee Release 均已发布 `v1.80.3`，各 5 个上传资产并通过下载大小校验 |
+| 工作区状态 | 仓库内已追踪文件干净，无未提交改动 |
 
-### 地球视角
+### 当前 Release 资产
 
-以本台站为原点，把每条 QSO 画成一道弧线：颜色对应波段，带脉冲光束的方向感；
-按住拖动旋转、滚轮缩放、悬停查看详情。右侧 DXCC 桌面可切「总体 / 波段 / 模式」，
-底部可按数量、台站、波段、模式与确认状态筛选 —— 筛选在浏览器里完成，改一下不用等后端。
+| 资产 | 大小 | 说明 |
+| --- | ---: | --- |
+| `gbqlog-server-1.80.3.jar` | 58,732,602 B | 后端服务端 jar |
+| `gbqlog-dist-1.80.3.tar.gz` | 2,820,194 B | Web 前端 `dist/` 打包，根目录含 `index.html` |
+| `gbqlog-src-1.80.3.tar.gz` | 2,255,394 B | 源码树打包 |
+| `gbqlog-android-1.80.3.apk` | 12,370,896 B | Android 正式签名 Release 包 |
+| `gbqlog-wx-miniprogram-1.80.3.tar.gz` | 18,716 B | 微信小程序游客端源码包，根目录 `wx_miniprogram/`，AppID 为占位 `touristappid` |
 
-> 想快速看效果，可把 `tools/globe_demo.adi`（40 条覆盖全球的演示记录）导进任意日志簿，
-> **看完记得删掉**，别留在真实日志里。
+发布地址：
 
-## 3. 技术栈
+- GitHub：https://github.com/liujitong/GBQlog/releases/tag/v1.80.3
+- Gitee：https://gitee.com/liujitong/gbqlog/releases/tag/v1.80.3
 
-| 层 | 选型 | 说明 |
+### Android 签名状态
+
+- 包名：`xyz.mlxkj.gbqlog.admin`。
+- 正式 Release APK 已使用仓库外正式 release keystore 签名并通过 `apksigner verify` 校验。
+- 校验结果：APK Signature Scheme v2 通过；证书 DN 为 `CN=GBQlog, OU=LIUJITONG, O=LIUJITONG, L=Harbin, ST=Heilongjiang, C=CN`；SHA-256 证书指纹为 `88:A9:C3:B0:FB:2D:D7:CD:5E:D9:23:64:6E:65:D9:E5:E9:A5:FF:1B:02:90:48:85:0C:AA:E5:C0:8F:BE:21:43`。
+- keystore、口令和 `keystore.properties` 全部保存在仓库外，不随源码发布。
+- 当前签名配置支持 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 指向仓库外 properties 文件，`storeFile` 的相对路径按 properties 文件所在目录解析。
+
+## 2. 整体运行状态
+
+| 环境 | 当前部署版本 | 状态 |
 | --- | --- | --- |
-| 运行时 | JDK 21 | LTS，使用 record / switch pattern / text block |
-| 后端 | Spring Boot 3.3.5、Spring Security 6、MyBatis-Plus 3.5.9、Flyway 10、Apache Commons CSV | 无状态 JWT，方法级 `@PreAuthorize`；CSV 解析/导出不手写 |
-| 数据库 | MySQL 8（生产）/ H2 文件库（开发） | 双 profile，Schema 由 Flyway 管理 |
-| 前端 | Vue 3.5、Vite 6、Element Plus、Pinia、vue-i18n、ECharts | 中英双语，响应式布局 |
-| 三维 | three.js（仅地球页按需加载） | 陆地轮廓用 Natural Earth 110m 数据在浏览器里现画贴图，不依赖任何外部图片/CDN，内网可用 |
-| 部署 | Docker / Docker Compose + Nginx | 三容器：mysql / backend / frontend |
+| 公网生产环境 | 1.78.0 | 1.80.3 尚未部署，等待管理员通过系统更新或部署 Agent 上线 |
+| 内网环境 | — | 测试宿主机近期不可达，部署前需要先探测连通性 |
+| 本地开发环境 | 1.80.3 源码 | 后端可使用 H2 文件库直接启动；前端依赖可重新安装构建 |
 
-## 3. 用你自己的呼号运行
+部署后需要重点核对：
 
-本项目不内置任何个人数据。首次启动会进入安装向导：
+1. 管理后台「系统管理 → 系统更新」或部署流程是否正确拉取 1.80.3 的 jar 与前端 dist。
+2. `GET /api/meta/config` 返回的 `data.version` 是否更新为 `1.80.3`。
+3. 后端启动日志是否确认 Flyway 迁移停留在 V47，且无新增失败迁移。
+4. 前端浏览器强刷后是否加载新的静态资源 hash，避免旧缓存覆盖结果。
+5. 如需启用小程序码，部署环境是否正确注入微信小程序 AppID 与 AppSecret；未配置时系统应自动回退网页二维码。
 
-1. 设置你自己的管理员用户名和密码（或通过 `GBQLOG_ADMIN_USER` / `GBQLOG_ADMIN_PASSWORD` 指定）；
-2. 在「台站与资源 → 呼号」登记你的执照呼号，再建台站（QTH、网格/坐标）；
-3. 日志簿按执照呼号自动建立，在「第三方数据管理 → 导入/导出」导入你自己的 ADIF 或老版本数据库；
-4. 需要公开日志、LoTW、Wavelog API 时，在「个人中心 / LoTW 同步」里配置你自己的证书与令牌；
-5. 多端客户端：`wx_miniprogram/` 构建前修改 `config.js` 的 `apiBase` 与 `project.config.json` 的 `appid`；`android/` 登录页填写任意自建服务器地址，release 签名通过仓库外 `keystore.properties` 或 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 配置，详见 [docs/维护/多端部署与签名.md](docs/维护/多端部署与签名.md)。
+## 3. 各端当前能力状态
 
-示例呼号 `N0CALL`、示例台站与示例地址仅用于文档演示，可全部替换。
+### 3.1 后端服务
 
-## 4. 快速开始
+- 技术栈：Spring Boot 3.3.5、Java 21、Spring Security 6、MyBatis-Plus 3.5.9、Flyway 10、MySQL 8（生产）/ H2（开发）。
+- 账号与权限：注册/登录、JWT 双令牌续期、BCrypt 密码、RSA 传输加密、邮箱验证码、API Token、系统管理员与普通用户角色。
+- 呼号与日志簿：呼号由系统管理员登记；日志簿按执照呼号建立；一个日志簿下可有多个台站与操作员，支持 OWNER / OPERATOR / VIEWER 权限和软删除。
+- QSO 日志：完整 ADIF 字段、分页筛选、批量导入导出；ADIF 支持全量导出、按预设导出和按字段勾选导出，核心字段始终保留。
+- DXCC 与地区：内置 346 个 DXCC 实体标准中文名与英文名；支持中国 31 个省级行政区、日本 10 个呼号区；公开接口与桌面/手机列表均可返回旗帜、DXCC 实体、下一级地区与 ADIF STATE。
+- QSL 收发：寄卡与收卡双向状态流、卡片号与卡片图片库、卡片签收链接、关联多 QSO 的卡片展示；收卡支持不关联 QSO 的独立来卡；独立来卡由后端按收件呼号解析 DXCC 与地区。
+- 电子 QSL：卡片 PNG 渲染并作为邮件附件发送，邮件正文使用附件说明模板，不再内嵌卡片图片。
+- LoTW：导入 `.p12` 证书、服务端签名上传 ARRL、自动/手动拉取确认结果、逐条台站匹配与不一致巡检。
+- 对外确认与公开日志：公开日志簿免登录浏览；公开确认页与卡片签收页免登录使用；公开日志接口不返回邮箱、备注、地址、精确坐标等隐私字段。
+- 第三方集成：`POST /api/v1/qso` 推送接口；Wavelog 兼容 API（`/index.php/api` v1、`/api/v2`）；OpenAPI 3 文档。
+- 运维与更新：审计日志、系统更新检查与下载进度接口、更新器替换 jar/dist、备份与迁移向导。
 
-### 4.1 本地开发
+### 3.2 Web 管理端
+
+- 技术栈：Vue 3.5、Vite 6、Element Plus、Pinia、vue-i18n、ECharts、three.js、Leaflet。
+- 响应式：桌面端表格与手机端卡片流均已实现；QSO 日志、QSL 寄卡/收卡、公开日志在手机宽度下使用卡片布局。
+- 呼号徽标：手机端 QSO 日志卡片、QSL 寄卡/收卡卡片、公开日志卡片、公开确认页、卡片签收页均在呼号右侧展示旗帜、DXCC 实体和下一级地区；长名称截断，不挤压时间与状态标签。
+- 公开日志：桌面表格与手机卡片流并存；桌面 DXCC 列同步显示下一级地区。
+- 系统更新：系统管理页面提供更新进度弹窗，展示阶段、百分比、已下载/总字节、速度、剩余时间、步骤条与日志。
+- 地图与地球视角：地图页使用免 key 高德瓦片（可切换天地图或关闭底图），支持网格覆盖、DXCC/省级完成度与本台台站标记；地球视角按波段显示通联弧线与 DXCC 桌面筛选。
+- 公开页面：公开日志、公开确认页、卡片签收页均带多语言切换与移动端适配。
+
+### 3.3 微信小程序（`wx_miniprogram/`）
+
+- 定位：游客端，**不含登录和后台管理**，只调用 `/api/public/**` 公开接口。
+- 页面：公开日志 `pages/index/index`、扫码 `pages/scan/scan`、小程序码入口 `pages/gateway/gateway`、通联确认 `pages/confirm/confirm`、卡片签收 `pages/card-sign/card-sign`。
+- 呼号徽标：公开日志卡片、通联确认页、卡片签收页均在呼号右侧显示旗帜、DXCC 实体与下一级地区。
+- 配置状态：仓库内 `project.config.json` 的 AppID 已恢复为占位 `touristappid`；正式 AppID 与 AppSecret 不写入仓库，由部署 Agent 在本机配置或部署环境注入。
+- 入口配置：`config.js` 的 `apiBase` 为可修改的 HTTPS 站点地址；其他部署者需同时替换为自己的 `apiBase` 与小程序 AppID。
+- 测试状态：8 项 Node 单元测试通过，覆盖链接解析、查询参数清洗、时间与 QSL 文案、呼号徽标文案、工程结构校验。
+
+### 3.4 Android 管理端（`android/`）
+
+- 定位：原生 Kotlin + Jetpack Compose 后台管理客户端，登录页手动填写任意自建 GBQlog 服务器地址，不内置作者服务器地址。
+- 技术栈：AGP 9.3.2、Gradle Wrapper 9.5.0、compileSdk/targetSdk 37、minSdk 24、jvmTarget 17。
+- 页面与功能：概览、通联日志检索/新增/编辑/删除、QSL 寄卡/收卡、日志簿公开状态切换、我的/应用更新。
+- 呼号徽标：概览最近通联、QSO 日志卡片、QSL 寄卡与收卡卡片均在呼号右侧展示旗帜、DXCC 与地区；独立来卡显示后端解析出的 DXCC 与地区。
+- 应用更新：从当前登录服务器 `GET /api/meta/update?force=true` 获取 Release APK，流式下载并显示阶段、百分比、已下载/总字节、速度、剩余时间与当前操作；下载后校验大小、包名与签名证书摘要，再通过 FileProvider 调起系统安装器。
+- 当前构建状态：Debug 与 Release 均构建通过；Release 使用正式 keystore 签名并校验通过。
+- 测试状态：10 项单元测试通过，覆盖 URL 规范化、时间与模型映射、呼号地区标签、更新信息解析与格式化。
+
+## 4. 测试与构建基线
+
+以下为当前源码的实测结果：
+
+| 检查项 | 结果 | 说明 |
+| --- | --- | --- |
+| 后端全量单元测试 | **146 项通过** | `backend` 下执行 Maven 测试，H2 + Flyway V1–V47 全部启动成功 |
+| 后端打包 | 通过 | 产出 `backend/target/gbqlog-server.jar` |
+| 前端构建 | 通过 | `npm run build`，Vite 生产构建成功 |
+| 前端静态测试 | **22 项通过** | `npm run test:smoke` |
+| 微信小程序测试 | **8 项通过** | `node --test wx_miniprogram/tests/miniprogram.test.mjs` |
+| Android 单元测试 | **10 项通过** | `testDebugUnitTest` |
+| Android Debug/Release 构建 | 通过 | `assembleDebug assembleRelease` |
+| Android 正式签名校验 | 通过 | `apksigner verify` v2 签名通过，包名、版本与证书指纹核对一致 |
+
+当前验证覆盖了后端、Web 构建与静态断言、小程序纯函数测试、Android 单测与签名构建；**尚未完成** Android 真机/模拟器界面运行时验收、微信开发者工具运行时验收以及浏览器端到端截图验收。
+
+## 5. 关键配置与开源边界状态
+
+- **仓库内不保存凭据**：AppID、AppSecret、Android keystore、签名口令、GitHub/Gitee 发布令牌均只在仓库外或部署环境变量中维护。
+- **小程序通用构建**：源码包中 `project.config.json` 为占位 `touristappid`，任何部署者都可以替换为自己的 AppID；后端小程序码配置未启用时回退网页二维码。
+- **Android 通用构建**：源码无默认服务器地址；任何部署者使用自己的服务器与自己的正式 keystore 重新构建即可。
+- **数据库迁移约束**：已发布迁移 V1–V47 不可修改；后续涉及表结构变更需新增 V48 及以后脚本。
+- **公开日志隐私边界**：公开日志接口仅返回呼号、时间、波段、模式、RST、网格、DXCC、地区与公开状态字段，不返回邮箱、备注、QTH 详细地址、精确坐标。
+- **小程序真实配置状态**：微信公众平台的上传、审核与发布，以及正式 AppID/AppSecret 注入到部署环境，当前仍由部署 Agent 处理，仓库内只保留字段说明和占位值。
+
+## 6. 待办与未完成项
+
+| 项目 | 当前状态 | 下一步 |
+| --- | --- | --- |
+| 公网部署 1.80.3 | 未部署，线上仍为 1.78.0 | 管理员通过系统更新或部署 Agent 上线，并核对 `/api/meta/config` 的版本号 |
+| 内网环境验证 | 宿主机近期不可达，未验证 | 网络恢复后先探测连通性，再验证 Docker 与数据库迁移 |
+| 微信小程序线上版本 | 未在本次任务中上传/审核 | 部署 Agent 使用本机真实 AppID 配置上传并发布；仓库内保持占位配置 |
+| 微信开发者工具运行验收 | 未执行 | 导入 `wx_miniprogram/`，检查公开日志、确认页、签收页的呼号徽标与页面跳转 |
+| Android 真机/模拟器验收 | 未执行 | 安装 `gbqlog-android-1.80.3.apk`，检查登录、QSO/QSL 列表呼号徽标与应用更新流程 |
+| 下一数据库迁移 | 尚无 V48 需求 | 后续若新增表结构，按 `V48__*.sql` 新建，不改历史脚本 |
+
+## 7. 维护入口
+
+- 开发与发布约定、模块说明、测试命令：[AGENTS.md](AGENTS.md)
+- 历史版本变更：[CHANGELOG.md](CHANGELOG.md)
+- 多端客户端与接口：[docs/技术/多端客户端.md](docs/技术/多端客户端.md)
+- 多端部署与签名：[docs/维护/多端部署与签名.md](docs/维护/多端部署与签名.md)
+- 部署运维与升级：[docs/维护/部署运维.md](docs/维护/部署运维.md)
+- 微信小程序说明：[wx_miniprogram/README.md](wx_miniprogram/README.md)
+- Android 管理端说明：[android/README.md](android/README.md)
+
+本地开发与构建命令保持以下入口：
 
 ```bash
-# 后端（默认 dev profile，使用 H2 文件库，无需安装 MySQL）
+# 后端（默认 dev profile，H2 文件库）
 cd backend
-mvn spring-boot:run          # http://localhost:8080
+mvn spring-boot:run
 
 # 前端
 cd frontend
 npm install
-npm run dev                  # http://localhost:5173
+npm run dev
+npm run build
+npm run test:smoke
+
+# 微信小程序测试
+node --test wx_miniprogram/tests/miniprogram.test.mjs
+
+# Android 单测与构建
+cd android
+./gradlew testDebugUnitTest
+./gradlew assembleDebug assembleRelease
 ```
 
-默认管理员：`admin / admin123`（首次启动自动创建，请及时修改）。
-H2 控制台：<http://localhost:8080/h2-console>（JDBC URL 见 `application-dev.yml`）。
-
-### 4.2 Docker 部署
-
-```bash
-cd docker
-cp .env.example .env         # 至少改 GBQLOG_PUBLIC_URL、数据库密码、JWT/令牌密钥
-docker compose up -d --build
-# 访问 http://<服务器IP>:8088 ，首次打开会进入安装向导
-```
-
-首次启动分五步：**环境自检 → 管理员账号 → 账户模式（单管理员 / 多操作员）→ 数据（导入老库或空库开始）→ DXCC**。
-不用手工建库、不用改 SQL；老版本 `mysqldump` 与交付数据包都能直接在向导里上传。
-
-底图默认使用**高德免 key 瓦片**（Leaflet 渲染）；要换天地图在 `.env` 里设
-`GBQLOG_MAP_PROVIDER=tianditu` + `GBQLOG_TIANDITU_KEY=...`，不想加载任何底图设 `none`。
-高德/腾讯瓦片是 GCJ-02 坐标，前端会自动转换，点位不会偏移。
-
-```bash
-# 升级：改 .env 里的 GBQLOG_VERSION 后重建镜像，Flyway 自动迁移，数据卷不动
-docker compose up -d --build
-# 备份：一条命令导出 SQL（见 docs/维护/部署运维.md）
-docker compose exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction gbqlog' > backup.sql
-```
-
-详见 [docs/维护/部署运维.md](docs/维护/部署运维.md)。
-
-### 4.3 导入历史数据
-
-两条路，都**不修改**老数据：
-
-- **数据库导入**：把老版本 `hamlogbook` 库转成新版本可用的 SQL，直接
-  `mysql --default-character-set=utf8mb4 <数据.sql` 恢复。字段映射、时间口径（北京时间 −8h）、
-  港澳台与南海实体名归一，见 [docs/维护/迁移指南.md](docs/维护/迁移指南.md)。
-- **老版本整库**：登录后进「系统管理 → 数据迁移 → 老版本 logbook 整库」，
-  直接上传老的 `logbook_*.sql`（`log / station / card / mail / confirm …`），
-  填一个已登记的本台呼号即可；一个事务完成，`/5` 台站可指定。
-  字段口径见 [docs/维护/迁移指南.md](docs/维护/迁移指南.md)。
-- **QLog 桌面版**：桌面版 QLog 的 `qlog.db`（Windows 下 `%LOCALAPPDATA%\hamradio\QLog\qlog.db`）
-  在「日志簿 → 导入 ADIF / QLog」直接上传，幂等去重。见 [docs/技术/QLog导入.md](docs/技术/QLog导入.md)。
-
-
-> **暴露面**：Docker 只发布前端 8088，MySQL/后端不映射端口；nginx 对外只放行
-> SPA、`/api`（本站前端同源调用）与 Wavelog 兼容 API，Swagger/H2/Actuator 一律 403。
-
-## 5. 目录结构
-
-```
-gbqlog/
-├── backend/                 # Spring Boot 服务
-│   ├── src/main/java/xyz/mlxkj/gbqlog/
-│   │   ├── common/          # 统一响应、异常、分页
-│   │   ├── config/          # Security / MyBatis-Plus / OpenAPI / 启动初始化
-│   │   ├── controller/      # REST 接口
-│   │   ├── domain/entity/   # 表实体
-│   │   ├── dto/             # 请求 / 响应 record
-│   │   ├── mapper/          # MyBatis-Plus Mapper
-│   │   ├── security/        # JWT、API Token、当前用户
-│   │   ├── service/         # 业务逻辑（含 ADIF、DXCC、迁移）
-│   │   └── util/            # 领域工具（网格、ADIF、DXCC 等）
-│   ├── src/main/resources/
-│   │   ├── db/migration/    # Flyway V1 建表、V2 参考数据
-│   │   ├── cty.txt          # DXCC 前缀库
-│   │   └── application*.yml
-│   └── Dockerfile
-├── frontend/                # Vue 3 单页应用
-│   ├── src/{api,components,layouts,router,store,styles,utils,views}
-│   ├── nginx.conf
-│   └── Dockerfile
-├── wx_miniprogram/          # 微信小程序游客端（无登录，公开日志 + 确认/签收）
-├── android/                 # Android 管理端（Kotlin + Compose，可配置任意自建服务器）
-├── docker/                  # compose 编排与环境变量模板
-├── docs/                    # 设计 / 迁移 / 部署 / API / 多端 / 对照文档
-└── tools/                   # 辅助脚本
-```
-
-## 6. 文档索引
-
-| 文档 | 内容 |
-| --- | --- |
-| [01-系统概览](docs/技术/系统架构.md) | 目标、角色模型、领域模型、权限矩阵、与 Wavelog / QLog 的设计取舍 |
-| [02-数据库设计](docs/技术/数据库设计.md) | 表结构、索引策略、ADIF 字段映射、优化说明 |
-| [03-迁移指南](docs/维护/迁移指南.md) | 数据库导入（老库表 → 新库表映射、时间口径、实体名归一）与回滚 |
-| [04-部署运维](docs/维护/部署运维.md) | Docker 编排、环境变量、备份恢复、升级、排错 |
-| [05-API接口](docs/技术/API与集成.md) | 认证、核心接口、第三方推送、公开确认、错误码 |
-| [06-新旧功能对照](docs/README.md) | 老版本功能逐项对照与增强点 |
-| [08-Wavelog兼容API](docs/技术/Wavelog兼容API.md) | 兼容层端点、请求/响应示例、WLGate / WSJT-X / N1MM 配置、与 Wavelog 的差异 |
-| [09-多端客户端](docs/技术/多端客户端.md) | 微信小程序游客端、Android 管理端、小程序码接口与通用构建说明 |
-| [10-多端部署与签名](docs/维护/多端部署与签名.md) | 微信 AppID/AppSecret 配置、Android release keystore 签名与部署 Agent 提示词 |
-| [09-功能覆盖核对](docs/README.md) | 按老版本源码逐项核对：已实现 / 已补齐 / 形态改变 / 主动放弃 |
-| [10-QLog导入](docs/技术/QLog导入.md) | `qlog.db` 表结构、字段映射、UTC 换算、常见问题 |
-| [11-测试报告](docs/README.md) | 127 项自动化、120 项 API 全链路、13 个页面巡检、Docker 部署与真实 882 条日志验收 |
-| [CHANGELOG](CHANGELOG.md) | 版本变更记录 |
-
-## 7. 设计参考
-
-本项目在领域建模与交互上参考了三个成熟开源项目，并针对中文台站场景做了裁剪：
-
-- [Wavelog](https://github.com/wavelog/wavelog)：多操作员 / 多台站 / 日志簿权限模型、QSL 业务流
-- [QLog](https://github.com/foldynl/QLog)：桌面端交互与 `contacts` 表字段组织（本项目 `qso` 表与其高度对齐，便于 ADIF 与工具互通）
-- [TX-5DR](https://gitee.com/boybook/tx-5dr)：1.10.0 细分地区的呼号解析与区名参考（中国省级、日本呼号区；日本写作关西 / 中国地方 / 九州·冲绳，不带区号）
-
-## 8. 许可
-
-[MIT](LICENSE) © 2026 GBQlog contributors
+*状态核对日期：2026-12-29；对应版本 1.80.3（commit `0f8647d`，tag `v1.80.3`）。*
