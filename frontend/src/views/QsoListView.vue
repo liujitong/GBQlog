@@ -111,8 +111,15 @@
       <div class="mobile-qso-list" v-loading="loading">
         <article v-for="row in rows" :key="row.id" class="mobile-qso-card">
           <header>
-            <b class="mono">{{ row.callsign }}</b>
-            <span class="muted">{{ utcToLocal(row.qsoTimeUtc) }}</span>
+            <div class="mobile-qso-call">
+              <b class="mono">{{ row.callsign }}</b>
+              <CountryTag
+                v-if="row.country || row.countryZh || row.countryEn || row.flagIso2"
+                :item="row"
+                class="mobile-qso-country"
+              />
+            </div>
+            <span class="muted mobile-qso-time">{{ utcToLocal(row.qsoTimeUtc) }}</span>
           </header>
           <div class="mobile-qso-meta">
             <el-tag size="small" effect="plain">{{ row.band || '—' }}</el-tag>
@@ -1016,14 +1023,37 @@ function printQr() {
 }
 .mobile-qso-card header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+.mobile-qso-call {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
 }
 .mobile-qso-card header b {
+  flex: none;
   font-size: 17px;
+  line-height: 1.25;
+  white-space: nowrap;
 }
-.mobile-qso-card header span {
+.mobile-qso-country {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mobile-qso-country :deep(.country-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mobile-qso-time {
+  flex: none;
+  white-space: nowrap;
   font-size: 12px;
 }
 .mobile-qso-meta {

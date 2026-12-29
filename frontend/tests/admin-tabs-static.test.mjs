@@ -212,3 +212,14 @@ test('1.80.0 二维码弹窗接入小程序码，并保留网页二维码回退'
   assert.match(qsl, /v-else-if="cardSignImage"/, '缺少网页二维码回退')
   assert.match(qsl, /isMiniProgramEnabled\(\)/, 'QSL 弹窗未检查小程序配置开关')
 })
+
+test('1.80.1 手机端 QSO 卡片呼号旁展示国旗与 DXCC', () => {
+  assert.match(qsoList, /class="mobile-qso-call"/, '手机端 QSO 卡片缺少呼号信息组')
+  assert.match(
+    qsoList,
+    /<div class="mobile-qso-call">\s*<b class="mono">\{\{ row\.callsign \}\}<\/b>\s*<CountryTag[\s\S]*?:item="row"[\s\S]*?class="mobile-qso-country"/,
+    '手机端 QSO 卡片呼号旁未展示国旗与 DXCC'
+  )
+  assert.match(qsoList, /\.mobile-qso-country\s*\{/, '缺少手机端 DXCC 展示样式')
+  assert.match(qsoList, /\.mobile-qso-country :deep\(\.country-text\)/, '缺少长实体名截断样式')
+})

@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.80.0**（2026-12-29 核对）
+> - 适用版本：**1.80.1**（2026-12-29 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -25,7 +25,7 @@
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
 | 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src + APK + 小程序源码包上传 Release；详见 §9 |
-| 当前测试基线 | 后端 **144** 项、前端 smoke **18** 项（1.79.2 时实测） |
+| 当前测试基线 | 后端 **145** 项、前端 smoke **20** 项（1.80.1 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -83,7 +83,7 @@ gbqlog/
 - 更新：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist；运行卷 `/app/runtime/app.jar`（见 `docs/维护/软件更新.md`）。
 - 多端（1.80）：`WechatMiniProgramClient`（微信 access_token / 不限量小程序码接口）、`MiniProgramCodeService`（短码 `mp_link`、解析 scene、缓存 token 与重试）、`MpLink` / `MpLinkMapper`；接口 `POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`、`GET /api/public/mp/resolve?scene=`；`/api/meta/config` 新增 `miniprogramEnabled`；配置 `gbqlog.wechat.mini-program.*`（`GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`，缺省回退网页二维码）；审计 `QSO_MP_CODE_GENERATE` / `QSL_MP_CODE_GENERATE`。
 - 小程序（`wx_miniprogram/`）：游客专用，无登录、只调 `/api/public/**`；`config.js` 的 `apiBase` 与 `project.config.json` 的 `appid` 由各部署者修改（源码占位 `touristappid`）；`tests/miniprogram.test.mjs` 可在 Node 下运行。
-- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.80.0（versionCode 18000），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包，`ui/` 五个底部页签（概览/日志/QSL/日志簿/我的）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
+- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.80.1（versionCode 18001），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包，`ui/` 五个底部页签（概览/日志/QSL/日志簿/我的）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
 
 ### 前端
 
@@ -261,6 +261,7 @@ cd android
 - 数据迁移/结构：V1 建表、V2 参考数据、V41 eQSL、V42 audit IP、V43 一卡多 QSO、V44 audit System 回填、V45 QSL 卡面统一、V46 图片编号、V47 微信小程序短码 `mp_link`。**下一个新迁移是 V48**。
 - V45/V46 在 1.78.0 应用；V47 在 1.80.0 应用（`mp_link`，MySQL 8 与 H2 均验证）；1.79.x 无新迁移。
 - 1.80.0：新增 `wx_miniprogram/` 游客端与 `android/` 管理端；后端新增小程序码生成/短码解析；Web 端 QSO 确认与 QSL 签收弹窗支持切换小程序码（未配置时回退网页二维码）。
+- 1.80.1：手机端 Web 通联日志卡片在呼号旁展示国旗与 DXCC 实体名，过长名称截断且不挤压时间；Android 版本同步至 1.80.1（versionCode 18001）。
 
 ---
 
@@ -320,7 +321,7 @@ cd android
 | --- | --- | --- |
 | 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 **145** 通过；多个 Spring 上下文启动 |
 | 定向 | `mvn -B -q "-Dtest=QslFaceIntegrationTest,LotwMismatchFixTest" test` | PowerShell 必须引号 |
-| 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 **19** 通过 |
+| 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 **20** 通过 |
 | 小程序 | `node --test wx_miniprogram/tests/miniprogram.test.mjs` | 纯 Node 静态逻辑测试，当前 **6** 通过 |
 | Android 单测 | `cd android && ./gradlew testDebugUnitTest` | `UrlUtilsTest` / `TimeAndModelsTest`，当前 **6** 通过；Windows 中文路径注意事项见 §3.4 |
 | 构建 | `mvn -B -q -DskipTests package`；`npm run build`；`./gradlew assembleDebug/Release` | 产物：jar / dist / APK |
@@ -441,7 +442,7 @@ cd android
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
-代码在当前仓库（1.80.0，tag v1.80.0）。
+代码在当前仓库（1.80.1，tag v1.80.1）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -463,4 +464,4 @@ cd android
 
 ---
 
-*最后核对：2026-12-29；版本 1.80.0（GitHub/Gitee）；后端 145 测试 / 前端 19 项 smoke / 小程序 6 项 / Android 6 项单测；公网部署状态以仓库外运维文档为准。*
+*最后核对：2026-12-29；版本 1.80.1（GitHub/Gitee）；后端 145 测试 / 前端 20 项 smoke / 小程序 6 项 / Android 6 项单测；公网部署状态以仓库外运维文档为准。*

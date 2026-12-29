@@ -68,7 +68,7 @@ android/
 │  ├─ data/                    ApiClient / GbqRepository / Models / SessionStore / UrlUtils / TimeUtils
 │  └─ ui/                      Theme / Components / Login / Main / Dashboard / Qso / Qsl / Logbooks / Profile
 ├─ app/src/test/java/...       UrlUtils / TimeUtils / Models 单元测试
-├─ app/build.gradle.kts        版本 1.80.0（versionCode 18000），签名读取逻辑
+├─ app/build.gradle.kts        版本 1.80.1（versionCode 18001），签名读取逻辑
 ├─ gradlew / gradlew.bat       Gradle Wrapper 9.5.0
 └─ keystore.properties.example
 ```
@@ -76,7 +76,7 @@ android/
 ## 给部署 Agent 的提示词（可直接复制）
 
 ```text
-请为 GBQlog v1.80.0 完成以下部署，仓库路径 E:\日志软件（GBQ)\gbqlog（Git 公开仓库，凭据只在仓库外维护）：
+请为 GBQlog v1.80.1 完成以下部署（Git 公开仓库，凭据只在仓库外维护）：
 
 一、后端与 Web
 1. 部署 backend 新包与 frontend 新 dist；启动时确认 Flyway 迁移 V47__wx_miniprogram.sql 已执行。
@@ -102,6 +102,6 @@ android/
    cd android
    ./gradlew testDebugUnitTest
    ./gradlew assembleRelease
-4. 用 apksigner verify --verbose 验证 APK 签名，确认包名 xyz.mlxkj.gbqlog.admin、versionName 1.80.0；把签名 APK 作为 Release 附件上传（不要上传未签名包替代）。
+4. 用 apksigner verify --verbose 验证 APK 签名，确认包名 xyz.mlxkj.gbqlog.admin、versionName 1.80.1；把签名 APK 作为 Release 附件上传（不要上传未签名包替代）。
 5. Android 登录页默认不绑定任何服务器，用户自行填写部署的 GBQlog 地址即可（支持 http/https、端口与局域网地址）。
 ```
