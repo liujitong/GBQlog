@@ -24,7 +24,7 @@
 | API 包格式 | `ApiResponse{code,message,data,timestamp}`；业务错误为 **HTTP 200 + body.code=400/403/404**（不要只看 HTTP 状态） |
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
-| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → jar / dist / src + APK + 小程序源码包上传 Release；详见 §9 |
+| 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → 推送 GitHub/Gitee，上传 jar / dist / src + APK + 小程序源码包；自 1.80.2 起 Android/Web 更新默认执行并汇报详细进度；详见 §9 |
 | 当前测试基线 | 后端 **145** 项、前端 smoke **20** 项（1.80.1 时实测） |
 
 **最容易踩的坑（详见 §7）**：
@@ -366,7 +366,7 @@ cd android
 - **QLog 导入已移除**（1.71）：不要恢复；导入只接受 ADIF/CSV。
 - **数据迁移**：`V44` 审计 System 回填、`V45` 卡面、`V46` 图片名称、`V47` 小程序短码已发布/已落地；新增迁移从 V48 起。
 - **小程序码**：`mp_link` 短码仅做 scene 映射，不替代公开令牌验签；未配置 `GBQLOG_WX_MP_APP_ID/SECRET` 时必须返回业务 400「改用网页二维码」，前端回退网页码；Docker 部署已通过 compose 透传这 4 个环境变量。
-- **Android 签名**：keystore/properties 放仓库外，`android/.gitignore` 已忽略；不要提交 APK/keystore；release 构建无签名配置会产出 unsigned 包，发布资产必须是 `apksigner verify` 通过的签名包（或由部署 Agent 生成正式签名）。
+- **Android 签名**：keystore/properties 放仓库外，`android/.gitignore` 已忽略；不要提交 APK/keystore；发布资产必须是使用正式 release keystore 签名并通过 `apksigner verify` 的 APK。自 1.80.2 起，正式 Release 的 APK 必须使用部署 Agent 预先写入仓库外的正式 keystore 签名；禁止用 debug 签名、临时签名或未签名包替代，缺少正式 key 时应暂停发布并告知用户。
 - **Android 通用性**：不写死服务器地址；登录页支持 http/https、IP/端口/子路径/局域网 http；`ApiClient` 只为空 token 的 login/refresh 走公开请求，其他 401 自动刷新重试一次。
 - **测试 flake**：`DashboardOverviewTest` 系统 CPU 指标可能环境抖动；先单跑确认；另有前端测试断言必须转义 `/`。
 - **Java 进程/端口**：`mvn package` 前若 java 锁 jar 先结束对应 jdk-21 进程；preview 残留 8088 会占用；完成后清理。
@@ -405,10 +405,10 @@ cd android
    - `gbqlog-server-<版本>.jar` ← `backend/target/gbqlog-server.jar`
    - `gbqlog-dist-<版本>.tar.gz` ← `frontend/dist/` 打包（根目录含 `index.html`）
    - `gbqlog-src-<版本>.tar.gz` ← 源码树（排除 target/node_modules/dist/build/keystore/keystore.properties）
-   - `gbqlog-android-<版本>.apk` ← 已签名 `android/app/build/outputs/apk/release/app-release.apk`（如本地无正式签名，先由部署 Agent 生成正式签名包；可上传脚本构建的签名包并在说明中标注测试签名，但优先正式签名）
+   - `gbqlog-android-<版本>.apk` ← 必须为正式签名包：使用部署 Agent 写入仓库外的正式 release keystore 构建 `app-release.apk`，上传前用 `apksigner verify` 校验包名、versionName 与证书指纹；禁止 debug 签名、临时签名或未签名包，缺少正式 key 时暂停并告知用户
    - `gbqlog-wx-miniprogram-<版本>.tar.gz` ← `wx_miniprogram/`（不含真实 AppID/AppSecret）
    - 资产临时放仓库外目录，勿提交。
-4. 提交：`git add -A; git commit -m "feat(x.y.z): 中文摘要"`；`git tag -a v<版本> -m "<版本>"`；推送 `master` + tag 到 GitHub 与 Gitee。
+4. 提交：`git add -A; git commit -m "feat(x.y.z): 中文摘要"`；`git tag -a v<版本> -m "<版本>"`；推送 `master` + tag 到 GitHub 与 Gitee。自 1.80.2 起，凡涉及 Android 或 Web 的更新，统一按本流程通过 Git（commit → tag → 双远端推送 → Release）交付，不通过本地私发 APK、手工拷贝构建产物或未入库文件交付。
 5. 发布 Release：
    - GitHub：`https://github.com/liujitong/GBQlog/releases/tag/v<版本>`；上传全部资产（jar / dist / src / APK / 小程序源码包）。
    - Gitee：`https://gitee.com/liujitong/gbqlog/releases/tag/v<版本>`；先查旧 release 删除（免费配额 15 个），再上传全部资产。
@@ -417,8 +417,9 @@ cd android
    - 公网站点：管理员在系统管理→系统更新；更新器下载 Release 的 jar+dist 写入运行卷；检查 `/api/meta/config` version。
    - 内网/自建部署：优先自动更新/运行卷方案；手动可写 `/app/runtime/app.jar` 或 `docker cp` 后 restart，dist 解到 nginx 静态目录后 reload；不要 `down -v`。
 7. 生产验证：登录、`meta/config` 版本、关键 API、浏览器强刷、临时数据清理；数据库迁移 Vxx 成功日志。
+8. 进度汇报（1.80.2 起，Android/Web 更新必须提供）：按阶段向用户报告详细进度与结果——① 改动文件与文档更新；② 测试与构建（后端/前端/小程序/Android 测试数量、构建结果、APK 包名/versionName/签名证书校验）；③ Git 提交 hash、tag、GitHub/Gitee 推送结果；④ Release 链接与各资产上传/校验结果；⑤ 线上部署状态与未完成项。只写实际验证过的结果，失败或阻塞如实列出并说明下一步。
 
-> 发布/部署前先确认需要发布；不要无请求地改版本或上传 Release。部署账号、主机地址与当前线上状态保存在仓库外的运维/本机文档中。
+> 发布/部署范围约定：自 1.80.2 起，涉及 Android 或 Web 的更新默认按本节经 Git 提交、双远端推送并发布 Release，同时汇报详细进度，无需再次确认；纯后端或纯文档变更仍先确认是否需要发布。部署账号、主机地址与当前线上状态保存在仓库外的运维/本机文档中。
 
 ---
 
@@ -432,7 +433,7 @@ cd android
 4. **改前确认**：已有约定优先；不要顺手重构无关模块；不要改已发布迁移/已有测试契约（除非用户要求）。
 5. **测试预算**：改完先定向 `-Dtest=...`；最终最多一次全量 `mvn -B test`；前端 build + `test:smoke` 各一次。不要每次小改都跑全量。
 6. **浏览器验收**：先检查服务/版本，再写短脚本验证关键文字/宽度/错误；不做无目的全站截图。测试完清理临时数据与后台任务（java / preview）。
-7. **发布预算**：只有要求发布/部署时才做；Gitee 上传失败先查配额、删旧 release；不要在每次提交都重复上传 3 个资产。
+7. **发布预算**：自 1.80.2 起，涉及 Android/Web 的更新默认走 §9 的 Git 发布流程并汇报详细进度；纯后端/文档改动仍先确认是否需要发布。Gitee 上传失败先查配额、删旧 release；不要在每次提交都重复上传资产。Android release 必须用正式 keystore 签名，禁止 debug/临时/未签名包。
 8. **上下文交接**：完成任务回复只写结果/验证/部署状态/遗留；把新学到的事实补进本文件相关小节，不要依赖聊天记录。
 9. **子 Agent**：独立且大块的任务才分派；给子 Agent 的 prompt 必须含：目标、验收、范围、禁止项、验证命令、输出格式；避免让其重读全仓库。
 10. **安全**：凭据不写入本文件；不要在公开文档、commit、curl 日志或回复中输出完整 token。

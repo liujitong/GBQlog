@@ -59,6 +59,8 @@ properties 字段（示例见 `keystore.properties.example`）：
 
 未找到 properties 或 `storeFile` 为空时，Release 仍可构建，但产物为未签名 APK。
 
+> **正式发布要求**：维护者发布 Android Release 时必须使用部署 Agent 预先写入仓库外的正式 release keystore 签名，不要临时重新生成或更换 key；禁止用 debug 签名、测试签名或未签名包上传。上传前用 `apksigner verify` 校验包名、versionName 与证书指纹。其他部署者/开源构建者应使用自己的正式 release keystore，同样不要提交到仓库。
+
 ## 目录
 
 ```
@@ -76,7 +78,7 @@ android/
 ## 给部署 Agent 的提示词（可直接复制）
 
 ```text
-请为 GBQlog v1.80.1 完成以下部署（Git 公开仓库，凭据只在仓库外维护）：
+请为 GBQlog 当前发布版本完成以下部署（Git 公开仓库，凭据只在仓库外维护）：
 
 一、后端与 Web
 1. 部署 backend 新包与 frontend 新 dist；启动时确认 Flyway 迁移 V47__wx_miniprogram.sql 已执行。
@@ -96,12 +98,12 @@ android/
 5. 如小程序使用体验版联调，可把 GBQLOG_WX_MP_ENV_VERSION 临时设为 trial。
 
 三、Android 管理端 release 签名包（源码在 android/）
-1. 在仓库外（例如 Agents/signing/）用 keytool 生成正式 release keystore，妥善备份并限制访问权限；禁止提交 keystore、密码或 properties 到 Git。
+1. 优先使用部署 Agent 已写入仓库外的正式 release keystore，不要临时重新生成或更换；仅在首次确实没有正式 key 时用 keytool 新建并安全备份、限制访问权限；禁止提交 keystore、密码或 properties 到 Git。
 2. 在仓库外创建 keystore.properties（字段 storeFile / storePassword / keyAlias / keyPassword），设置环境变量 GBQLOG_ANDROID_KEYSTORE_PROPERTIES 指向该文件。
 3. 执行：
    cd android
    ./gradlew testDebugUnitTest
    ./gradlew assembleRelease
-4. 用 apksigner verify --verbose 验证 APK 签名，确认包名 xyz.mlxkj.gbqlog.admin、versionName 1.80.1；把签名 APK 作为 Release 附件上传（不要上传未签名包替代）。
+4. 用 apksigner verify --verbose 验证 APK 签名，确认包名 xyz.mlxkj.gbqlog.admin、versionName 与本次发布版本一致；把正式签名 APK 作为 Release 附件上传（禁止上传未签名包、debug 签名包或临时签名包）。
 5. Android 登录页默认不绑定任何服务器，用户自行填写部署的 GBQlog 地址即可（支持 http/https、端口与局域网地址）。
 ```
