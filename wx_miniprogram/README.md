@@ -12,7 +12,7 @@
 wx_miniprogram/
 ├─ app.js / app.json / app.wxss
 ├─ config.js                 API 地址（其他部署改这里）
-├─ project.config.json       占位 AppID：touristappid
+├─ project.config.json       小程序 AppID 与项目配置（开源默认占位 touristappid）
 ├─ utils/                    api / format / link（纯函数可单测）
 ├─ pages/
 │  ├─ index/                 公开日志
@@ -26,7 +26,7 @@ wx_miniprogram/
 ## 其他部署 / 二次构建
 
 - `config.js` 的 `apiBase` 改成自己的 GBQlog 站点地址（必须 HTTPS，并在微信公众平台「开发管理 → 开发设置 → 服务器域名」登记 request 合法域名）。
-- `project.config.json` 的 `appid` 换成自己的小程序 AppID；源码内不含任何真实 AppID/AppSecret。
+- `project.config.json` 的 `appid` 换成自己的小程序 AppID（导入微信开发者工具时选择对应小程序，工具会自动写入）；源码内不含任何 AppSecret，本地 `project.private.config.json` 不入库。
 - 调试时可临时在 Storage 写入 `gbq_api_base` 覆盖地址，或在微信开发者工具勾选「不校验合法域名」。
 - 本地校验（无需微信开发者工具）：`node --test tests/miniprogram.test.mjs`。
 

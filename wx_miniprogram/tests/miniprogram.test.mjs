@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url)
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { parsePublicLink, routeForLink } = require('../utils/link.js')
 const fmt = require('../utils/format.js')
+const api = require('../utils/api.js')
 
 test('解析公开确认/签收链接的四种路径', () => {
   assert.deepEqual(
@@ -69,7 +70,15 @@ test('UTC 时间按本地时区展示', () => {
   assert.equal(fmt.viaText('B'), '卡片局')
 })
 
-test('小程序工程结构完整且使用占位 AppID', () => {
+test('GET 查询参数剔除 undefined、null 与空字符串', () => {
+  assert.deepEqual(
+    api.cleanQuery({ callsign: undefined, band: '', mode: null, page: 1, size: 30 }),
+    { page: 1, size: 30 }
+  )
+  assert.deepEqual(api.cleanQuery(null), {})
+})
+
+test('小程序工程结构完整且配置合法 AppID', () => {
   const app = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8'))
   assert.deepEqual(app.pages, [
     'pages/index/index',
@@ -84,7 +93,7 @@ test('小程序工程结构完整且使用占位 AppID', () => {
     }
   }
   const project = JSON.parse(readFileSync(path.join(root, 'project.config.json'), 'utf8'))
-  assert.equal(project.appid, 'touristappid')
+  assert.match(project.appid, /^(touristappid|wx[0-9a-f]{16})$/)
   assert.equal(project.compileType, 'miniprogram')
   const configText = readFileSync(path.join(root, 'config.js'), 'utf8')
   assert.match(configText, /apiBase:\s*'https:\/\//)

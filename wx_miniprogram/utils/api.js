@@ -27,6 +27,17 @@ function assetUrl(path) {
   return s
 }
 
+function cleanQuery(data) {
+  const out = {}
+  if (!data) return out
+  Object.keys(data).forEach((key) => {
+    const value = data[key]
+    if (value === undefined || value === null || value === '') return
+    out[key] = value
+  })
+  return out
+}
+
 function request(method, path, data) {
   return new Promise((resolve, reject) => {
     const url = getBaseUrl() + '/api' + path
@@ -57,9 +68,10 @@ function request(method, path, data) {
         reject(new Error(message))
       }
     }
-    if (method === 'GET' && data && Object.keys(data).length) {
-      options.data = data
-    } else if (method !== 'GET' && data !== undefined) {
+    if (method === 'GET') {
+      const query = cleanQuery(data)
+      if (Object.keys(query).length) options.data = query
+    } else if (data !== undefined) {
       options.data = data
     }
     wx.request(options)
@@ -70,5 +82,6 @@ module.exports = {
   get: (path, data) => request('GET', path, data),
   post: (path, data) => request('POST', path, data),
   getBaseUrl,
-  assetUrl
+  assetUrl,
+  cleanQuery
 }

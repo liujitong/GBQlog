@@ -50,3 +50,6 @@ temp/
 *.mv.db
 *.trace.db
 .gbqlog/
+
+# ---- 微信开发者工具 ----
+wx_miniprogram/project.private.config.json
