@@ -24,7 +24,7 @@
 | --- | ---: | --- |
 | `gbqlog-server-1.81.0.jar` | 58,738,930 B | 后端服务端 jar |
 | `gbqlog-dist-1.81.0.tar.gz` | 2,949,583 B | Web 前端 `dist/` 打包，根目录含 `index.html` 与新品牌图标 |
-| `gbqlog-src-1.81.0.tar.gz` | 约 2.3 MB（以 Release 实际文件为准） | 源码树打包（`git archive`，不含 target / node_modules / dist / build / 凭据） |
+| `gbqlog-src-1.81.0.tar.gz` | 2,527,556 B | 源码树打包（`git archive`，根目录 `gbqlog/`，不含 target / node_modules / dist / build / 凭据） |
 | `gbqlog-android-1.81.0.apk` | 12,565,912 B | Android 正式签名 Release 包（1.81.0 / 18100） |
 | `gbqlog-wx-miniprogram-1.81.0.tar.gz` | 36,346 B | 微信小程序游客端源码包，根目录 `wx_miniprogram/`，AppID 为占位 `touristappid`，含本地品牌图标 `images/logo.png` |
 
