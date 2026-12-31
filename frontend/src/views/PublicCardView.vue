@@ -1,5 +1,11 @@
 <template>
   <div class="public-page">
+    <div v-if="redirecting" class="mp-redirect-mask">
+      <div class="mp-redirect-card">
+        <div class="mp-redirect-title">正在打开微信小程序…</div>
+        <el-button link type="primary" @click="stayOnWeb">留在网页版</el-button>
+      </div>
+    </div>
     <div class="public-card">
       <header class="head">
         <div>
@@ -72,18 +78,22 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled } from '@element-plus/icons-vue'
 import api from '@/api'
+import { isWechatBrowser, fetchWechatMiniProgramEntry } from '@/utils/miniprogram'
 import CountryTag from '@/components/CountryTag.vue'
 
 const route = useRoute()
+const router = useRouter()
 const loading = ref(true)
 const error = ref('')
 const saving = ref(false)
 const card = ref({})
 const form = reactive({ callsign: '', note: '' })
+const redirecting = ref(false)
+let redirectCancelled = false
 
 function makeItem(prefix, c) {
   if (!c[prefix + 'Country'] && !c[prefix + 'CountryZh'] && !c[prefix + 'CountryEn'] && !c[prefix + 'FlagIso2']) return null
@@ -102,7 +112,33 @@ const stationRegion = computed(() => card.value.stationSubdivision || card.value
 
 const viaText = (v) => ({ B: '卡片局', D: '直邮', H: '面交', E: '电子', M: '管理员' }[v] || v)
 
-onMounted(load)
+async function tryWechatRedirect() {
+  if (route.query.web === '1' || !isWechatBrowser() || redirecting.value) return
+  redirecting.value = true
+  redirectCancelled = false
+  const url = await fetchWechatMiniProgramEntry(`/public/card/${route.params.token}/wechat-entry`)
+  if (redirectCancelled) return
+  if (url) {
+    window.location.replace(url)
+  } else {
+    redirecting.value = false
+  }
+}
+
+function stayOnWeb() {
+  redirectCancelled = true
+  redirecting.value = false
+  router.replace({ path: route.path, query: { ...route.query, web: '1' } })
+}
+
+onMounted(() => {
+  load()
+  api.get('/meta/config', { silent: true })
+    .then((cfg) => {
+      if (cfg?.miniprogramWechatRedirect) tryWechatRedirect()
+    })
+    .catch(() => {})
+})
 
 async function load() {
   loading.value = true
@@ -139,6 +175,31 @@ async function doSign() {
 </script>
 
 <style scoped>
+.mp-redirect-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
+}
+.mp-redirect-card {
+  width: min(320px, 100%);
+  padding: 22px 20px 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  text-align: center;
+}
+.mp-redirect-title {
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f172a;
+}
 .public-page { min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; background: #f1f5f9; }
 .public-card { width: min(680px, 100%); background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(15, 23, 42, .06); }
 .head h1 { margin: 0 0 4px; font-size: 22px; }

@@ -94,7 +94,7 @@ scope 取值按 Wavelog 口径解析：`*` / `wavelog:rw` / `xxx:write` / `write
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET /api/meta/config` | 版本、注册开关、RSA 开关、公开地址、`miniprogramEnabled`（微信小程序码是否已配置）、波段列表、模式列表（**免认证，可作健康检查**） |
+| `GET /api/meta/config` | 版本、注册开关、RSA 开关、公开地址、`miniprogramEnabled`（微信小程序启用且已配置 AppID/AppSecret）、`miniprogramWechatRedirect`（微信内公开确认/签收页是否自动跳转小程序）、波段列表、模式列表（**免认证，可作健康检查**） |
 | `GET /api/meta/site` | 站点名称、描述、图标等公开展示信息（免认证） |
 | `GET /api/meta/spots` / `satellites` | 公开频点 / 卫星元数据（免认证） |
 | `GET /api/meta/update` | 服务器维护者配置的 Git Release 更新信息（**需登录**；1.81.0 起移出匿名白名单） |
@@ -414,17 +414,22 @@ CSV 导出在 `DXCC` 之后插入第 13 列 `SUBDIVISION`（中文值，即「�
 - 若数据库里保存过旧版含 `cid:qslcard` 的 `eqsl` 正文，渲染时自动回退为新版默认模板，避免向收件人发出裂图。
 - 电子 QSL 的**图片模板**（`/api/qsl-email/templates`，决定卡片背景与文字排版）与**邮件模板**（`eqsl`，决定邮件正文）相互独立。
 
-### 10.2 微信小程序码（1.80.0）
+### 10.2 微信小程序码与运行时配置（1.80.0 / 1.83.0）
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | `POST` | `/api/qso/{id}/miniprogram-code` | 该 QSO 写权限 | body 可选 `{"kind":"confirm"}` 或 `{"kind":"sign"}`；`sign`/`card`/`qso-card` 生成 QSO 视角卡签收码（`QSO_CARD`），其余按通联确认（`QSO_CONFIRM`）；返回 `{scene,page,mimeType,imageBase64,dataUrl}` |
 | `POST` | `/api/qsl/{id}/miniprogram-code` | 该卡片写权限，仅 OUT 卡 | 生成独立卡片签收码（`CARD_SIGN`），返回结构同上 |
 | `GET` | `/api/public/mp/resolve?scene=<短码>` | 免认证 | 返回 `{scene,token,type,route}`；`type` 为 `confirm` / `qso-card` / `card`，`route` 为小程序页面路径；无效/过期返回业务 404 |
+| `GET` | `/api/public/qso/{token}/wechat-entry?mode=confirm\|card\|sign\|qso-card` | 免认证（公开令牌） | 校验公开令牌后生成微信 URL Link（`https://wxaurl.cn/...`），返回 `{urlLink}`；`mode` 默认 `confirm`；`card`/`sign`/`qso-card` 指向 QSO 视角卡片签收；未启用/未配置/关闭自动跳转/生成失败返回业务 400/502，前端留在网页版 |
+| `GET` | `/api/public/card/{token}/wechat-entry` | 免认证（公开令牌） | 校验独立卡片签收令牌后返回 `{urlLink}`，指向 `pages/card-sign/card-sign?token=`；无效令牌先返回 400/404，不调用微信 URL Link |
+| `GET` | `/api/admin/miniprogram-settings` | 系统管理员 | 读取小程序运行时配置视图：`enabled/configured/available/wechatRedirect/appId/page/envVersion/width/apiBase/source/secretFromDb/hasAppSecret`，不回显 AppSecret |
+| `PUT` | `/api/admin/miniprogram-settings` | 系统管理员 | 保存运行时配置到 `app_setting`（`wxmp.*`）；`appSecret` 留空保持原值，`clearSecret=true` 清除数据库密钥；审计 `MINIPROGRAM_SETTINGS_SAVE` 且不记录 AppSecret |
+| `POST` | `/api/admin/miniprogram-settings/test` | 系统管理员 | 用当前配置生成测试小程序码（scene=`gbqtest`，不写入 `mp_link`），返回 `{ok,page,envVersion,width,mimeType,imageBase64,dataUrl}`；审计 `MINIPROGRAM_SETTINGS_TEST` |
 
 - 短码存于 `mp_link` 表（`V47__wx_miniprogram.sql`），10 位随机字符，默认有效期 `qsoTokenTtlSeconds + 86400` 秒；解析后目标令牌仍走原有验签与过期校验。
-- 未配置 `GBQLOG_WX_MP_APP_ID` / `GBQLOG_WX_MP_APP_SECRET` 时生成接口返回业务 400「本站尚未配置微信小程序 AppID/AppSecret，请改用网页二维码」，不访问微信接口；Web 端自动回退网页二维码。
-- 微信接口异常返回业务 502；access_token 缓存并在 40001/40014/42001 时刷新重试一次。
+- 1.83.0 起配置以 `app_setting` 的 `wxmp.enabled / wxmp.appId / wxmp.appSecret / wxmp.page / wxmp.envVersion / wxmp.width / wxmp.wechatRedirect` 为优先，数据库未配置的键回落到环境变量 `GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`；Web 管理端「系统管理 → 微信小程序」可修改并测试生码。未启用或未配置时生成接口返回业务 400「本站尚未配置微信小程序 AppID/AppSecret，请改用网页二维码」或停用提示，不访问微信接口；Web 端自动回退网页二维码。
+- 微信接口异常返回业务 502；access_token 缓存并在 40001/40014/42001 时刷新重试一次，缓存键包含 AppID / AppSecret / API 地址指纹。URL Link 生成使用 `POST /wxa/generate_urllink`，按目标页面缓存 24 小时并在配置版本变化时失效。
 - 审计：`QSO_MP_CODE_GENERATE`、`QSL_MP_CODE_GENERATE`。
 
 ## 11. 统计

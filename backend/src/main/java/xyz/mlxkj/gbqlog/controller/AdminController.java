@@ -16,6 +16,8 @@ import xyz.mlxkj.gbqlog.service.AsyncJobService;
 import xyz.mlxkj.gbqlog.service.AuditService;
 import xyz.mlxkj.gbqlog.service.DxccUpdateService;
 import xyz.mlxkj.gbqlog.service.LogbookService;
+import xyz.mlxkj.gbqlog.service.MiniProgramCodeService;
+import xyz.mlxkj.gbqlog.service.MiniProgramSettingsService;
 import xyz.mlxkj.gbqlog.service.MailService;
 import xyz.mlxkj.gbqlog.service.MailTemplateService;
 import xyz.mlxkj.gbqlog.service.SatelliteDataService;
@@ -44,6 +46,8 @@ public class AdminController {
     private final StatService statService;
     private final DxccUpdateService dxccUpdateService;
     private final MailService mailService;
+    private final MiniProgramSettingsService miniProgramSettingsService;
+    private final MiniProgramCodeService miniProgramCodeService;
     private final MailTemplateService mailTemplateService;
     private final AppSettingService settings;
     private final AuditService auditService;
@@ -307,6 +311,31 @@ public class AdminController {
     @GetMapping("/mail-settings")
     public ApiResponse<Map<String, Object>> mailSettings() {
         return ApiResponse.ok(mailService.status());
+    }
+
+    // ---------- 微信小程序配置（运行时配置，存 app_setting） ----------
+
+    @GetMapping("/miniprogram-settings")
+    public ApiResponse<Map<String, Object>> miniProgramSettings() {
+        return ApiResponse.ok(miniProgramSettingsService.adminView());
+    }
+
+    @PutMapping("/miniprogram-settings")
+    public ApiResponse<Map<String, Object>> saveMiniProgramSettings(@RequestBody Map<String, String> body) {
+        Map<String, Object> updated = miniProgramSettingsService.save(body);
+        String appId = String.valueOf(updated.getOrDefault("appId", ""));
+        auditService.log("MINIPROGRAM_SETTINGS_SAVE", "app_setting", null,
+                "微信小程序配置已更新（启用=" + updated.get("enabled")
+                        + "，AppID=" + (appId.isBlank() ? "未填写" : appId) + "）");
+        return ApiResponse.ok(updated);
+    }
+
+    /** 验证当前小程序配置是否真的能换取 access_token 并生成小程序码（只返回测试图，不落库）。 */
+    @PostMapping("/miniprogram-settings/test")
+    public ApiResponse<Map<String, Object>> testMiniProgramSettings() {
+        Map<String, Object> out = miniProgramCodeService.testConnection();
+        auditService.log("MINIPROGRAM_SETTINGS_TEST", "app_setting", null, "验证微信小程序生码配置");
+        return ApiResponse.ok(out);
     }
 
     /**

@@ -1,6 +1,12 @@
 <template>
   <div class="pub-wrap">
     <PublicLangBar />
+    <div v-if="redirecting" class="mp-redirect-mask">
+      <div class="mp-redirect-card">
+        <div class="mp-redirect-title">正在打开微信小程序…</div>
+        <el-button link type="primary" @click="stayOnWeb">留在网页版</el-button>
+      </div>
+    </div>
     <div class="pub-card panel">
       <div class="pub-head">
         <div class="brand-mark brand-has-icon">
@@ -249,12 +255,13 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled } from '@element-plus/icons-vue'
 import api from '@/api'
 import { utcToLocal } from '@/utils/format'
 import { subdivisionName } from '@/utils/dxcc'
+import { isWechatBrowser, fetchWechatMiniProgramEntry } from '@/utils/miniprogram'
 import CountryTag from '@/components/CountryTag.vue'
 import PublicLangBar from '@/components/PublicLangBar.vue'
 import { usePublicLang } from '@/composables/usePublicLang'
@@ -262,7 +269,10 @@ import { usePublicLang } from '@/composables/usePublicLang'
 const { locale: publicLocale } = usePublicLang()
 const isEnPublic = computed(() => String(publicLocale.value || '').toLowerCase().startsWith('en'))
 const route = useRoute()
+const router = useRouter()
 const token = computed(() => route.params.token)
+const redirecting = ref(false)
+let redirectCancelled = false
 /**
  * 一个组件渲染两种页面：确认链接页（通联确认 + 索取地址）与卡片签收页。
  * 老版本印出去的 /public/qso/{token}（原三合一页面）与 /public/sign/{token}
@@ -311,6 +321,28 @@ const sourceText = (v) => SOURCE_TEXT[v] || v || '—'
 const viaText = (v) => VIA_TEXT[v] || v || '—'
 const qslSentText = (v) => QSL_SENT_TEXT[v] || v || '未寄出'
 
+async function tryWechatRedirect() {
+  if (route.query.web === '1' || !isWechatBrowser() || redirecting.value) return
+  redirecting.value = true
+  redirectCancelled = false
+  const url = await fetchWechatMiniProgramEntry(
+    `/public/qso/${token.value}/wechat-entry`,
+    { mode: mode.value === 'card' ? 'card' : 'confirm' }
+  )
+  if (redirectCancelled) return
+  if (url) {
+    window.location.replace(url)
+  } else {
+    redirecting.value = false
+  }
+}
+
+function stayOnWeb() {
+  redirectCancelled = true
+  redirecting.value = false
+  router.replace({ path: route.path, query: { ...route.query, web: '1' } })
+}
+
 onMounted(async () => {
   try {
     const [cfg, siteCfg] = await Promise.all([
@@ -320,6 +352,7 @@ onMounted(async () => {
     version.value = cfg.version || ''
     site.value = { ...site.value, ...(siteCfg || {}) }
     if (site.value.name) document.title = `${site.value.name} · ${mode.value === 'card' ? '卡片签收' : '通联确认'}`
+    if (cfg?.miniprogramWechatRedirect) tryWechatRedirect()
   } catch (e) {
     /* 忽略 */
   }
@@ -412,6 +445,32 @@ async function doSendAddress() {
 </script>
 
 <style scoped>
+.mp-redirect-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
+}
+.mp-redirect-card {
+  width: min(320px, 100%);
+  padding: 22px 20px 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  text-align: center;
+}
+.mp-redirect-title {
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
 .pub-wrap {
   min-height: 100vh;
   display: grid;

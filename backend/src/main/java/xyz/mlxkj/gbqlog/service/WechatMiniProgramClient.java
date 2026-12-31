@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import xyz.mlxkj.gbqlog.common.BizException;
-import xyz.mlxkj.gbqlog.config.AppProperties;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -18,15 +17,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 微信开放接口客户端：只负责换取 access_token 与生成不限量小程序码（getwxacodeunlimit）。
+ * 微信开放接口客户端：换取 access_token、生成不限量小程序码（getwxacodeunlimit）
+ * 与 URL Link（generate_urllink）。
+ * 每次调用都从 {@link MiniProgramSettingsService} 读取当前生效配置（管理端修改后立即生效）。
  * 网络错误统一转成可读的业务异常，测试中可替换为 Mock。
  */
 @Component
 @RequiredArgsConstructor
 public class WechatMiniProgramClient {
 
-    private final AppProperties props;
     private final ObjectMapper objectMapper;
+    private final MiniProgramSettingsService settings;
 
     private HttpClient client() {
         return HttpClient.newBuilder()
@@ -36,11 +37,13 @@ public class WechatMiniProgramClient {
 
     /** 获取小程序接口调用凭证。 */
     public WechatToken fetchAccessToken() {
-        AppProperties.MiniProgram cfg = props.getWechat().getMiniProgram();
-        String apiBase = trimBase(cfg.getApiBase());
-        String url = apiBase + "/cgi-bin/token?grant_type=client_credential"
-                + "&appid=" + encode(cfg.getAppId())
-                + "&secret=" + encode(cfg.getAppSecret());
+        MiniProgramSettingsService.RuntimeConfig cfg = settings.effective();
+        if (!cfg.configured()) {
+            throw new BizException(400, "本站尚未配置微信小程序 AppID/AppSecret");
+        }
+        String url = apiBase(cfg.apiBase()) + "/cgi-bin/token?grant_type=client_credential"
+                + "&appid=" + encode(cfg.appId())
+                + "&secret=" + encode(cfg.appSecret());
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(12))
                 .GET()
@@ -66,35 +69,15 @@ public class WechatMiniProgramClient {
 
     /** 生成不限量小程序码，返回 PNG 字节。 */
     public byte[] fetchUnlimitedCode(String accessToken, String scene) {
-        AppProperties.MiniProgram cfg = props.getWechat().getMiniProgram();
-        String apiBase = trimBase(cfg.getApiBase());
-        String url = apiBase + "/wxa/getwxacodeunlimit?access_token=" + encode(accessToken);
+        MiniProgramSettingsService.RuntimeConfig cfg = settings.effective();
+        String url = apiBase(cfg.apiBase()) + "/wxa/getwxacodeunlimit?access_token=" + encode(accessToken);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("scene", scene);
-        payload.put("page", cfg.getPage());
+        payload.put("page", cfg.page());
         payload.put("check_path", false);
-        payload.put("env_version", cfg.getEnvVersion());
-        payload.put("width", cfg.getWidth());
-        String json;
-        try {
-            json = objectMapper.writeValueAsString(payload);
-        } catch (Exception e) {
-            throw new BizException(502, "构造小程序码请求失败");
-        }
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(15))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
-                .build();
-        HttpResponse<byte[]> res;
-        try {
-            res = client().send(req, HttpResponse.BodyHandlers.ofByteArray());
-        } catch (Exception e) {
-            throw new BizException(502, "请求微信小程序码接口失败：" + shortMsg(e.getMessage()));
-        }
-        if (res.statusCode() != 200) {
-            throw new BizException(502, "微信小程序码接口 HTTP " + res.statusCode());
-        }
+        payload.put("env_version", cfg.envVersion());
+        payload.put("width", cfg.width());
+        HttpResponse<byte[]> res = postJson(url, payload, "生成小程序码失败");
         byte[] body = res.body();
         String contentType = res.headers().firstValue("Content-Type").orElse("");
         boolean looksJson = contentType.toLowerCase().contains("json")
@@ -117,6 +100,63 @@ public class WechatMiniProgramClient {
         return body;
     }
 
+    /**
+     * 生成小程序 URL Link（用于在微信内网页自动拉起小程序）。
+     * path 必须是已发布小程序存在的页面且不能带 query；env_version 取自当前配置。
+     */
+    public String fetchUrlLink(String accessToken, String path, String query, int expireIntervalDays) {
+        MiniProgramSettingsService.RuntimeConfig cfg = settings.effective();
+        String url = apiBase(cfg.apiBase()) + "/wxa/generate_urllink?access_token=" + encode(accessToken);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("path", path);
+        if (query != null && !query.isBlank()) {
+            payload.put("query", query);
+        }
+        payload.put("expire_type", 1);
+        payload.put("expire_interval", Math.max(1, Math.min(30, expireIntervalDays)));
+        payload.put("env_version", cfg.envVersion());
+        HttpResponse<byte[]> res = postJson(url, payload, "生成微信小程序直达链接失败");
+        JsonNode json;
+        try {
+            json = objectMapper.readTree(res.body());
+        } catch (Exception e) {
+            throw new BizException(502, "解析微信小程序直达链接响应失败");
+        }
+        int errcode = json.path("errcode").asInt(0);
+        if (errcode != 0) {
+            throw new WechatApiException(errcode, json.path("errmsg").asText("微信返回错误 " + errcode));
+        }
+        String link = json.path("url_link").asText("");
+        if (link.isBlank() || !link.startsWith("https://wxaurl.cn/")) {
+            throw new BizException(502, "生成微信小程序直达链接失败：返回链接格式异常");
+        }
+        return link;
+    }
+
+    private HttpResponse<byte[]> postJson(String url, Map<String, Object> payload, String fallback) {
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(payload);
+        } catch (Exception e) {
+            throw new BizException(502, fallback + "：构造请求失败");
+        }
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<byte[]> res;
+        try {
+            res = client().send(req, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (Exception e) {
+            throw new BizException(502, "请求微信接口失败：" + shortMsg(e.getMessage()));
+        }
+        if (res.statusCode() != 200) {
+            throw new BizException(502, "微信接口 HTTP " + res.statusCode());
+        }
+        return res;
+    }
+
     private String send(HttpRequest req, String fallback) {
         HttpResponse<String> res;
         try {
@@ -130,13 +170,13 @@ public class WechatMiniProgramClient {
         return res.body();
     }
 
-    private static String encode(String s) {
-        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
-    }
-
-    private static String trimBase(String base) {
+    private static String apiBase(String base) {
         String b = base == null || base.isBlank() ? "https://api.weixin.qq.com" : base.trim();
         return b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
+    }
+
+    private static String encode(String s) {
+        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
     }
 
     private static String shortMsg(String s) {

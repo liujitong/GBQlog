@@ -13,7 +13,7 @@
 - **底部导航**：活动 / 概览 / 日志 / QSL / 我的。
 - **我的**：账号信息、日志簿管理（子页面，带返回栏）、系统设置（主题模式：跟随系统 / 浅色 / 深色；6 种主题色；快速通联默认功率；恢复网络自动同步；离线待同步队列管理与清空；版本/服务器信息）、应用更新（检查更新、下载并安装、实时显示阶段 / 百分比 / 已下载与总字节 / 速度 / 剩余时间 / 当前操作；下载后校验包名与签名并调起系统安装器）、退出登录。
 - **品牌图标**：启动图标为自适应蓝色电台塔图标（`mipmap-anydpi-v26` + 各密度 PNG），登录页与「我的」使用 `res/drawable-nodpi/ic_brand.png`。
-- **审计使用端（1.82.0）**：`ApiClient` 对所有请求附带 `X-GBQ-Client: android`、`X-GBQ-Client-Version: BuildConfig.VERSION_NAME` 与 `User-Agent: GBQlog-Android/<版本>`，管理端操作审计可区分 Android 端。
+- **审计使用端（1.83.0）**：`ApiClient` 对所有请求附带 `X-GBQ-Client: android`、`X-GBQ-Client-Version: BuildConfig.VERSION_NAME` 与 `User-Agent: GBQlog-Android/<版本>`，管理端操作审计可区分 Android 端。
 
 ## 通用化约定
 
@@ -76,7 +76,7 @@ android/
 ├─ app/src/main/res/           自适应启动图标（mipmap-anydpi-v26 + mipmap-*）、drawable-nodpi/ic_brand.png、drawable/ic_launcher_foreground.png、values/colors.xml
 ├─ app/src/main/res/xml/       file_paths.xml（更新 APK 的 FileProvider 共享路径）
 ├─ app/src/test/java/...       UrlUtils / TimeUtils / Models / Update / QuickQsoLogic 单元测试（15 项）
-├─ app/build.gradle.kts        版本 1.82.0（versionCode 18200），签名读取逻辑
+├─ app/build.gradle.kts        版本 1.83.0（versionCode 18300），签名读取逻辑
 ├─ gradlew / gradlew.bat       Gradle Wrapper 9.5.0
 └─ keystore.properties.example
 ```

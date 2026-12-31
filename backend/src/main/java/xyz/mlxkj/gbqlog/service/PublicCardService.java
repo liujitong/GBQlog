@@ -119,6 +119,14 @@ public class PublicCardService {
                 card.getQslNo() + " 由 " + by + " 签收");
     }
 
+    /** 校验独立卡片签收令牌指向一张寄出卡（不返回卡片数据）。 */
+    public void validatePublicToken(String token) {
+        QslCard card = require(token);
+        if (!"OUT".equalsIgnoreCase(card.getDirection())) {
+            throw new BizException(400, "该卡片不是寄出卡，无需签收");
+        }
+    }
+
     private QslCard require(String token) {
         Long id = tokenService.parseCard(token);
         QslCard card = cardMapper.selectById(id);

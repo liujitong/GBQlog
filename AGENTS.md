@@ -2,7 +2,7 @@
 
 > 本文件面向在本仓库内协作的 AI Agent 与开发者，是**项目结构与开发约定的单一入口**。先读本页，再按任务跳转到对应章节或 `docs/`；不要一上来全量读取 `docs/`、`CHANGELOG.md` 和整个源码。
 >
-> - 适用版本：**1.82.0**（2026-12-29 核对）
+> - 适用版本：**1.83.0**（2026-12-31 核对）
 > - 仓库：`gbqlog`（Git，公开）
 > - 本文件为**公开版**：不含任何凭据、主机地址、本机路径或运维敏感信息。本机环境、账号凭据、线上状态等只保存在仓库外的本地 Agent 文档中，**不得写入本文件或其它入库文件**。
 
@@ -25,7 +25,7 @@
 | 时间 | 库 / ADIF / API 统一 **UTC**；只有前端展示用 `utcToLocal` 或后端 `util/Times` |
 | 权限 | 一律走 `service/AccessService`；系统管理员等同 OWNER |
 | 发布 | 改版本 → 测试 → CHANGELOG → commit/tag → 推送 GitHub/Gitee，上传 jar / dist / src + APK + 小程序源码包；自 1.80.2 起 Android/Web 更新默认执行；Web 系统更新与 Android 端内更新均显示下载详细进度（阶段/百分比/字节/速度/ETA/当前操作）；详见 §9 |
-| 当前测试基线 | 后端 **149** 项、前端 smoke **23** 项、小程序 **9** 项、Android **15** 项单测（1.82.0 时实测） |
+| 当前测试基线 | 后端 **150** 项、前端 smoke **24** 项、小程序 **9** 项、Android **15** 项单测（1.83.0 时实测） |
 
 **最容易踩的坑（详见 §7）**：
 
@@ -81,9 +81,9 @@ gbqlog/
 - 通联实验室（1.79）：`GET /api/stats/lab`（`StatService.labStats`）返回 365 天活动热力图、连续天数、12 项成就、DXCC 首通时间线、10 项奖项、波段×UTC 时段、各波段 DXCC；全部实时聚合现有表，**不新增表/迁移**。
 - 性能约定（1.79）：`AppSettingService.get` 有 60 秒进程内缓存，写/删自动失效；QSL 关联 QSO 与首条 QSO 摘要（`QslCard.qso`）用批量 `in`/`selectBatchIds` 查询；统计确认数用单条 `SUM(CASE)`；前端 Element Plus 图标在 `src/icons.js` 按需注册（新增图标必须先补这里），Leaflet 在 `StatsView` 内懒加载，Vite `manualChunks` 拆分依赖。
 - 更新（1.80.2）：`UpdateService` / `UpdateApplyService` 检查 GitHub/Gitee Release，下载 jar + dist 写入运行卷 `/app/runtime/app.jar`；`GET /api/admin/update/progress` 返回细粒度进度（`stage/phase/percent/assetName/downloadedBytes/totalBytes/speedBps/etaSeconds/error/logs`），前端系统管理弹窗实时显示；`GET /api/meta/update?force=true` 额外返回 `apkUrl/apkName/apkSize/serverName/distName` 供 Android 端更新（从 Release 的 `gbqlog-android-*.apk` 资产提取）；见 `docs/维护/软件更新.md`。
-- 多端（1.80）：`WechatMiniProgramClient`（微信 access_token / 不限量小程序码接口）、`MiniProgramCodeService`（短码 `mp_link`、解析 scene、缓存 token 与重试）、`MpLink` / `MpLinkMapper`；接口 `POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`、`GET /api/public/mp/resolve?scene=`；`/api/meta/config` 新增 `miniprogramEnabled`；配置 `gbqlog.wechat.mini-program.*`（`GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`，缺省回退网页二维码）；审计 `QSO_MP_CODE_GENERATE` / `QSL_MP_CODE_GENERATE`。
+- 多端（1.80 / 1.83）：`WechatMiniProgramClient`（微信 access_token / 不限量小程序码 / URL Link 接口）、`MiniProgramCodeService`（短码 `mp_link`、解析 scene、缓存 token 与重试、测试生码、`wechatEntryUrl` URL Link 24 小时缓存与配置版本失效）、`MiniProgramSettingsService`（`app_setting` 的 `wxmp.enabled/appId/appSecret/page/envVersion/width/wechatRedirect` 运行时配置，未配置回落环境变量 `GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`，AppSecret 不回显且审计不记录）、`MpLink` / `MpLinkMapper`；接口 `POST /api/qso/{id}/miniprogram-code`、`POST /api/qsl/{id}/miniprogram-code`、`GET /api/public/mp/resolve?scene=`、`GET/PUT /api/admin/miniprogram-settings`、`POST /api/admin/miniprogram-settings/test`、`GET /api/public/qso/{token}/wechat-entry?mode=`、`GET /api/public/card/{token}/wechat-entry`；`/api/meta/config` 返回 `miniprogramEnabled`（启用且配置）与 `miniprogramWechatRedirect`；缺省或生成失败均回退网页二维码/网页版；审计 `QSO_MP_CODE_GENERATE` / `QSL_MP_CODE_GENERATE` / `MINIPROGRAM_SETTINGS_SAVE` / `MINIPROGRAM_SETTINGS_TEST`。
 - 小程序（`wx_miniprogram/`）：游客专用，无登录、只调 `/api/public/**`；`config.js` 的 `apiBase` 与 `project.config.json` 的 `appid` 由各部署者修改（源码占位 `touristappid`）；`tests/miniprogram.test.mjs` 可在 Node 下运行。
-- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.82.0（versionCode 18200），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包、`SettingsStore`（主题模式/主题色/默认功率/自动同步/按波段频率）、`OfflineStore`（草稿、待同步队列、日志簿/台站/最近通联缓存与 `OfflineSync`）、`QuickQsoLogic` 与 `AppUpdate`（检查 `/meta/update`、流式下载、包名/签名校验、FileProvider 安装）；`ApiClient` 所有请求携带 `X-GBQ-Client: android`、`X-GBQ-Client-Version: BuildConfig.VERSION_NAME` 与 `User-Agent: GBQlog-Android/<版本>`；`ui/` 五个底部页签（活动/概览/日志/QSL/我的）：活动页为参考 N1MM/Wavelog 的快速 QSO 录入（自动聚焦呼号、波段/模式/频率/RST、预校验/本地查重、草稿与离线队列），「我的」内含日志簿管理、系统设置（深色模式/6 种主题色/默认功率/自动同步/离线队列）与应用更新（阶段/百分比/字节/速度/ETA/当前操作）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
+- Android（`android/`）：包名 `xyz.mlxkj.gbqlog.admin`，版本 1.83.0（versionCode 18300），`minSdk 24 / targetSdk 37`，AGP 9.3.2 + Gradle 9.5.0 Wrapper；`data/` 负责动态 `serverUrl`、Token 刷新、Gson 解包、`SettingsStore`（主题模式/主题色/默认功率/自动同步/按波段频率）、`OfflineStore`（草稿、待同步队列、日志簿/台站/最近通联缓存与 `OfflineSync`）、`QuickQsoLogic` 与 `AppUpdate`（检查 `/meta/update`、流式下载、包名/签名校验、FileProvider 安装）；`ApiClient` 所有请求携带 `X-GBQ-Client: android`、`X-GBQ-Client-Version: BuildConfig.VERSION_NAME` 与 `User-Agent: GBQlog-Android/<版本>`；`ui/` 五个底部页签（活动/概览/日志/QSL/我的）：活动页为参考 N1MM/Wavelog 的快速 QSO 录入（自动聚焦呼号、波段/模式/频率/RST、预校验/本地查重、草稿与离线队列），「我的」内含日志簿管理、系统设置（深色模式/6 种主题色/默认功率/自动同步/离线队列）与应用更新（阶段/百分比/字节/速度/ETA/当前操作）；release 签名只从 `GBQLOG_ANDROID_KEYSTORE_PROPERTIES` 或 `android/keystore.properties` / `android/app/keystore.properties` 读取，缺失输出未签名包；详细字段与部署 Agent 提示词在 `android/README.md`、`docs/维护/多端部署与签名.md`。
 - 手机端呼号徽标（1.80.3）：小程序公开日志 / 确认 / 签收、Web 手机端 QSO / QSL / 公开日志 / 确认 / 卡片签收，以及 Android 概览 / QSO / QSL，均在呼号右侧统一展示「旗帜 + DXCC 实体 + 下一级地区」；后端公开日志与公开 QSO / 卡片接口提供 `flag / flagIso2 / country / countryZh / countryEn / subdivision / subdivisionEn / state`，无 QSO 独立来卡按收件呼号解析 DXCC；长文本截断，不挤压时间与状态，港澳台同值不重复显示。
 
 ### 前端
@@ -92,7 +92,7 @@ gbqlog/
 - 入口：`src/main.js`，布局 `layouts/AppLayout.vue`，页面在 `src/views/`：
   `QsoListView`、`QslView`、`QslEmailView`、`LotwView`、`StatsView`、`LabView`、`DashboardView`、`ResourcesView`、`LogbooksView`、`ImportExportView`、`AdminView`、`MapView`、`GlobeView`、`HomeView`、`PublicLogView`、`PublicQsoView`、`PublicCardView`、`LoginView`、`SetupView`、`ProfileView`、`WavelogView`。
 - `src/api/index.js`：axios 实例；**响应拦截器已经解包 `data`**，组件里 `await api.get()` 得到的是业务对象，不是 `{code,data}`；401 自动 refresh 一次；token 存 `localStorage`：`gbq_access_token` / `gbq_refresh_token` / `gbq_user`。
-- 小程序码接入（1.80 / 1.82）：`src/utils/miniprogram.js` 读取 `/meta/config` 的 `miniprogramEnabled` 并静默申请小程序码；`QsoListView` 确认链接弹窗与 `QslView` 签收确认弹窗新增「小程序码 / 网页二维码」切换（启用时默认小程序码，失败回退网页二维码，复制链接保留）；1.82 起打印改用页面根下的独立打印区域 `.qr-print-sheet`（按当前选择输出小程序码或网页二维码，未配置小程序时回退网页二维码），按钮文案随选择显示「打印小程序码 / 打印网页二维码」，QSL 签收弹窗也提供打印。
+- 小程序码接入（1.80 / 1.82 / 1.83）：`src/utils/miniprogram.js` 读取 `/meta/config` 的 `miniprogramEnabled` 并静默申请小程序码，另提供 `isWechatBrowser()` 与 `fetchWechatMiniProgramEntry()`；`QsoListView` 确认链接弹窗与 `QslView` 签收确认弹窗新增「小程序码 / 网页二维码」切换（启用时默认小程序码，失败回退网页二维码，复制链接保留）；1.82 起打印改用页面根下的独立打印区域 `.qr-print-sheet`（按当前选择输出小程序码或网页二维码，未配置小程序时回退网页二维码），按钮文案随选择显示「打印小程序码 / 打印网页二维码」，QSL 签收弹窗也提供打印；1.83 管理端「系统管理 → 微信小程序」页签可修改运行时配置并测试生码，`PublicQsoView` / `PublicCardView` 在微信内置浏览器自动请求 URL Link 跳转小程序并显示遮罩与「留在网页版」（`?web=1` 阻止再次跳转）。
 - 响应式（1.70）：桌面侧栏、平板折叠、手机抽屉 + 底部导航；QSO 手机卡片流；表格/弹窗/抽屉适配 360–1920。新增页面必须测 390 / 1440 宽度无横向溢出。
 - 响应式（1.79）：QSO 手机卡片统一高度、筛选面板在 ≤640 默认折叠为「筛选条件」条；QSL 寄卡/收卡在 ≤640 使用卡片流，桌面表自 1.79.2 起改为 QSO 日志同款表格（时间/呼号/波段·模式/RST/台站/DXCC/QTH + 卡片号/状态/卡面缩略图 + 固定右侧圆形图标操作列），1440 宽单屏完整显示、不再隐藏次要列或用「主操作 + 更多」；统计概览/仪表盘/通联实验室卡片统一等高（桌面 4/6/5 列、手机 2 列）。
 - 构建：Vite 6；`npm run dev`（5173，代理 `/api`→8080）；`npm run build`；`npm run preview`（8088，代理同 Docker 入口，用于本地/内网验收）。
@@ -327,9 +327,9 @@ cd android
 
 | 层 | 命令 | 覆盖/注意 |
 | --- | --- | --- |
-| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 **145** 通过；多个 Spring 上下文启动 |
+| 后端全量 | `mvn -B test` | H2 内存 + 真实 Flyway；当前 **150** 通过；多个 Spring 上下文启动 |
 | 定向 | `mvn -B -q "-Dtest=QslFaceIntegrationTest,LotwMismatchFixTest" test` | PowerShell 必须引号 |
-| 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 **22** 通过 |
+| 前端静态 | `npm run test:smoke` | `tests/*.test.mjs` 静态断言，当前 **24** 通过 |
 | 小程序 | `node --test wx_miniprogram/tests/miniprogram.test.mjs` | 纯 Node 静态逻辑测试，当前 **8** 通过 |
 | Android 单测 | `cd android && ./gradlew testDebugUnitTest` | `UrlUtilsTest` / `TimeAndModelsTest` / `UpdateTest` / `QuickQsoLogicTest`，当前 **15** 通过；Windows 中文路径注意事项见 §3.4 |
 | 构建 | `mvn -B -q -DskipTests package`；`npm run build`；`./gradlew assembleDebug/Release` | 产物：jar / dist / APK |
@@ -343,7 +343,7 @@ cd android
 - `GeoMathTest`：Haversine、网格匹配/边界。
 - `SubdivisionIntegrationTest`：CSV 43 列、ADIF 等。
 - `DashboardOverviewTest`：系统资源断言偶尔在机器资源指标异常时抖动；非本次改动失败时先单独重跑。
-- `MiniProgramCodeApiTest`（1.80）：未配置拒绝、QSO 确认码、QSO 卡片签收码、独立 QSL 卡签收码、短码解析、无效/过期短码。
+- `MiniProgramCodeApiTest`（1.80）：未配置拒绝、QSO 确认码、QSO 卡片签收码、独立 QSL 卡签收码、短码解析、无效/过期短码。\n- `MiniProgramSettingsApiTest`（1.83）：默认配置视图不泄露 AppSecret、格式校验、保存与审计不含密钥、公开 meta 开关、QSO/独立卡片 URL Link 生成缓存与无效令牌、停用拒绝、测试生码、清除数据库密钥回落环境变量。
 
 测试数据约定：
 - 临时呼号使用唯一值（历史用过 `BG2TST/BG2ARC/BG2UID/BG2MIS/BG2FACE`），结束后 SQL 删 `qso/logbook/logbook_operator/station/device/callsign/qsl_card/qsl_card_qso/lotw_station_mismatch` 等；不要删真实数据。
@@ -373,7 +373,7 @@ cd android
 - **外链/主机不稳**：部署机可能离线；公网可访问但管理员凭据不在此文件；不要伪造“已部署”，先探测网络 / `/api/meta/config`。
 - **QLog 导入已移除**（1.71）：不要恢复；导入只接受 ADIF/CSV。
 - **数据迁移**：`V44` 审计 System 回填、`V45` 卡面、`V46` 图片名称、`V47` 小程序短码、`V48` 审计操作人/使用端已发布/已落地；新增迁移从 V49 起。
-- **小程序码**：`mp_link` 短码仅做 scene 映射，不替代公开令牌验签；未配置 `GBQLOG_WX_MP_APP_ID/SECRET` 时必须返回业务 400「改用网页二维码」，前端回退网页码；Docker 部署已通过 compose 透传这 4 个环境变量。
+- **小程序码与运行时配置**：`mp_link` 短码仅做 scene 映射，不替代公开令牌验签；`app_setting` 的 `wxmp.*` 覆盖环境变量，`/api/admin/miniprogram-settings` 仅 `SYSTEM_ADMIN` 可访问，AppSecret 不回显且不写审计，公开 `wechat-entry` 先校验公开令牌再请求微信 URL Link；未配置或停用时返回业务 400，公开页在微信内跳转失败自动留在网页版；Docker 部署已通过 compose 透传 `GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION` 作为回落。
 - **Android 签名**：keystore/properties 放仓库外，`android/.gitignore` 已忽略；不要提交 APK/keystore；发布资产必须是使用正式 release keystore 签名并通过 `apksigner verify` 的 APK。自 1.80.2 起，正式 Release 的 APK 必须使用部署 Agent 预先写入仓库外的正式 keystore 签名；禁止用 debug 签名、临时签名或未签名包替代，缺少正式 key 时应暂停发布并告知用户。
 - **Android 通用性**：不写死服务器地址；登录页支持 http/https、IP/端口/子路径/局域网 http；`ApiClient` 只为空 token 的 login/refresh 走公开请求，其他 401 自动刷新重试一次。
 - **测试 flake**：`DashboardOverviewTest` 系统 CPU 指标可能环境抖动；先单跑确认；另有前端测试断言必须转义 `/`。
@@ -451,7 +451,7 @@ cd android
 ```text
 你是 GBQlog 的维护 Agent（Spring Boot 3.3.5 + Java 21 + Vue 3 + MySQL 8）。
 先读仓库内 gbqlog/AGENTS.md 的 §0 与对应任务章节；如在本机工作区，再读仓库外 Agents/AGENT.MD 的本机环境/凭据/发布状态。
-代码在当前仓库（1.82.0，tag v1.82.0）。
+代码在当前仓库（1.83.0，tag v1.83.0）。
 
 我的目标：<写具体需求>
 验收：<逐条 AC>
@@ -473,4 +473,4 @@ cd android
 
 ---
 
-*最后核对：2026-12-29；版本 1.82.0（GitHub/Gitee）；后端 149 测试 / 前端 23 项 smoke / 小程序 9 项 / Android 15 项单测；公网部署状态以仓库外运维文档为准。*
+*最后核对：2026-12-31；版本 1.83.0（GitHub/Gitee）；后端 150 测试 / 前端 24 项 smoke / 小程序 9 项 / Android 15 项单测；公网部署状态以仓库外运维文档为准。*

@@ -188,6 +188,55 @@
         </el-dialog>
       </el-tab-pane>
 
+      <el-tab-pane label="微信小程序" name="miniprogram">
+        <div class="panel panel-pad">
+          <div class="mp-status-row">
+            <el-tag :type="mpConfig.available ? 'success' : (mpConfig.configured ? 'warning' : 'info')"
+                    size="small" effect="plain">{{ mpStatusText }}</el-tag>
+            <span class="muted small">{{ mpSourceText }}</span>
+          </div>
+          <el-form :model="mpForm" label-width="170px" style="max-width: 640px" @submit.prevent>
+            <el-form-item label="启用小程序">
+              <el-switch v-model="mpForm.enabled" />
+            </el-form-item>
+            <el-form-item label="微信内自动打开小程序">
+              <el-switch v-model="mpForm.wechatRedirect" />
+            </el-form-item>
+            <el-form-item label="AppID">
+              <el-input v-model="mpForm.appId" class="mono" placeholder="wx 开头的 18 位 AppID；留空使用环境变量" />
+            </el-form-item>
+            <el-form-item label="AppSecret">
+              <el-input v-model="mpForm.appSecret" class="mono" type="password" show-password
+                        :placeholder="mpConfig.hasAppSecret ? '已配置，留空保持不变' : '小程序 AppSecret'" />
+            </el-form-item>
+            <el-form-item v-if="mpConfig.appSecretFromDb" label=" ">
+              <el-checkbox v-model="mpForm.clearSecret">清除已保存的 AppSecret</el-checkbox>
+            </el-form-item>
+            <el-form-item label="小程序码尺寸">
+              <el-input-number v-model="mpForm.width" :min="280" :max="1280" :step="10" controls-position="right" />
+            </el-form-item>
+            <el-form-item label="生码环境">
+              <el-radio-group v-model="mpForm.envVersion">
+                <el-radio-button v-for="opt in mpEnvOptions" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="生码落地页">
+              <el-input v-model="mpForm.page" class="mono" placeholder="pages/gateway/gateway" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="mpSaving" @click="saveMiniProgram">保存配置</el-button>
+              <el-button :loading="mpTesting" @click="testMiniProgram">测试生码</el-button>
+            </el-form-item>
+          </el-form>
+          <div v-if="mpTestImage" class="mp-test-preview">
+            <img :src="mpTestImage" alt="测试小程序码" />
+            <span class="muted small">测试码仅验证生码配置，不对应具体通联</span>
+          </div>
+        </div>
+      </el-tab-pane>
+
       <el-tab-pane label="数据更新" name="refdata">
         <div class="panel panel-pad">
           <h3 class="section-title">DXCC 实体</h3>
@@ -1186,7 +1235,7 @@ onMounted(reloadAll)
 
 async function reloadAll() {
     await Promise.all([loadStats(), loadUsers(), loadAudit(), loadDxcc(), loadMail(), loadMailTemplates(),
-      loadRefdata(), loadSite(), loadRuntime()])
+      loadMiniProgram(), loadRefdata(), loadSite(), loadRuntime()])
 }
 
 const dxcc = ref({})
@@ -1274,6 +1323,93 @@ async function checkDxcc(force) {
     ElMessage.error(e.message || 'DXCC 更新失败')
   } finally {
     dxccChecking.value = false
+  }
+}
+
+// ---------- 微信小程序配置 ----------
+const mpConfig = ref({})
+const mpForm = ref({
+  enabled: true, wechatRedirect: true, appId: '', appSecret: '', clearSecret: false,
+  width: 430, envVersion: 'release', page: 'pages/gateway/gateway'
+})
+const mpEnvOptions = [
+  { label: '正式版', value: 'release' },
+  { label: '体验版', value: 'trial' },
+  { label: '开发版', value: 'develop' }
+]
+const mpSaving = ref(false)
+const mpTesting = ref(false)
+const mpTestImage = ref('')
+const mpStatusText = computed(() => {
+  const c = mpConfig.value || {}
+  if (c.available) return '运行中'
+  if (c.configured) return c.enabled ? '已配置' : '已停用'
+  return '未配置'
+})
+const mpSourceText = computed(() => {
+  const s = mpConfig.value?.source
+  if (s === 'DB') return '管理端配置'
+  if (s === 'ENV') return '环境变量'
+  return ''
+})
+
+function applyMiniProgramConfig(s) {
+  mpConfig.value = s || {}
+  const cfg = s || {}
+  mpForm.value = {
+    enabled: !!cfg.enabled,
+    wechatRedirect: cfg.wechatRedirect !== false,
+    appId: cfg.appId || '',
+    appSecret: '',
+    clearSecret: false,
+    width: Number(cfg.width) || 430,
+    envVersion: cfg.envVersion || 'release',
+    page: cfg.page || 'pages/gateway/gateway'
+  }
+}
+
+async function loadMiniProgram() {
+  try {
+    applyMiniProgramConfig(await api.get('/admin/miniprogram-settings'))
+  } catch (e) {
+    /* 拦截器已提示 */
+  }
+}
+
+async function saveMiniProgram() {
+  mpSaving.value = true
+  try {
+    const f = mpForm.value
+    const saved = await api.put('/admin/miniprogram-settings', {
+      enabled: String(!!f.enabled),
+      wechatRedirect: String(!!f.wechatRedirect),
+      appId: f.appId || '',
+      appSecret: f.appSecret || '',
+      clearSecret: f.clearSecret ? 'true' : 'false',
+      width: String(f.width ?? ''),
+      envVersion: f.envVersion || '',
+      page: f.page || ''
+    })
+    applyMiniProgramConfig(saved)
+    mpTestImage.value = ''
+    ElMessage.success('微信小程序配置已保存')
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    mpSaving.value = false
+  }
+}
+
+async function testMiniProgram() {
+  mpTesting.value = true
+  try {
+    const r = await api.post('/admin/miniprogram-settings/test')
+    mpTestImage.value = r?.dataUrl || ''
+    ElMessage.success('小程序码生成成功')
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    mpTesting.value = false
   }
 }
 
@@ -1902,4 +2038,24 @@ function searchAudit() {
 .template-preview-body { max-height: 720px; overflow: auto; padding: 0; background: #f1f5f9; }
 .template-preview-body :deep(img) { max-width: 100%; }
 @media (max-width: 1200px) { .mail-editor-grid { grid-template-columns: 1fr; } }
+
+.mp-status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.mp-test-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  max-width: 640px;
+}
+.mp-test-preview img {
+  width: 132px;
+  height: 132px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
 </style>

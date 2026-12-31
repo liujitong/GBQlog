@@ -9,5 +9,5 @@ module.exports = {
   apiBase: 'https://ham.mlxkj.xyz',
   siteNameFallback: 'GBQlog',
   pageSize: 30,
-  clientVersion: '1.82.0'
+  clientVersion: '1.83.0'
 }

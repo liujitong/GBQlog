@@ -824,6 +824,11 @@ public class QsoService {
      * 公开页数据。刻意把「通联确认」与「卡片签收」两组状态分开返回：
      * 前者表示这次通联是否被对方认可，后者表示实寄卡片是否被签收，二者互不替代。
      */
+    /** 校验公开确认/签收链接令牌与对应 QSO 是否存在（不返回任何业务数据）。 */
+    public void validatePublicToken(String token) {
+        requirePublicQso(tokenService.parse(token));
+    }
+
     public Map<String, Object> publicView(String token) {
         Long id = tokenService.parse(token);
         Qso q = requirePublicQso(id);

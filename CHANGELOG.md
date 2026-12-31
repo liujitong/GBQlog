@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本。日志只记录技术、功能与兼容性变化，不包含任何个人数据。
 
+## [1.83.0] - 2026-12-31
+
+- 微信小程序运行时配置：新增 `MiniProgramSettingsService`，使用 `app_setting` 表键值 `wxmp.enabled / wxmp.appId / wxmp.appSecret / wxmp.page / wxmp.envVersion / wxmp.width / wxmp.wechatRedirect` 保存配置并在运行时生效，数据库未配置字段回落到环境变量 `GBQLOG_WX_MP_APP_ID/SECRET/PAGE/ENV_VERSION`；不新增数据库迁移（最新仍为 V48）。
+- Web 管理端新增「微信小程序」页签（仅系统管理员）：可修改启用开关、微信内自动打开小程序开关、AppID、AppSecret（不回显、留空保持、可清除已保存的数据库密钥）、小程序码尺寸（280–1280）、生码环境（正式版/体验版/开发版）与生码落地页；支持保存并立即生效与「测试生码」预览（`POST /api/admin/miniprogram-settings/test`，不写入 `mp_link`）；审计动作 `MINIPROGRAM_SETTINGS_SAVE` / `MINIPROGRAM_SETTINGS_TEST`，审计详情不包含 AppSecret。新增管理员接口 `GET/PUT /api/admin/miniprogram-settings`。
+- 微信内确认/签收自动跳转小程序：`WechatMiniProgramClient` 新增 URL Link 接口调用（`POST /wxa/generate_urllink`，仅接受 `https://wxaurl.cn/` 链接）；`MiniProgramCodeService.wechatEntryUrl` 按目标映射到小程序页面（通联确认 `pages/confirm/confirm?token=`、QSO 视角卡片签收 `pages/confirm/confirm?token=&mode=card`、独立卡片签收 `pages/card-sign/card-sign?token=`），链接缓存 24 小时并在配置版本变化时失效。
+- 公开跳转入口：新增 `GET /api/public/qso/{token}/wechat-entry?mode=confirm|card|sign|qso-card` 与 `GET /api/public/card/{token}/wechat-entry`，先校验公开令牌再生成链接；无效令牌不消耗微信 URL Link 配额；未启用/未配置/生成失败不阻断网页版。
+- 网页与小程序双线并行：`/api/meta/config` 的 `miniprogramEnabled` 改为「启用且已配置」，新增 `miniprogramWechatRedirect`；Web 公开确认页与卡片签收页在微信内置浏览器（UA 含 `MicroMessenger`）且未带 `?web=1` 时请求 URL Link 并自动跳转小程序，展示「正在打开微信小程序…」遮罩与「留在网页版」按钮，失败或用户选择留在网页版时继续使用网页确认/签收。
+- 测试：后端 150 项（新增 `MiniProgramSettingsApiTest`，覆盖默认配置视图不泄露密钥、校验、保存审计不含密钥、公开元数据开关、URL Link 生成/缓存/参数校验、无效令牌不触发微信调用、停用拒绝、测试生码、清除数据库密钥回落环境变量）、前端静态测试 24 项（新增 1.83.0 小程序配置与微信内跳转契约）、小程序 9 项、Android 15 项单测通过；各端版本同步至 1.83.0（Android versionCode 18300）。
+
 ## [1.82.0] - 2026-12-29
 
 - 操作审计升级（迁移 `V48__audit_actor_client.sql`）：`audit_log` 新增 `actor_type`（`USER` / `EXTERNAL` / `SYSTEM` / `PUBLIC`）、`actor_account`、`client_type`、`client_version`。API 令牌与 Wavelog 兼容接口等第三方操作人的 `username` 统一记录为 `OUT`，真实账号保留在 `actor_account`；后台任务为 `System`，公开页确认/签收为 `PUBLIC`；历史 `System` 记录回填 `SYSTEM`，其余历史记录回填 `USER` 与 `UNKNOWN`。
